@@ -405,3 +405,201 @@ fieldset.panel { min-width: 0; }
 .columna { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .resumen-turno { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .seccion { display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- F3 Productos: familias, variantes y ficha en 4 bloques ---------- */
+.dos-columnas.catalogo { grid-template-columns: minmax(340px, 0.85fr) minmax(600px, 1.3fr); }
+.sub { font-size: 13px; color: var(--texto-2); }
+.ayuda { font-size: 13px; margin: 0; }
+.celda-producto { display: flex; align-items: flex-start; gap: 8px; }
+.celda-producto .ico { margin-top: 3px; }
+.hueco-ico { flex: none; width: 16px; }
+.tabla-familias tr.fila-familia { cursor: pointer; }
+.tabla-familias tr.fila-familia strong { font-weight: 600; }
+.tabla-familias tr.fila-familia.contiene-sel td:first-child { border-left: 3px solid var(--acento); }
+.tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
+.tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
+.insignia.variantes { background: var(--acento-suave); color: var(--acento); }
+.insignia.pendiente { background: var(--aviso-suave); color: var(--aviso); font-size: 12px; padding: 3px 8px; }
+
+.ficha { display: flex; flex-direction: column; gap: 12px; }
+.ficha-cabecera { display: flex; flex-direction: column; gap: 2px; }
+.ficha-tipo { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--texto-2); }
+.ficha-cabecera h2 { font-size: 22px; }
+.bloque {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bloque-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--texto-2);
+}
+.bloque-nota { margin-left: auto; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.sin-marco { border: none; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.campo .input-nombre { height: 52px; font-size: 21px; font-weight: 600; }
+.rejilla-identidad {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.9fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+/* Selector de catalogo (marca, departamento): aspecto de input, abre un buscador */
+.selector { position: relative; display: flex; }
+.selector-campo {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 36px 0 12px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-bottom: 2px solid var(--borde-base);
+  border-radius: var(--radio);
+  text-align: left;
+  cursor: pointer;
+}
+.selector-campo:hover { background: var(--pastilla); }
+.selector-campo:disabled { background: var(--deshabilitado); cursor: default; }
+.selector-valor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selector-limpiar {
+  position: absolute;
+  right: 6px;
+  top: 7px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: var(--radio);
+  cursor: pointer;
+}
+.selector-limpiar:hover { background: var(--hover); }
+.lista-catalogo { height: 46vh; }
+.opcion { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--divisor); cursor: pointer; }
+.opcion:hover { background: var(--hover); }
+.opcion.sel { background: var(--acento-suave); }
+.opcion-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opcion.crear { color: var(--acento); font-weight: 600; }
+
+/* Impuestos como pastillas conmutables, a la altura de los inputs */
+.grupo-pastillas { display: flex; gap: 6px; }
+.pastilla-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 10px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-bottom: 2px solid var(--borde-base);
+  border-radius: var(--radio);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pastilla-check input[type='checkbox'] { width: 16px; height: 16px; }
+.pastilla-check.activa { background: var(--acento-suave); border-color: var(--acento-borde); border-bottom-color: var(--acento); color: var(--acento); font-weight: 600; }
+
+/* Chips de variantes */
+.chips-variantes { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-variante {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 128px;
+  padding: 6px 12px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-bottom: 2px solid var(--borde-base);
+  border-radius: var(--radio);
+  text-align: left;
+  cursor: pointer;
+}
+.chip-variante:hover { background: var(--pastilla); }
+.chip-variante:active { transform: translateY(1px); border-bottom-width: 1px; }
+.chip-nombre { font-weight: 600; font-size: 15px; }
+.chip-datos { font-size: 13px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.chip-variante.inactiva .chip-nombre { color: var(--texto-3); }
+.chip-variante.activa, .chip-variante.activa:hover { background: var(--acento); border-color: var(--acento); border-bottom-color: var(--acento-base); color: #fff; cursor: default; }
+.chip-variante.activa .chip-datos { color: var(--acento-suave); }
+.chip-variante.nueva { border-style: dashed; border-bottom-style: solid; }
+
+/* Precios: contenedor blanco con acento superior; la venta es el dato principal */
+.bloque-precios {
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-top: 3px solid var(--acento);
+  border-radius: 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rejilla-precios { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.2fr); gap: 12px; align-items: start; }
+.campo-precio { position: relative; }
+.campo-precio .prefijo { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 1.15rem; font-weight: 700; color: var(--texto-3); pointer-events: none; }
+.campo-precio input, .campo input.input-cantidad {
+  height: 52px;
+  padding-left: 30px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.campo input.input-cantidad { padding-left: 12px; }
+.campo-precio input.venta { height: 58px; font-size: 1.25rem; border-color: var(--acento-borde); border-bottom-color: var(--acento); color: var(--acento-base); }
+.campo-precio input.venta:focus { border-color: var(--acento); }
+.campo > span.etiqueta-venta { color: var(--acento); font-weight: 600; }
+.ganancia {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: var(--radio);
+  background: var(--acento-suave);
+  color: var(--acento);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ganancia-pct { font-size: 14px; font-weight: 600; }
+.ganancia.perdida { background: var(--peligro-suave); color: var(--peligro); }
+.ganancia.neutra { background: var(--pastilla); color: var(--texto-2); font-size: 14px; font-weight: 400; }
+
+.tabla-codigos td { padding: 6px 6px; }
+.tabla-codigos input { height: 40px; }
+.btn-icono { min-height: 40px; padding: 0 10px; }
+.fila-estado { gap: 22px; }
+.barra-guardar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  background: var(--superficie);
+  border-top: 1px solid var(--borde);
+}
+.barra-guardar .btn-grande { flex: 0 1 360px; }
+.plegable { padding: 10px 14px; }
+.plegable > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; cursor: pointer; list-style: none; }
+.plegable > summary::-webkit-details-marker { display: none; }
+.plegable[open] > summary { margin-bottom: 10px; }
