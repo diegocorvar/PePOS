@@ -1,0 +1,73 @@
+// Puente tipado entre el renderer (sandbox, sin Node) y el proceso main.
+// Solo expone funciones concretas: nunca ipcRenderer completo.
+import { contextBridge, ipcRenderer } from 'electron';
+import { CANAL } from '../canales';
+import type { PosAPI } from '../../src/types/pos';
+
+type Respuesta<T> = { ok: true; data: T } | { ok: false; error: string };
+
+async function invocar<T>(canal: string, ...args: unknown[]): Promise<T> {
+  const r = (await ipcRenderer.invoke(canal, ...args)) as Respuesta<T>;
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
+}
+
+const api: PosAPI = {
+  app: {
+    info: () => invocar(CANAL.appInfo),
+  },
+  auth: {
+    login: (usuario, password) => invocar(CANAL.authLogin, usuario, password),
+    logout: () => invocar(CANAL.authLogout),
+    sesion: () => invocar(CANAL.authSesion),
+    cambiarPassword: (actual, nueva) => invocar(CANAL.authCambiarPassword, actual, nueva),
+  },
+  turnos: {
+    abrir: (fondo) => invocar(CANAL.turnoAbrir, fondo),
+    resumen: () => invocar(CANAL.turnoResumen),
+    movimientos: () => invocar(CANAL.turnoMovimientos),
+    registrarMovimiento: (tipo, monto, concepto) => invocar(CANAL.turnoRegistrarMovimiento, tipo, monto, concepto),
+    cerrar: (contado) => invocar(CANAL.turnoCerrar, contado),
+  },
+  productos: {
+    buscar: (texto) => invocar(CANAL.productoBuscar, texto),
+    accesoRapido: () => invocar(CANAL.productoAccesoRapido),
+    listar: (texto) => invocar(CANAL.productoListar, texto),
+    obtener: (id) => invocar(CANAL.productoObtener, id),
+    guardar: (input) => invocar(CANAL.productoGuardar, input),
+    ajustarInventario: (id, existencia, nota) => invocar(CANAL.productoAjustar, id, existencia, nota),
+    kardex: (id) => invocar(CANAL.productoKardex, id),
+    catalogos: () => invocar(CANAL.productoCatalogos),
+  },
+  tickets: {
+    obtener: (id) => invocar(CANAL.ticketObtener, id),
+    enEspera: () => invocar(CANAL.ticketEnEspera),
+    agregarPorCodigo: (input) => invocar(CANAL.ticketAgregarCodigo, input),
+    agregarProducto: (input) => invocar(CANAL.ticketAgregarProducto, input),
+    cambiarCantidad: (lineaId, delta) => invocar(CANAL.ticketCambiarCantidad, lineaId, delta),
+    establecerCantidad: (lineaId, cantidad) => invocar(CANAL.ticketEstablecerCantidad, lineaId, cantidad),
+    eliminarLinea: (lineaId) => invocar(CANAL.ticketEliminarLinea, lineaId),
+    ponerEnEspera: (ticketId, alias) => invocar(CANAL.ticketEspera, ticketId, alias),
+    descartarVacio: (ticketId) => invocar(CANAL.ticketDescartarVacio, ticketId),
+    cancelar: (ticketId, motivo) => invocar(CANAL.ticketCancelar, ticketId, motivo),
+    cobrar: (input) => invocar(CANAL.ticketCobrar, input),
+    reimprimir: (ticketId) => invocar(CANAL.ticketReimprimir, ticketId),
+    ultimoCerrado: () => invocar(CANAL.ticketUltimoCerrado),
+  },
+  clientes: {
+    buscar: (texto) => invocar(CANAL.clienteBuscar, texto),
+    guardar: (input) => invocar(CANAL.clienteGuardar, input),
+    abonar: (clienteId, monto, metodo, notas) => invocar(CANAL.clienteAbonar, clienteId, monto, metodo, notas),
+    estadoCuenta: (clienteId) => invocar(CANAL.clienteEstadoCuenta, clienteId),
+  },
+  caja: {
+    abrirCajon: () => invocar(CANAL.cajaAbrirCajon),
+    imprimirPrueba: () => invocar(CANAL.cajaImprimirPrueba),
+  },
+  config: {
+    obtener: () => invocar(CANAL.configObtener),
+    guardar: (config) => invocar(CANAL.configGuardar, config),
+  },
+};
+
+contextBridge.exposeInMainWorld('posAPI', api);

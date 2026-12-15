@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+*.log
+.DS_Store
+etl/__pycache__/
+etl/*.fdb
+etl/*.FDB

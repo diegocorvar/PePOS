@@ -1,0 +1,53 @@
+appId: mx.pepos.app
+productName: PePOS
+copyright: Copyright © 2026 PePOS
+
+directories:
+  output: release/${version}
+  buildResources: build
+
+files:
+  - dist/**
+  - dist-electron/**
+  - electron/db/*.sql
+  - package.json
+
+# better-sqlite3 es nativo (.node): debe quedar fuera del asar para poder cargarse.
+# Los .sql tambien se desempaquetan para que el ETL/soporte tecnico pueda leerlos en disco.
+asarUnpack:
+  - node_modules/better-sqlite3/**
+  - node_modules/bindings/**
+  - node_modules/file-uri-to-path/**
+  - electron/db/*.sql
+
+# Recompila better-sqlite3 contra el ABI de Electron al empaquetar
+npmRebuild: true
+buildDependenciesFromSource: false
+
+# Solo los idiomas necesarios (reduce tamano del instalador)
+electronLanguages:
+  - es
+  - es-419
+  - en-US
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  requestedExecutionLevel: asInvoker
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: PePOS
+  artifactName: ${productName}-Setup-${version}-x64.${ext}
+  # Conserva la base de datos (AppData) al desinstalar
+  deleteAppDataOnUninstall: false
+
+portable:
+  artifactName: ${productName}-Portable-${version}-x64.${ext}

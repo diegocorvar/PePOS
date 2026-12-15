@@ -1,0 +1,137 @@
+// =====================================================================
+// Proceso principal: ciclo de vida de la ventana, atajos de ventana,
+// arranque de la base de datos y registro de IPC.
+// =====================================================================
+import { app, BrowserWindow, Menu, dialog, session } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { closeDatabase, initDatabase } from '../db/connection';
+import { cargarConfig } from './config';
+import { registrarIpc } from './ipc';
+
+const URL_DESARROLLO = process.env.VITE_DEV_SERVER_URL;
+const esDesarrollo = !app.isPackaged;
+
+let ventana: BrowserWindow | null = null;
+
+// Una sola instancia: dos procesos sobre la misma BD y el mismo cajon = problemas
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  // Debe decidirse antes de app.ready. Las GPU Intel GMA 4500 del dc7900 suelen
+  // estar en la lista negra de Chromium; el render por software es mas estable.
+  const config = cargarConfig(app.getPath('userData'));
+  if (!config.aceleracionGpu) app.disableHardwareAcceleration();
+
+  app.on('second-instance', () => {
+    if (!ventana) return;
+    if (ventana.isMinimized()) ventana.restore();
+    ventana.focus();
+  });
+
+  app.whenReady().then(arrancar).catch((error) => {
+    dialog.showErrorBox('PePOS', `Error al iniciar: ${error instanceof Error ? error.message : String(error)}`);
+    app.quit();
+  });
+
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => closeDatabase());
+}
+
+/** Carpeta de los .sql: desempaquetada del asar si existe (asarUnpack). */
+function carpetaSql(): string {
+  const base = path.join(app.getAppPath(), 'electron', 'db');
+  const desempaquetada = base.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  return fs.existsSync(path.join(desempaquetada, 'schema.sql')) ? desempaquetada : base;
+}
+
+function rutaBd(): string {
+  if (process.env.POS_DB_PATH) return path.resolve(process.env.POS_DB_PATH);
+  return esDesarrollo
+    ? path.join(app.getAppPath(), 'data', 'pos_dev.db')
+    : path.join(app.getPath('userData'), 'pos.db');
+}
+
+function origenPermitido(url: string): boolean {
+  if (URL_DESARROLLO && url.startsWith(URL_DESARROLLO)) return true;
+  return url.startsWith('file://');
+}
+
+async function arrancar(): Promise<void> {
+  Menu.setApplicationMenu(null); // sin menu: F5/Ctrl+R no recargan la ventana
+
+  initDatabase({
+    rutaBd: rutaBd(),
+    carpetaSql: carpetaSql(),
+    cargarDemo: esDesarrollo || process.env.POS_DEMO === '1',
+  });
+
+  // Sin camara, microfono, notificaciones, etc.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permiso, responder) => responder(false));
+
+  registrarIpc(origenPermitido);
+  crearVentana();
+}
+
+function crearVentana(): void {
+  ventana = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 1000,
+    minHeight: 680,
+    show: false,
+    title: 'PePOS',
+    backgroundColor: '#191919',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      spellcheck: false,
+      devTools: esDesarrollo,
+    },
+  });
+
+  ventana.once('ready-to-show', () => {
+    ventana?.maximize();
+    ventana?.show();
+  });
+
+  const wc = ventana.webContents;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (evento, url) => {
+    if (!origenPermitido(url)) evento.preventDefault();
+  });
+
+  // Atajos de ventana (no globales del SO: no deben robar teclas a otras apps)
+  wc.on('before-input-event', (evento, input) => {
+    if (input.type !== 'keyDown') return;
+    const tecla = input.key.toLowerCase();
+    if (input.key === 'F11') {
+      ventana?.setFullScreen(!ventana.isFullScreen());
+      evento.preventDefault();
+    } else if (esDesarrollo && (input.key === 'F12' || (input.control && input.shift && tecla === 'i'))) {
+      wc.toggleDevTools();
+      evento.preventDefault();
+    } else if (input.control && (tecla === 'r' || tecla === 'w')) {
+      evento.preventDefault(); // evita recargas/cierres accidentales a media venta
+    }
+  });
+
+  wc.on('render-process-gone', (_e, detalle) => {
+    console.error('[renderer] proceso terminado', detalle.reason);
+    if (detalle.reason !== 'clean-exit') wc.reload();
+  });
+
+  if (URL_DESARROLLO) {
+    void ventana.loadURL(URL_DESARROLLO);
+  } else {
+    void ventana.loadFile(path.join(__dirname, '../../dist/index.html'));
+  }
+
+  ventana.on('closed', () => {
+    ventana = null;
+  });
+}

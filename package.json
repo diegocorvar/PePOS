@@ -1,0 +1,37 @@
+{
+  "name": "pepos",
+  "productName": "PePOS",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Punto de venta para tienda de abarrotes (Electron + SQLite)",
+  "author": "PePOS",
+  "license": "UNLICENSED",
+  "main": "dist-electron/main/index.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
+    "build:win": "npm run build && electron-builder --win --x64",
+    "start": "electron .",
+    "rebuild": "electron-rebuild -f -w better-sqlite3",
+    "postinstall": "electron-rebuild -f -w better-sqlite3"
+  },
+  "dependencies": {
+    "better-sqlite3": "12.11.1"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "4.2.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^20.17.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "33.4.11",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  }
+}

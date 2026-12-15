@@ -1,0 +1,128 @@
+// =====================================================================
+// Formateadores estrictos es-MX / MXN.
+// El SO destino tiene configuracion regional de Espana: NUNCA usar el
+// locale por defecto. Las instancias Intl se crean una sola vez (crearlas
+// es costoso en CPUs antiguas).
+// Se usa tanto en el renderer como en el proceso main (tickets impresos).
+// =====================================================================
+
+export const LOCALE = 'es-MX';
+export const MONEDA = 'MXN';
+
+const fmtMoneda = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: MONEDA,
+  currencyDisplay: 'narrowSymbol',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const fmtNumero2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtCantidad = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+const fmtCantidadGranel = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+const fmtFechaHora = new Intl.DateTimeFormat(LOCALE, {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+const fmtFecha = new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' });
+const fmtHora = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** 123456 -> "$1,234.56" */
+export function formatoMoneda(centavos: number): string {
+  return fmtMoneda.format(centavos / 100);
+}
+
+/** 123456 -> "1,234.56" (sin simbolo, para columnas de ticket) */
+export function formatoImporte(centavos: number): string {
+  return fmtNumero2.format(centavos / 100);
+}
+
+/** Cantidad con hasta 3 decimales; granel siempre con 3 */
+export function formatoCantidad(cantidad: number, granel = false): string {
+  return (granel ? fmtCantidadGranel : fmtCantidad).format(cantidad);
+}
+
+/** Tasa en puntos base -> "16 %" */
+export function formatoTasa(tasaBp: number): string {
+  return `${fmtCantidad.format(tasaBp / 100)} %`;
+}
+
+/**
+ * SQLite guarda 'YYYY-MM-DD HH:MM:SS' en hora local. Se arma la fecha por
+ * componentes (no con Date.parse, que la interpretaria como UTC).
+ */
+export function fechaDesdeSqlite(texto: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(texto);
+  if (!m) return new Date(NaN);
+  return new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0, m[6] ? +m[6] : 0);
+}
+
+export function formatoFechaHora(valor: string | Date): string {
+  const d = typeof valor === 'string' ? fechaDesdeSqlite(valor) : valor;
+  return Number.isNaN(d.getTime()) ? '' : fmtFechaHora.format(d);
+}
+
+export function formatoFecha(valor: string | Date): string {
+  const d = typeof valor === 'string' ? fechaDesdeSqlite(valor) : valor;
+  return Number.isNaN(d.getTime()) ? '' : fmtFecha.format(d);
+}
+
+export function formatoHora(valor: string | Date): string {
+  const d = typeof valor === 'string' ? fechaDesdeSqlite(valor) : valor;
+  return Number.isNaN(d.getTime()) ? '' : fmtHora.format(d);
+}
+
+/**
+ * Normaliza texto numerico capturado. Con configuracion regional de Espana
+ * la tecla decimal del teclado numerico escribe ',' en lugar de '.'.
+ *  - Si hay '.' y ',' -> las comas son separador de miles (es-MX): se quitan.
+ *  - Si solo hay UNA ',' seguida de 1..maxDecimales digitos -> es decimal.
+ *  - Cualquier otra coma se toma como separador de miles.
+ */
+function normalizarDecimal(texto: string, maxDecimales: number): string {
+  let t = texto.trim().replace(/[\s$]/g, '');
+  if (t.includes('.') && t.includes(',')) {
+    t = t.replace(/,/g, '');
+  } else if (t.includes(',')) {
+    const partes = t.split(',');
+    const decimalRe = new RegExp(`^\\d{1,${maxDecimales}}$`);
+    t = partes.length === 2 && decimalRe.test(partes[1]) ? `${partes[0]}.${partes[1]}` : partes.join('');
+  }
+  return t;
+}
+
+/**
+ * Texto en pesos -> centavos enteros SIN pasar por flotantes.
+ * "12.5" -> 1250 | "1,234.50" -> 123450 | "12,50" -> 1250 | "" -> null
+ */
+export function pesosACentavos(texto: string): number | null {
+  const t = normalizarDecimal(texto, 2);
+  if (t === '') return null;
+  const m = /^(\d+)(?:\.(\d{0,2}))?$/.exec(t);
+  if (!m) return null;
+  const enteros = Number(m[1]);
+  const dec = (m[2] ?? '').padEnd(2, '0');
+  const total = enteros * 100 + Number(dec);
+  return Number.isSafeInteger(total) ? total : null;
+}
+
+/** Texto de cantidad (kg, piezas) -> numero con hasta 3 decimales. */
+export function textoACantidad(texto: string): number | null {
+  const t = normalizarDecimal(texto, 3);
+  if (t === '') return null;
+  if (!/^\d+(?:\.\d{0,3})?$/.test(t) && !/^\.\d{1,3}$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Centavos -> texto editable "1234.50" (para precargar inputs) */
+export function centavosATexto(centavos: number): string {
+  const signo = centavos < 0 ? '-' : '';
+  const abs = Math.abs(centavos);
+  return `${signo}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}

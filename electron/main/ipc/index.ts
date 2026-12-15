@@ -1,0 +1,17 @@
+import { configurarOrigen } from './registro';
+import { registrarAuth } from './auth';
+import { registrarTurnos } from './turnos';
+import { registrarProductos } from './productos';
+import { registrarTickets } from './tickets';
+import { registrarClientes } from './clientes';
+import { registrarCaja } from './caja';
+
+export function registrarIpc(origenPermitido: (url: string) => boolean): void {
+  configurarOrigen(origenPermitido);
+  registrarAuth();
+  registrarTurnos();
+  registrarProductos();
+  registrarTickets();
+  registrarClientes();
+  registrarCaja();
+}

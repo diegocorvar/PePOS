@@ -1,0 +1,396 @@
+// =====================================================================
+// Tipos compartidos entre main, preload y renderer.
+// Convencion: todo importe monetario es un entero en CENTAVOS (sufijo
+// "Centavos"); las cantidades de inventario/venta son REAL en unidades base.
+// =====================================================================
+
+export type TipoVenta = 'unidad' | 'granel' | 'paquete';
+export type MetodoPago = 'efectivo' | 'tarjeta' | 'transferencia' | 'credito';
+export type TipoPrecio = 'normal' | 'mayoreo' | 'promocion' | 'manual';
+export type TipoMovimientoCaja = 'entrada' | 'salida';
+export type MetodoAbono = 'efectivo' | 'tarjeta' | 'transferencia';
+
+// ---------------------------------------------------------------------
+// Sesion y turnos
+// ---------------------------------------------------------------------
+export interface Usuario {
+  id: number;
+  nombreCompleto: string;
+  usuario: string;
+  rol: string;
+}
+
+export interface Caja {
+  id: number;
+  nombre: string;
+}
+
+export interface Turno {
+  id: number;
+  cajaId: number;
+  usuarioAperturaId: number;
+  fondoInicialCentavos: number;
+  abiertoEn: string;
+  estado: 'abierto' | 'cerrado';
+}
+
+export interface Sesion {
+  usuario: Usuario;
+  permisos: string[];
+  caja: Caja;
+  turno: Turno | null;
+}
+
+export interface ResumenTurno {
+  turnoId: number;
+  estado: 'abierto' | 'cerrado';
+  abiertoEn: string;
+  cerradoEn: string | null;
+  fondoInicialCentavos: number;
+  ventasEfectivoCentavos: number;
+  ventasTarjetaCentavos: number;
+  ventasTransferenciaCentavos: number;
+  ventasValesCentavos: number;
+  ventasCreditoCentavos: number;
+  abonosEfectivoCentavos: number;
+  entradasCentavos: number;
+  salidasCentavos: number;
+  devolucionesEfectivoCentavos: number;
+  efectivoEsperadoCentavos: number;
+  efectivoContadoCentavos: number | null;
+  diferenciaCentavos: number | null;
+  numeroTickets: number;
+  totalVentasCentavos: number;
+  ticketsEnEspera: number;
+}
+
+export interface MovimientoCaja {
+  id: number;
+  tipo: 'entrada' | 'salida' | 'pago_proveedor';
+  montoCentavos: number;
+  concepto: string;
+  creadoEn: string;
+}
+
+// ---------------------------------------------------------------------
+// Productos
+// ---------------------------------------------------------------------
+export interface ProductoBusqueda {
+  productoId: number;
+  nombreCompleto: string;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  precioVentaCentavos: number;
+  stock: number;
+  codigoPrincipal: string | null;
+  esAccesoRapido: boolean;
+}
+
+export interface CodigoProducto {
+  id?: number;
+  codigoBarras: string;
+  descripcionPresentacion: string | null;
+  factorConversion: number;
+  /** null = factor x precio base */
+  precioVentaCentavos: number | null;
+  esPrincipal: boolean;
+}
+
+export interface ProductoDetalle {
+  id: number;
+  descripcion: string;
+  marca: string | null;
+  departamento: string | null;
+  presentacion: string | null;
+  tipoVenta: TipoVenta;
+  unidadMedidaId: number;
+  precioCostoCentavos: number;
+  precioVentaCentavos: number;
+  precioMayoreoCentavos: number;
+  cantidadMayoreo: number;
+  inventarioActual: number;
+  inventarioMinimo: number;
+  controlaInventario: boolean;
+  esAccesoRapido: boolean;
+  activo: boolean;
+  impuestoIds: number[];
+  codigos: CodigoProducto[];
+}
+
+export interface ProductoGuardarInput {
+  id?: number;
+  descripcion: string;
+  marca: string | null;
+  departamento: string | null;
+  presentacion: string | null;
+  tipoVenta: TipoVenta;
+  unidadMedidaId: number;
+  precioCostoCentavos: number;
+  precioVentaCentavos: number;
+  precioMayoreoCentavos: number;
+  cantidadMayoreo: number;
+  inventarioMinimo: number;
+  controlaInventario: boolean;
+  esAccesoRapido: boolean;
+  activo: boolean;
+  impuestoIds: number[];
+  codigos: CodigoProducto[];
+  /** Solo al crear: existencia inicial (se registra en kardex) */
+  inventarioInicial?: number;
+}
+
+export interface ProductoListado {
+  id: number;
+  nombreCompleto: string;
+  codigoPrincipal: string | null;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  precioVentaCentavos: number;
+  inventarioActual: number;
+  inventarioMinimo: number;
+  activo: boolean;
+}
+
+export interface Catalogos {
+  unidades: { id: number; clave: string; nombre: string; permiteDecimales: boolean }[];
+  impuestos: { id: number; nombre: string; tasaBp: number }[];
+  marcas: string[];
+  departamentos: string[];
+}
+
+export interface MovimientoKardex {
+  id: number;
+  tipoMovimiento: string;
+  cantidad: number;
+  stockResultante: number;
+  nota: string | null;
+  ticketId: number | null;
+  usuario: string;
+  creadoEn: string;
+}
+
+// ---------------------------------------------------------------------
+// Tickets
+// ---------------------------------------------------------------------
+export interface LineaTicket {
+  id: number;
+  productoId: number;
+  descripcion: string;
+  /** Cantidad en unidades base (ya multiplicada por factor) */
+  cantidad: number;
+  /** Factor de la presentacion escaneada (1 si no aplica) */
+  factor: number;
+  presentacion: string | null;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  precioUnitarioCentavos: number;
+  descuentoCentavos: number;
+  tipoPrecio: TipoPrecio;
+  /** Importe final de la linea (incluye impuestos no incluidos en precio) */
+  importeCentavos: number;
+}
+
+export interface TotalesTicket {
+  subtotalCentavos: number;
+  impuestosCentavos: number;
+  totalCentavos: number;
+  articulos: number;
+}
+
+export interface TicketVista {
+  id: number;
+  folio: number | null;
+  aliasEspera: string | null;
+  estado: 'abierto' | 'cerrado' | 'cancelado';
+  clienteId: number | null;
+  creadoEn: string;
+  lineas: LineaTicket[];
+  totales: TotalesTicket;
+}
+
+export interface TicketEnEspera {
+  id: number;
+  alias: string | null;
+  creadoEn: string;
+  lineas: number;
+  totalCentavos: number;
+}
+
+export type ResultadoAgregar =
+  | { tipo: 'agregado'; ticket: TicketVista; lineaId: number }
+  | { tipo: 'requiere_granel'; producto: ProductoBusqueda }
+  | { tipo: 'no_encontrado'; codigo: string };
+
+export interface AgregarPorCodigoInput {
+  ticketId: number | null;
+  codigo: string;
+  /**
+   * Multiplicador capturado como "3*codigo". Si se omite: 1 presentacion
+   * (los productos a granel piden peso/importe en el modal).
+   */
+  cantidad?: number;
+}
+
+export interface AgregarProductoInput {
+  ticketId: number | null;
+  productoId: number;
+  /** Cantidad en unidades base (kg para granel) */
+  cantidad: number;
+}
+
+export interface PagoInput {
+  metodo: MetodoPago;
+  montoCentavos: number;
+  /** Solo efectivo: lo que entrega el cliente */
+  recibidoCentavos?: number;
+  referencia?: string;
+}
+
+export interface CobroInput {
+  ticketId: number;
+  pagos: PagoInput[];
+  clienteId: number | null;
+}
+
+export interface CobroResultado {
+  ticketId: number;
+  folio: number;
+  totalCentavos: number;
+  cambioCentavos: number;
+  avisoImpresion: string | null;
+}
+
+// ---------------------------------------------------------------------
+// Clientes
+// ---------------------------------------------------------------------
+export interface Cliente {
+  id: number;
+  nombre: string;
+  telefono: string | null;
+  direccion: string | null;
+  limiteCreditoCentavos: number;
+  saldoCentavos: number;
+  ultimoPagoEn: string | null;
+  activo: boolean;
+}
+
+export interface ClienteGuardarInput {
+  id?: number;
+  nombre: string;
+  telefono: string | null;
+  direccion: string | null;
+  limiteCreditoCentavos: number;
+  activo: boolean;
+}
+
+export interface MovimientoCuenta {
+  fecha: string | null;
+  montoCentavos: number;
+  tipo: 'saldo_inicial' | 'cargo' | 'abono' | 'devolucion';
+  referencia: string;
+}
+
+// ---------------------------------------------------------------------
+// Configuracion e impresora
+// ---------------------------------------------------------------------
+export type TipoImpresora = 'ninguna' | 'windows' | 'red' | 'archivo';
+
+export interface ConfigImpresora {
+  tipo: TipoImpresora;
+  /** windows: \\localhost\NombreCompartido | red: 192.168.1.50:9100 | archivo: ruta */
+  destino: string;
+  anchoPapel: 58 | 80;
+  imprimirAutomatico: boolean;
+  abrirCajonConEfectivo: boolean;
+  cortarPapel: boolean;
+}
+
+export interface ConfigNegocio {
+  nombre: string;
+  direccion: string;
+  telefono: string;
+  rfc: string;
+  mensajePie: string;
+}
+
+export interface ConfigApp {
+  negocio: ConfigNegocio;
+  impresora: ConfigImpresora;
+  /** Requiere reiniciar. Desactivada por defecto (GPU Intel GMA antiguas). */
+  aceleracionGpu: boolean;
+}
+
+export interface InfoApp {
+  version: string;
+  rutaBaseDatos: string;
+  desarrollo: boolean;
+}
+
+// ---------------------------------------------------------------------
+// API expuesta por preload en window.posAPI
+// ---------------------------------------------------------------------
+export interface PosAPI {
+  app: {
+    info(): Promise<InfoApp>;
+  };
+  auth: {
+    login(usuario: string, password: string): Promise<Sesion>;
+    logout(): Promise<void>;
+    sesion(): Promise<Sesion | null>;
+    cambiarPassword(actual: string, nueva: string): Promise<void>;
+  };
+  turnos: {
+    abrir(fondoInicialCentavos: number): Promise<Sesion>;
+    resumen(): Promise<ResumenTurno | null>;
+    movimientos(): Promise<MovimientoCaja[]>;
+    registrarMovimiento(tipo: TipoMovimientoCaja, montoCentavos: number, concepto: string): Promise<ResumenTurno>;
+    cerrar(efectivoContadoCentavos: number): Promise<ResumenTurno>;
+  };
+  productos: {
+    buscar(texto: string): Promise<ProductoBusqueda[]>;
+    accesoRapido(): Promise<ProductoBusqueda[]>;
+    listar(texto: string): Promise<ProductoListado[]>;
+    obtener(id: number): Promise<ProductoDetalle>;
+    guardar(input: ProductoGuardarInput): Promise<ProductoDetalle>;
+    ajustarInventario(productoId: number, nuevaExistencia: number, nota: string): Promise<ProductoDetalle>;
+    kardex(productoId: number): Promise<MovimientoKardex[]>;
+    catalogos(): Promise<Catalogos>;
+  };
+  tickets: {
+    obtener(ticketId: number): Promise<TicketVista>;
+    enEspera(): Promise<TicketEnEspera[]>;
+    agregarPorCodigo(input: AgregarPorCodigoInput): Promise<ResultadoAgregar>;
+    agregarProducto(input: AgregarProductoInput): Promise<ResultadoAgregar>;
+    /** delta en presentaciones (+1 / -1); la linea se elimina si llega a 0 */
+    cambiarCantidad(lineaId: number, delta: number): Promise<TicketVista>;
+    establecerCantidad(lineaId: number, cantidad: number): Promise<TicketVista>;
+    eliminarLinea(lineaId: number): Promise<TicketVista>;
+    ponerEnEspera(ticketId: number, alias: string): Promise<void>;
+    /** Borra el ticket si esta abierto y sin lineas */
+    descartarVacio(ticketId: number): Promise<void>;
+    cancelar(ticketId: number, motivo: string): Promise<void>;
+    cobrar(input: CobroInput): Promise<CobroResultado>;
+    reimprimir(ticketId: number): Promise<void>;
+    ultimoCerrado(): Promise<number | null>;
+  };
+  clientes: {
+    buscar(texto: string): Promise<Cliente[]>;
+    guardar(input: ClienteGuardarInput): Promise<Cliente>;
+    abonar(clienteId: number, montoCentavos: number, metodo: MetodoAbono, notas: string): Promise<Cliente>;
+    estadoCuenta(clienteId: number): Promise<MovimientoCuenta[]>;
+  };
+  caja: {
+    abrirCajon(): Promise<void>;
+    imprimirPrueba(): Promise<void>;
+  };
+  config: {
+    obtener(): Promise<ConfigApp>;
+    guardar(config: ConfigApp): Promise<ConfigApp>;
+  };
+}
+
+declare global {
+  interface Window {
+    posAPI: PosAPI;
+  }
+}

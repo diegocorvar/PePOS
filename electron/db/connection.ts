@@ -1,0 +1,138 @@
+// =====================================================================
+// Singleton better-sqlite3 + PRAGMAs + migrador inicial.
+// =====================================================================
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export type DB = Database.Database;
+
+/** Version del esquema que esta app sabe manejar (PRAGMA user_version). */
+export const VERSION_ESQUEMA = 1;
+
+let instancia: DB | null = null;
+let rutaActual = '';
+
+export interface OpcionesConexion {
+  /** Ruta absoluta del archivo .db */
+  rutaBd: string;
+  /** Carpeta donde viven schema.sql, seed.sql y demo.sql */
+  carpetaSql: string;
+  /** Cargar productos de prueba si la base es nueva */
+  cargarDemo: boolean;
+}
+
+export function getDb(): DB {
+  if (!instancia) throw new Error('La base de datos no esta inicializada');
+  return instancia;
+}
+
+// Cache de sentencias preparadas: preparar SQL en cada llamada cuesta CPU
+// que en un Core 2 Duo se nota al escanear rapido.
+const cacheSentencias = new Map<string, Database.Statement>();
+
+export function sql(texto: string): Database.Statement {
+  let sentencia = cacheSentencias.get(texto);
+  if (!sentencia) {
+    sentencia = getDb().prepare(texto);
+    cacheSentencias.set(texto, sentencia);
+  }
+  return sentencia;
+}
+
+/** Ejecuta fn dentro de una transaccion ACID (BEGIN IMMEDIATE). */
+export function transaccion<T>(fn: () => T): T {
+  return getDb().transaction(fn).immediate();
+}
+
+/** Minusculas y sin acentos: "JAMÓN" -> "jamon". Usada como funcion SQL. */
+export function normalizarTexto(texto: string): string {
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+export function rutaBaseDatos(): string {
+  return rutaActual;
+}
+
+/** Los PRAGMA se aplican aqui, en CADA conexion (foreign_keys no persiste). */
+function aplicarPragmas(db: DB): void {
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('synchronous = NORMAL'); // seguro con WAL; reduce fsync en discos lentos
+  db.pragma('busy_timeout = 5000');
+  db.pragma('temp_store = MEMORY');
+  db.pragma('cache_size = -8000'); // ~8 MB de cache de paginas (equipo con 4 GB)
+
+  if (db.pragma('foreign_keys', { simple: true }) !== 1) {
+    throw new Error('No fue posible activar PRAGMA foreign_keys');
+  }
+}
+
+function leerSql(carpeta: string, archivo: string): string {
+  const ruta = path.join(carpeta, archivo);
+  // Las lineas PRAGMA se omiten: journal_mode no puede cambiar dentro de una
+  // transaccion y los PRAGMA ya se aplicaron en aplicarPragmas().
+  return fs.readFileSync(ruta, 'utf8').replace(/^\s*PRAGMA\s+[^;]*;\s*$/gim, '');
+}
+
+function migrar(db: DB, opciones: OpcionesConexion): void {
+  const version = db.pragma('user_version', { simple: true }) as number;
+  if (version === VERSION_ESQUEMA) return;
+  if (version > VERSION_ESQUEMA) {
+    throw new Error(
+      `La base de datos (esquema v${version}) es mas nueva que esta version de la aplicacion (v${VERSION_ESQUEMA}).`,
+    );
+  }
+
+  const existeEsquema = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'productos'")
+    .pluck()
+    .get();
+
+  if (existeEsquema) {
+    // Base creada externamente (p. ej. por el ETL de Eleventa con schema.sql):
+    // se adopta sin volver a sembrar.
+    db.pragma(`user_version = ${VERSION_ESQUEMA}`);
+    return;
+  }
+
+  const crear = db.transaction(() => {
+    db.exec(leerSql(opciones.carpetaSql, 'schema.sql'));
+    db.exec(leerSql(opciones.carpetaSql, 'seed.sql'));
+    if (opciones.cargarDemo) db.exec(leerSql(opciones.carpetaSql, 'demo.sql'));
+    db.pragma(`user_version = ${VERSION_ESQUEMA}`);
+  });
+  crear();
+}
+
+export function initDatabase(opciones: OpcionesConexion): DB {
+  if (instancia) return instancia;
+
+  fs.mkdirSync(path.dirname(opciones.rutaBd), { recursive: true });
+  const db = new Database(opciones.rutaBd);
+  try {
+    aplicarPragmas(db);
+    db.function('normalizar', { deterministic: true }, (valor: unknown) =>
+      typeof valor === 'string' ? normalizarTexto(valor) : valor,
+    );
+    migrar(db, opciones);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  instancia = db;
+  rutaActual = opciones.rutaBd;
+  return db;
+}
+
+export function closeDatabase(): void {
+  if (!instancia) return;
+  cacheSentencias.clear();
+  try {
+    instancia.pragma('wal_checkpoint(TRUNCATE)');
+    instancia.pragma('optimize');
+  } finally {
+    instancia.close();
+    instancia = null;
+  }
+}
