@@ -421,6 +421,8 @@ export interface PosAPI {
   tickets: {
     obtener(ticketId: number): Promise<TicketVista>;
     enEspera(): Promise<TicketEnEspera[]>;
+    /** Crea un ticket abierto vacio en SQLite y lo devuelve con su id real */
+    nuevo(): Promise<TicketVista>;
     agregarPorCodigo(input: AgregarPorCodigoInput): Promise<ResultadoAgregar>;
     agregarProducto(input: AgregarProductoInput): Promise<ResultadoAgregar>;
     /** delta en presentaciones (+1 / -1); la linea se elimina si llega a 0 */

@@ -4,7 +4,6 @@ import AccesoRapido from '../components/AccesoRapido';
 import BuscadorModal from '../components/BuscadorModal';
 import GranelModal from '../components/GranelModal';
 import CobroModal from '../components/CobroModal';
-import EsperaModal from '../components/EsperaModal';
 import VariosModal from '../components/VariosModal';
 import ArticuloComunModal from '../components/ArticuloComunModal';
 import PendienteModal from '../components/PendienteModal';
@@ -26,7 +25,6 @@ type ModalCaja =
   | null
   | { tipo: 'buscar'; texto?: string }
   | { tipo: 'cobro' }
-  | { tipo: 'espera' }
   | { tipo: 'pendiente' }
   | { tipo: 'varios' }
   | { tipo: 'comun' }
@@ -94,13 +92,21 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
   // Cola: las operaciones se ejecutan en orden. Un lector de codigos puede
   // mandar dos Enter antes de que responda el primero; sin la cola se
   // crearian dos tickets o se perderia una linea.
+  // REGLA: una operacion encolada nunca espera a la cola ni encola otra
+  // operacion (eso se traba: la cola espera a si misma). Resuelve true si
+  // termino bien; si falla muestra el error y resuelve false.
   const cola = useRef<Promise<void>>(Promise.resolve());
-  const encolar = useCallback((fn: () => Promise<void>) => {
-    cola.current = cola.current.then(fn).catch((e: unknown) => {
-      pitido('error');
-      setMensaje({ tipo: 'error', texto: mensajeError(e) });
-    });
-    return cola.current;
+  const encolar = useCallback((fn: () => Promise<void>): Promise<boolean> => {
+    const tarea = cola.current.then(fn).then(
+      () => true,
+      (e: unknown) => {
+        pitido('error');
+        setMensaje({ tipo: 'error', texto: mensajeError(e) });
+        return false;
+      },
+    );
+    cola.current = tarea.then(() => undefined);
+    return tarea;
   }, []);
 
   // Los avisos son toasts temporales: se van solos (los errores duran mas para poder leerse)
@@ -110,6 +116,14 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     return () => window.clearTimeout(t);
   }, [mensaje]);
 
+  /** Pone un ticket como activo: refleja sus lineas y reinicia la seleccion a la primera linea. */
+  const activarTicket = useCallback((t: TicketVista) => {
+    ticketRef.current = t;
+    setTicket(t);
+    setSel(t.lineas.length > 0 ? 0 : -1);
+  }, []);
+
+  /** Actualiza el ticket tras una operacion sobre sus lineas, conservando la seleccion. */
   const aplicarTicket = useCallback((t: TicketVista | null, lineaId?: number) => {
     ticketRef.current = t;
     setTicket(t);
@@ -127,20 +141,28 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     return lista;
   }, []);
 
-  // Al entrar: retoma una venta sin alias que haya quedado abierta (cierre inesperado)
+  // Al entrar (o al reiniciar PePOS): carga todas las pestanas abiertas del turno.
+  // Si hay una venta sin alias (cierre inesperado) se activa esa; si no, la mas antigua.
   useEffect(() => {
     if (!sesion.turno) return;
     void encolar(async () => {
       const lista = await window.posAPI.tickets.enEspera();
-      const pendiente = lista.find((t) => t.alias === null);
-      if (pendiente) {
-        aplicarTicket(await window.posAPI.tickets.obtener(pendiente.id));
-        setMensaje({ tipo: 'aviso', texto: 'Se recuperó una venta que había quedado abierta.' });
-      }
       setEspera(lista);
+      if (lista.length === 0) {
+        activarTicket(await window.posAPI.tickets.nuevo());
+      } else {
+        const sinAlias = lista.filter((t) => t.alias === null);
+        const elegido = sinAlias.length > 0 ? sinAlias[sinAlias.length - 1] : lista[0];
+        activarTicket(await window.posAPI.tickets.obtener(elegido.id));
+        if (lista.length > 1) {
+          setMensaje({ tipo: 'aviso', texto: `Se recuperaron ${lista.length} tickets abiertos del turno.` });
+        } else if (sinAlias.length > 0) {
+          setMensaje({ tipo: 'aviso', texto: 'Se recuperó una venta que había quedado abierta.' });
+        }
+      }
       setUltima(await window.posAPI.tickets.ultimaVenta());
     });
-  }, [sesion.turno, encolar, aplicarTicket]);
+  }, [sesion.turno, encolar, activarTicket]);
 
   // ------------------------------------------------------------------
   // Foco: el escaner siempre conserva el foco mientras no haya un modal abierto
@@ -292,25 +314,54 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     setModal({ tipo: 'efectivo', movimiento });
   };
 
+  /** Tras cobrar o cancelar: activa el siguiente ticket abierto del turno, o crea uno vacio si no queda ninguno. */
+  const activarSiguiente = async (cerradoId: number) => {
+    const lista = await window.posAPI.tickets.enEspera();
+    const siguiente = lista.find((t) => t.id !== cerradoId);
+    activarTicket(siguiente ? await window.posAPI.tickets.obtener(siguiente.id) : await window.posAPI.tickets.nuevo());
+    setModal(null);
+    await contarEspera();
+  };
+
   const alCobrar = (r: CobroResultado) => {
-    aplicarTicket(null);
     setModal(null);
     setMensaje(r.avisoImpresion ? { tipo: 'aviso', texto: r.avisoImpresion } : null);
     pitido('ok');
     void window.posAPI.tickets.ultimaVenta().then(setUltima).catch(() => undefined);
-    void contarEspera();
+    void encolar(() => activarSiguiente(r.ticketId));
   };
 
-  const cambiarTicket = async (alias: string, destinoId: number | null) => {
-    await cola.current;
+  /**
+   * Cambia el ticket activo a otro abierto. Solo se llama dentro de la cola.
+   * El ticket que se deja: con lineas pasa a espera (conserva su alias); vacio se descarta.
+   */
+  const cambiarA = async (destinoId: number) => {
     const actual = ticketRef.current;
-    if (actual && actual.lineas.length > 0) await window.posAPI.tickets.ponerEnEspera(actual.id, alias);
-    else if (actual) await window.posAPI.tickets.descartarVacio(actual.id);
-    aplicarTicket(destinoId !== null ? await window.posAPI.tickets.obtener(destinoId) : null);
+    if (actual?.id === destinoId) return;
+    if (actual) {
+      if (actual.lineas.length > 0) await window.posAPI.tickets.ponerEnEspera(actual.id, actual.aliasEspera ?? '');
+      else await window.posAPI.tickets.descartarVacio(actual.id);
+    }
+    activarTicket(await window.posAPI.tickets.obtener(destinoId));
     setMensaje(null);
     setModal(null);
     await contarEspera();
   };
+
+  /** F5: rota al siguiente ticket abierto del turno, en orden de creacion; al final vuelve al primero. */
+  const ciclarTicket = () =>
+    encolar(async () => {
+      const actual = ticketRef.current;
+      const lista = await window.posAPI.tickets.enEspera();
+      const ids = [...lista.map((t) => t.id), ...(actual ? [actual.id] : [])];
+      const abiertos = [...new Set(ids)].sort((a, b) => a - b);
+      if (abiertos.length < 2) {
+        setMensaje({ tipo: 'aviso', texto: 'No hay otros tickets abiertos.' });
+        return;
+      }
+      const i = actual ? abiertos.indexOf(actual.id) : -1;
+      await cambiarA(abiertos[(i + 1) % abiertos.length]);
+    });
 
   const cancelarTicketActual = () => {
     void encolar(async () => {
@@ -321,16 +372,15 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       }
       if (t.lineas.length === 0) {
         await window.posAPI.tickets.descartarVacio(t.id);
-        aplicarTicket(null);
+        await activarSiguiente(t.id);
         return;
       }
       const ok = window.confirm(`¿Cancelar el ticket actual (${t.lineas.length} línea(s) por ${formatoMoneda(t.totales.totalCentavos)})?`);
       inputRef.current?.focus();
       if (!ok) return;
       await window.posAPI.tickets.cancelar(t.id, 'Cancelado en caja');
-      aplicarTicket(null);
+      await activarSiguiente(t.id);
       setMensaje({ tipo: 'info', texto: 'Ticket cancelado' });
-      await contarEspera();
     });
   };
 
@@ -353,7 +403,9 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
   usarAtajos(
     {
       F1: () => inputRef.current?.focus(),
-      F5: () => void cola.current.then(() => setModal({ tipo: 'espera' })),
+      F5: () => {
+        void ciclarTicket();
+      },
       F6: abrirPendiente,
       F7: () => abrirMovimiento('entrada'),
       F8: () => abrirMovimiento('salida'),
@@ -466,7 +518,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
             onClick={() => {
               if (!p.actual && p.id !== null) {
                 const destino = p.id;
-                void encolar(() => cambiarTicket(ticket?.aliasEspera ?? '', destino));
+                void encolar(() => cambiarA(destino));
               }
             }}
           >
@@ -483,7 +535,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
             <strong className="num">{formatoCantidad(totales?.articulos ?? 0)}</strong> Productos en la venta actual.
           </div>
           <div className="pie-botones">
-            <BotonTecla tecla="F5" texto="Cambiar" onClick={() => void cola.current.then(() => setModal({ tipo: 'espera' }))} />
+            <BotonTecla tecla="F5" texto="Cambiar" onClick={() => void ciclarTicket()} />
             <BotonTecla tecla="F6" texto="Pendiente" onClick={abrirPendiente} />
             <button
               className="btn btn-tecla btn-cancelar"
@@ -602,25 +654,21 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       {modal?.tipo === 'cobro' && ticket && (
         <CobroModal ticket={ticket} puedeCredito={puede('clientes.ver')} onCobrado={alCobrar} onCerrar={() => setModal(null)} />
       )}
-      {modal?.tipo === 'espera' && (
-        <EsperaModal
-          ticketActualId={ticket?.id ?? null}
-          puedeCancelar={puede('ventas.cancelar')}
-          onCambiar={(destino) => cambiarTicket(ticket?.aliasEspera ?? '', destino)}
-          onCancelarTicket={async (id) => {
-            await window.posAPI.tickets.cancelar(id, 'Cancelado desde tickets en espera');
-            await contarEspera();
-          }}
-          onCerrar={() => setModal(null)}
-        />
-      )}
       {modal?.tipo === 'pendiente' && (
         <PendienteModal
           sugerencia={sugerenciaAlias}
           onCerrar={() => setModal(null)}
           onAceptar={async (alias) => {
-            await cambiarTicket(alias, null);
-            setMensaje({ tipo: 'info', texto: 'Ticket dejado pendiente. Puedes volver a él con F5.' });
+            const ok = await encolar(async () => {
+              const actual = ticketRef.current;
+              if (!actual || actual.lineas.length === 0) throw new Error('No hay productos que dejar pendientes.');
+              await window.posAPI.tickets.ponerEnEspera(actual.id, alias);
+              activarTicket(await window.posAPI.tickets.nuevo());
+              setModal(null);
+              setMensaje({ tipo: 'info', texto: 'Ticket dejado pendiente. Puedes volver a él con F5 o con su pestaña.' });
+              await contarEspera();
+            });
+            if (!ok) throw new Error('No se pudo dejar el ticket pendiente.');
           }}
         />
       )}
