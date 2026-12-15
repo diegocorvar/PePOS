@@ -235,7 +235,7 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--acento);
   border-radius: var(--radio) var(--radio) 0 0; padding: 6px 18px; cursor: pointer; font-size: 15px;
 }
 .tab-ticket:hover { color: var(--texto); }
-.tab-ticket.activa { background: var(--panel); color: var(--texto); font-weight: 600; border-top: 3px solid var(--acento); padding-top: 4px; margin-bottom: -2px; }
+.tab-ticket.activa { background: var(--panel); color: var(--texto); font-weight: 600; border-color: var(--acento); border-bottom: none; margin-bottom: -2px; }
 
 /* Zona 3: tabla del ticket */
 .tabla-ticket { flex: 1; background: var(--panel); border: 1px solid var(--borde); border-top: none; border-radius: 0 0 var(--radio) var(--radio); min-height: 0; }
