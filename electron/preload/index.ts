@@ -54,6 +54,7 @@ const api: PosAPI = {
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),
     enEspera: () => invocar(CANAL.ticketEnEspera),
+    nuevo: () => invocar(CANAL.ticketNuevo),
     agregarPorCodigo: (input) => invocar(CANAL.ticketAgregarCodigo, input),
     agregarProducto: (input) => invocar(CANAL.ticketAgregarProducto, input),
     cambiarCantidad: (lineaId, delta) => invocar(CANAL.ticketCambiarCantidad, lineaId, delta),

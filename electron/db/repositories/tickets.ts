@@ -574,6 +574,21 @@ export function descartarVacio(ticketId: number, ctx: ContextoCaja): void {
   });
 }
 
+/**
+ * Crea un ticket abierto vacio y lo devuelve. Antes borra los vacios que hayan
+ * quedado de un cierre inesperado (sin lineas ni pagos): no aparecen en pestanas.
+ */
+export function nuevoTicket(ctx: ContextoCaja): TicketVista {
+  return transaccion(() => {
+    sql(
+      `DELETE FROM tickets WHERE turno_id = ? AND estado = 'abierto'
+         AND id NOT IN (SELECT ticket_id FROM ticket_detalles)
+         AND id NOT IN (SELECT ticket_id FROM ticket_pagos)`,
+    ).run(ctx.turnoId);
+    return obtenerTicket(crearTicket(ctx));
+  });
+}
+
 export function cancelarTicket(ticketId: number, motivo: string, ctx: ContextoCaja): void {
   transaccion(() => {
     ticketEditable(ticketId, ctx);

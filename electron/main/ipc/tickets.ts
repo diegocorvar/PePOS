@@ -15,6 +15,7 @@ import {
   ponerEnEspera,
   ticketsEnEspera,
   ultimaVenta,
+  nuevoTicket,
   ultimoTicketCerrado,
   ventasDelDia,
 } from '../../db/repositories/tickets';
@@ -31,6 +32,8 @@ export function registrarTickets(): void {
   });
 
   manejar(CANAL.ticketEnEspera, () => ticketsEnEspera(contextoVenta().turnoId));
+
+  manejar(CANAL.ticketNuevo, () => nuevoTicket(contextoVenta()));
 
   manejar(CANAL.ticketAgregarCodigo, (input: unknown) => {
     const i = objeto<Record<string, unknown>>(input, 'Entrada');

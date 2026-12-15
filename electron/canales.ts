@@ -26,6 +26,7 @@ export const CANAL = {
   productoEntradaCompra: 'productos:entrada-compra',
 
   ticketObtener: 'tickets:obtener',
+  ticketNuevo: 'tickets:nuevo',
   ticketEnEspera: 'tickets:en-espera',
   ticketAgregarCodigo: 'tickets:agregar-codigo',
   ticketAgregarProducto: 'tickets:agregar-producto',
