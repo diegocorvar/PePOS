@@ -415,7 +415,7 @@ fieldset.panel { min-width: 0; }
 .hueco-ico { flex: none; width: 16px; }
 .tabla-familias tr.fila-familia { cursor: pointer; }
 .tabla-familias tr.fila-familia strong { font-weight: 600; }
-.tabla-familias tr.fila-familia.contiene-sel td:first-child { border-left: 3px solid var(--acento); }
+.tabla-familias tr.fila-familia.contiene-sel strong { color: var(--acento); }
 .tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
 .tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
 .insignia.variantes { background: var(--acento-suave); color: var(--acento); }
