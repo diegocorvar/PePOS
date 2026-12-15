@@ -6,9 +6,31 @@ interface Props {
   onElegir: (producto: ProductoBusqueda) => void;
 }
 
-/** Tira de productos con es_acceso_rapido = 1 (pan, tortilla, huevo...). Una sola linea, sin ocupar alto extra. */
+const CLAVE_VISIBLE = 'pepos.accesoRapido.visible';
+
+/** Recuerda si la tira estaba oculta (preferencia de pantalla, no de negocio). */
+function leerVisible(): boolean {
+  try {
+    return localStorage.getItem(CLAVE_VISIBLE) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/** Tira de productos con es_acceso_rapido = 1 (pan, tortilla, huevo...). Una sola linea; se puede ocultar para ganar alto en la tabla. */
 function AccesoRapido({ onElegir }: Props) {
   const [productos, setProductos] = useState<ProductoBusqueda[]>([]);
+  const [visible, setVisible] = useState(leerVisible);
+
+  const alternar = () => {
+    const nuevo = !visible;
+    setVisible(nuevo);
+    try {
+      localStorage.setItem(CLAVE_VISIBLE, nuevo ? '1' : '0');
+    } catch {
+      /* sin almacenamiento: la preferencia dura solo esta sesion */
+    }
+  };
 
   useEffect(() => {
     let vigente = true;
@@ -24,9 +46,18 @@ function AccesoRapido({ onElegir }: Props) {
   if (productos.length === 0) return null;
 
   return (
-    <div className="rapidos-tira" aria-label="Acceso rápido">
+    <div className={`rapidos-tira${visible ? '' : ' oculta'}`} aria-label="Acceso rápido">
       <span className="tenue rapidos-titulo">Acceso rápido</span>
-      {productos.map((p) => (
+      <button
+        className="rapidos-toggle"
+        tabIndex={-1}
+        aria-expanded={visible}
+        onMouseDown={(e) => e.preventDefault() /* conserva el foco en el escaner */}
+        onClick={alternar}
+      >
+        {visible ? 'Ocultar' : 'Mostrar'}
+      </button>
+      {visible && productos.map((p) => (
         <button
           key={p.productoId}
           className="rapido"
