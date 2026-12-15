@@ -141,7 +141,7 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
           <button className="btn" onClick={onCerrar}>
             Regresar
           </button>
-          <button className="btn btn-ok btn-grande" disabled={enviando} onClick={() => void cobrar()}>
+          <button className="btn btn-ok cobro btn-grande" disabled={enviando} onClick={() => void cobrar()}>
             {enviando ? 'Cobrando…' : todoVacio ? 'Cobrar exacto en efectivo' : 'Cobrar'}
           </button>
         </>
