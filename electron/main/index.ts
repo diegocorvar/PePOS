@@ -82,7 +82,7 @@ function crearVentana(): void {
     minHeight: 680,
     show: false,
     title: 'PePOS',
-    backgroundColor: '#191919',
+    backgroundColor: '#F4F5F7',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
