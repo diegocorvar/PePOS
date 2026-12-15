@@ -92,7 +92,7 @@ export default function InventarioPage({ sesion }: Props) {
     if (costo.trim() !== '' && nuevoCosto === null) return setError('Costo inválido');
     void ejecutar(
       () => window.posAPI.productos.entradaCompra(detalle.id, n, nuevoCosto, notaEntrada),
-      `Entrada registrada: +${formatoCantidad(n)} ${detalle.descripcion}`,
+      `Entrada registrada: +${formatoCantidad(n)} ${detalle.nombreCompleto}`,
     );
   };
 
@@ -162,9 +162,7 @@ export default function InventarioPage({ sesion }: Props) {
         ) : (
           <>
             <div className="panel seccion">
-              <h2>
-                {[detalle.marca, detalle.descripcion, detalle.presentacion].filter(Boolean).join(' ')}
-              </h2>
+              <h2>{detalle.nombreCompleto}</h2>
               <div className="cobro-resumen">
                 <div className="caja-dato">
                   <div className="etiqueta">Existencia</div>

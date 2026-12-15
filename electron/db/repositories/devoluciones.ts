@@ -20,7 +20,7 @@ export function lineasDevolvibles(ticketId: number): LineaDevolvible[] {
      FROM ticket_detalles d
      JOIN v_detalle_totales vt ON vt.ticket_detalle_id = d.id
      JOIN v_detalle_devuelto vd ON vd.ticket_detalle_id = d.id
-     JOIN productos p ON p.id = d.producto_id
+     JOIN v_productos p ON p.id = d.producto_id
      JOIN unidades_medida u ON u.id = p.unidad_medida_id
      WHERE d.ticket_id = ?
      ORDER BY d.id`,
@@ -92,7 +92,7 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
       if (linea.tipoVenta === 'paquete') {
         const comps = sql(
           `SELECT c.producto_id, c.cantidad_por_paquete, p.controla_inventario
-           FROM ticket_detalle_componentes c JOIN productos p ON p.id = c.producto_id WHERE c.ticket_detalle_id = ?`,
+           FROM ticket_detalle_componentes c JOIN v_productos p ON p.id = c.producto_id WHERE c.ticket_detalle_id = ?`,
         ).all(linea.lineaId) as { producto_id: number; cantidad_por_paquete: number; controla_inventario: number }[];
         for (const c of comps) {
           if (bool(c.controla_inventario)) {
@@ -108,7 +108,7 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
           }
         }
       } else {
-        const controla = sql('SELECT controla_inventario FROM productos WHERE id = ?').pluck().get(productoId) as number;
+        const controla = sql('SELECT controla_inventario FROM v_productos WHERE id = ?').pluck().get(productoId) as number;
         if (bool(controla)) {
           registrarMovimiento({
             productoId,

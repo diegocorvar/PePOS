@@ -103,28 +103,44 @@ CREATE TABLE proveedores (
 -- =====================================================================
 -- 3. PRODUCTOS E INVENTARIO
 -- =====================================================================
+-- Producto base / familia: atributos compartidos por todas sus variantes
+-- (nombre, marca, departamento, forma de venta, unidad y control de inventario).
+-- Ej. 'Jugo' de marca Boing agrupa 250 ml Mango, 250 ml Guayaba y 500 ml Mango.
+CREATE TABLE productos_familia (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre               TEXT    NOT NULL,
+    marca_id             INTEGER REFERENCES marcas(id)        ON DELETE SET NULL ON UPDATE CASCADE,
+    departamento_id      INTEGER REFERENCES departamentos(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    tipo_venta           TEXT    NOT NULL DEFAULT 'unidad'
+                         CHECK (tipo_venta IN ('unidad','granel','paquete')),  -- paquete = combo
+    unidad_medida_id     INTEGER NOT NULL REFERENCES unidades_medida(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    controla_inventario  INTEGER NOT NULL DEFAULT 1 CHECK (controla_inventario IN (0,1)),
+    activo               INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    creado_en            TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+-- Variante vendible (SKU): presentacion + sabor dentro de una familia, con su
+-- propio precio, existencia, codigos, impuestos, proveedores y kardex.
 CREATE TABLE productos (
     id                       INTEGER PRIMARY KEY AUTOINCREMENT,
-    descripcion              TEXT    NOT NULL,
-    tipo_venta               TEXT    NOT NULL DEFAULT 'unidad'
-                             CHECK (tipo_venta IN ('unidad','granel','paquete')),  -- paquete = combo
-    unidad_medida_id         INTEGER NOT NULL REFERENCES unidades_medida(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    familia_id               INTEGER NOT NULL REFERENCES productos_familia(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    presentacion             TEXT,   -- '250 ml', '600 ml', '64 g'; NULL si no aplica
+    sabor                    TEXT,   -- 'Mango', 'Guayaba', 'Original'; NULL si no aplica
     precio_costo_centavos    INTEGER NOT NULL DEFAULT 0 CHECK (precio_costo_centavos    >= 0),
     precio_venta_centavos    INTEGER NOT NULL DEFAULT 0 CHECK (precio_venta_centavos    >= 0),
     precio_mayoreo_centavos  INTEGER NOT NULL DEFAULT 0 CHECK (precio_mayoreo_centavos  >= 0),
     cantidad_mayoreo         REAL    NOT NULL DEFAULT 0 CHECK (cantidad_mayoreo >= 0),  -- 0 = mayoreo manual por linea (como en Eleventa)
-    departamento_id          INTEGER REFERENCES departamentos(id) ON DELETE SET NULL ON UPDATE CASCADE,
-    marca_id                 INTEGER REFERENCES marcas(id)        ON DELETE SET NULL ON UPDATE CASCADE,
-    presentacion             TEXT,   -- '600 ml', '3 L', 'Bolsa 500 g'; cada presentacion es un producto propio (inventario y precio independientes)
     inventario_actual        REAL    NOT NULL DEFAULT 0,   -- saldo vigente; historial = kardex (ver nota abajo)
     inventario_minimo        REAL    NOT NULL DEFAULT 0 CHECK (inventario_minimo >= 0),
     inventario_maximo        REAL    NOT NULL DEFAULT 0 CHECK (inventario_maximo >= 0),
-    controla_inventario      INTEGER NOT NULL DEFAULT 1 CHECK (controla_inventario IN (0,1)),
     es_acceso_rapido         INTEGER NOT NULL DEFAULT 0 CHECK (es_acceso_rapido IN (0,1)),
     activo                   INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
     actualizado_en           TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
     CHECK (inventario_maximo = 0 OR inventario_maximo >= inventario_minimo)
 );
+-- Una misma variante (presentacion + sabor, sin distinguir mayusculas) no se repite en su familia
+CREATE UNIQUE INDEX uq_productos_variante
+    ON productos(familia_id, COALESCE(lower(presentacion), ''), COALESCE(lower(sabor), ''));
 -- NOTA: inventario_actual es una desnormalizacion CONTROLADA (saldo del kardex)
 -- que se mantiene unicamente desde la capa de datos junto con cada insercion en
 -- historial_inventario (misma transaccion). Se conserva por rendimiento en caja.
@@ -354,10 +370,10 @@ CREATE TABLE historial_inventario (
 -- =====================================================================
 -- 8. INDICES (busqueda en caja)
 -- =====================================================================
-CREATE INDEX idx_productos_descripcion   ON productos(descripcion COLLATE NOCASE);
+CREATE INDEX idx_familia_nombre          ON productos_familia(nombre COLLATE NOCASE);
+CREATE INDEX idx_familia_departamento    ON productos_familia(departamento_id);
+CREATE INDEX idx_familia_marca           ON productos_familia(marca_id);
 CREATE INDEX idx_productos_rapido        ON productos(es_acceso_rapido) WHERE es_acceso_rapido = 1;
-CREATE INDEX idx_productos_departamento  ON productos(departamento_id);
-CREATE INDEX idx_productos_marca         ON productos(marca_id);
 CREATE INDEX idx_codigos_producto        ON producto_codigos(producto_id);   -- codigo_barras ya tiene indice por UNIQUE
 CREATE INDEX idx_promos_producto         ON promociones_cantidad(producto_id) WHERE activa = 1;
 CREATE INDEX idx_componentes_componente ON producto_componentes(componente_id);
@@ -385,23 +401,58 @@ CREATE INDEX idx_kardex_ticket           ON historial_inventario(ticket_id) WHER
 -- 9. VISTAS (todo lo derivado vive aqui, nunca se almacena)
 -- =====================================================================
 
--- Busqueda en caja: nombre completo limpio + codigos + stock vigente
+-- Variante con los atributos de su familia. La capa de datos LEE de aqui todo
+-- lo que antes estaba en productos; las escrituras van a cada tabla.
+-- activo = variante activa Y familia activa.
+CREATE VIEW v_productos AS
+SELECT p.id,
+       p.familia_id,
+       f.nombre,
+       f.marca_id,
+       f.departamento_id,
+       f.tipo_venta,
+       f.unidad_medida_id,
+       f.controla_inventario,
+       p.presentacion,
+       p.sabor,
+       p.precio_costo_centavos,
+       p.precio_venta_centavos,
+       p.precio_mayoreo_centavos,
+       p.cantidad_mayoreo,
+       p.inventario_actual,
+       p.inventario_minimo,
+       p.inventario_maximo,
+       p.es_acceso_rapido,
+       p.activo                       AS variante_activa,
+       f.activo                       AS familia_activa,
+       (p.activo = 1 AND f.activo = 1) AS activo,
+       p.actualizado_en
+FROM productos p
+JOIN productos_familia f ON f.id = p.familia_id;
+
+-- Busqueda en caja: Marca + Familia + Presentacion + Sabor ('Boing Jugo 250 ml · Mango'),
+-- codigos y stock vigente
 CREATE VIEW v_productos_busqueda AS
 SELECT p.id AS producto_id,
-       trim(COALESCE(m.nombre || ' ', '') || p.descripcion || COALESCE(' ' || p.presentacion, '')) AS nombre_completo,
+       p.familia_id,
+       trim(COALESCE(m.nombre || ' ', '') || f.nombre || COALESCE(' ' || p.presentacion, '')
+            || COALESCE(' · ' || p.sabor, ''))                                      AS nombre_completo,
        m.nombre AS marca,
+       f.nombre AS familia,
        p.presentacion,
-       p.tipo_venta,
+       p.sabor,
+       f.tipo_venta,
        p.precio_venta_centavos,
        p.inventario_actual AS stock,
        p.es_acceso_rapido,
-       p.activo,
+       (p.activo = 1 AND f.activo = 1) AS activo,
        (SELECT c.codigo_barras FROM producto_codigos c
         WHERE c.producto_id = p.id AND c.es_principal = 1)                       AS codigo_principal,
        (SELECT group_concat(c.codigo_barras, ' ') FROM producto_codigos c
         WHERE c.producto_id = p.id)                                              AS codigos_barras
 FROM productos p
-LEFT JOIN marcas m ON m.id = p.marca_id;
+JOIN productos_familia f ON f.id = p.familia_id
+LEFT JOIN marcas m ON m.id = f.marca_id;
 
 -- Importes por linea
 CREATE VIEW v_detalle_importes AS

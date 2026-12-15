@@ -96,12 +96,50 @@ export interface CodigoProducto {
   esPrincipal: boolean;
 }
 
-export interface ProductoDetalle {
+/** Opcion de un catalogo editable (marcas, departamentos) */
+export interface OpcionCatalogo {
   id: number;
-  descripcion: string;
+  nombre: string;
+}
+
+/** Variante (SKU) de un producto base: presentacion + sabor con precio y existencia propios */
+export interface VarianteResumen {
+  id: number;
+  presentacion: string | null;
+  sabor: string | null;
+  /** Marca + producto base + presentacion · sabor */
+  nombreCompleto: string;
+  codigoPrincipal: string | null;
+  precioVentaCentavos: number;
+  inventarioActual: number;
+  inventarioMinimo: number;
+  activo: boolean;
+}
+
+/** Producto base (familia) con sus variantes, para la lista agrupada de F3 */
+export interface FamiliaListado {
+  familiaId: number;
+  /** Marca + nombre del producto base */
+  nombre: string;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  variantes: VarianteResumen[];
+}
+
+export interface ProductoDetalle {
+  /** Id de la variante (producto vendible) */
+  id: number;
+  familiaId: number;
+  /** Nombre del producto base, ej. 'Jugo' */
+  nombre: string;
+  /** Marca + producto base + presentacion · sabor */
+  nombreCompleto: string;
+  marcaId: number | null;
   marca: string | null;
+  departamentoId: number | null;
   departamento: string | null;
   presentacion: string | null;
+  sabor: string | null;
   tipoVenta: TipoVenta;
   unidadMedidaId: number;
   precioCostoCentavos: number;
@@ -115,28 +153,38 @@ export interface ProductoDetalle {
   activo: boolean;
   impuestoIds: number[];
   codigos: CodigoProducto[];
+  /** Todas las variantes del mismo producto base, incluida esta */
+  variantes: VarianteResumen[];
 }
 
 export interface ProductoGuardarInput {
+  /** Variante a editar; sin id se crea una variante nueva */
   id?: number;
-  descripcion: string;
-  marca: string | null;
-  departamento: string | null;
-  presentacion: string | null;
+  /** Producto base de la variante nueva; sin familia se crea un producto base nuevo */
+  familiaId?: number;
+  /** Atributos del producto base (se aplican a todas sus variantes) */
+  nombre: string;
+  marcaId: number | null;
+  departamentoId: number | null;
   tipoVenta: TipoVenta;
   unidadMedidaId: number;
+  controlaInventario: boolean;
+  /** Atributos de la variante */
+  presentacion: string | null;
+  sabor: string | null;
   precioCostoCentavos: number;
   precioVentaCentavos: number;
   precioMayoreoCentavos: number;
   cantidadMayoreo: number;
   inventarioMinimo: number;
-  controlaInventario: boolean;
   esAccesoRapido: boolean;
   activo: boolean;
   impuestoIds: number[];
   codigos: CodigoProducto[];
   /** Solo al crear: existencia inicial (se registra en kardex) */
   inventarioInicial?: number;
+  /** Solo al crear: copia los proveedores de esta variante (Nuevo Sabor) */
+  proveedoresDe?: number;
 }
 
 export interface ProductoListado {
@@ -154,8 +202,8 @@ export interface ProductoListado {
 export interface Catalogos {
   unidades: { id: number; clave: string; nombre: string; permiteDecimales: boolean }[];
   impuestos: { id: number; nombre: string; tasaBp: number }[];
-  marcas: string[];
-  departamentos: string[];
+  marcas: OpcionCatalogo[];
+  departamentos: OpcionCatalogo[];
 }
 
 export interface MovimientoKardex {
@@ -410,6 +458,12 @@ export interface PosAPI {
     buscar(texto: string): Promise<ProductoBusqueda[]>;
     accesoRapido(): Promise<ProductoBusqueda[]>;
     listar(texto: string): Promise<ProductoListado[]>;
+    /** F3: productos base con todas sus variantes */
+    listarFamilias(texto: string): Promise<FamiliaListado[]>;
+    /** Crea la marca (o devuelve la existente con ese nombre) */
+    crearMarca(nombre: string): Promise<OpcionCatalogo>;
+    /** Crea el departamento (o devuelve el existente con ese nombre) */
+    crearDepartamento(nombre: string): Promise<OpcionCatalogo>;
     obtener(id: number): Promise<ProductoDetalle>;
     guardar(input: ProductoGuardarInput): Promise<ProductoDetalle>;
     ajustarInventario(productoId: number, nuevaExistencia: number, nota: string): Promise<ProductoDetalle>;

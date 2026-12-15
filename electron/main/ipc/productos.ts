@@ -4,7 +4,10 @@ import {
   ajustarInventario,
   buscarProductos,
   catalogos,
+  crearDepartamento,
+  crearMarca,
   guardarProducto,
+  listarFamilias,
   listarProductos,
   obtenerProducto,
   productosAccesoRapido,
@@ -17,14 +20,17 @@ import type { CodigoProducto, ProductoGuardarInput, TipoVenta } from '../../../s
 function validarProducto(v: unknown): ProductoGuardarInput {
   const p = objeto<Record<string, unknown>>(v, 'Producto');
   const opcional = (x: unknown, campo: string): string | null => (x === null || x === undefined ? null : texto(x, campo, 120));
+  const idOpcional = (x: unknown, campo: string): number | null => (x === null || x === undefined ? null : entero(x, campo));
   const codigos = Array.isArray(p.codigos) ? p.codigos : [];
   if (codigos.length > 20) throw new Error('Demasiados codigos');
   return {
     id: p.id === undefined || p.id === null ? undefined : entero(p.id, 'id'),
-    descripcion: texto(p.descripcion, 'Descripcion', 160),
-    marca: opcional(p.marca, 'Marca'),
-    departamento: opcional(p.departamento, 'Departamento'),
+    familiaId: p.familiaId === undefined || p.familiaId === null ? undefined : entero(p.familiaId, 'Producto base'),
+    nombre: texto(p.nombre, 'Nombre', 160),
+    marcaId: idOpcional(p.marcaId, 'Marca'),
+    departamentoId: idOpcional(p.departamentoId, 'Departamento'),
     presentacion: opcional(p.presentacion, 'Presentacion'),
+    sabor: opcional(p.sabor, 'Sabor'),
     tipoVenta: texto(p.tipoVenta, 'Tipo de venta', 10) as TipoVenta,
     unidadMedidaId: entero(p.unidadMedidaId, 'Unidad'),
     precioCostoCentavos: entero(p.precioCostoCentavos, 'Precio costo'),
@@ -50,6 +56,7 @@ function validarProducto(v: unknown): ProductoGuardarInput {
       };
     }),
     inventarioInicial: p.inventarioInicial === undefined ? undefined : numero(p.inventarioInicial, 'Inventario inicial'),
+    proveedoresDe: p.proveedoresDe === undefined || p.proveedoresDe === null ? undefined : entero(p.proveedoresDe, 'Variante de origen'),
   };
 }
 
@@ -67,6 +74,21 @@ export function registrarProductos(): void {
   manejar(CANAL.productoListar, (q: unknown) => {
     requierePermiso('productos.ver');
     return listarProductos(texto(q, 'Busqueda', 100));
+  });
+
+  manejar(CANAL.productoListarFamilias, (q: unknown) => {
+    requierePermiso('productos.ver');
+    return listarFamilias(texto(q, 'Busqueda', 100));
+  });
+
+  manejar(CANAL.productoCrearMarca, (nombre: unknown) => {
+    requierePermiso('productos.editar');
+    return crearMarca(texto(nombre, 'Marca', 60));
+  });
+
+  manejar(CANAL.productoCrearDepartamento, (nombre: unknown) => {
+    requierePermiso('productos.editar');
+    return crearDepartamento(texto(nombre, 'Departamento', 60));
   });
 
   manejar(CANAL.productoObtener, (id: unknown) => {
