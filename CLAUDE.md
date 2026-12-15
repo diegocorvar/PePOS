@@ -1,0 +1,74 @@
+# PePOS — contexto para sesiones de Claude
+
+Punto de venta de escritorio para una tienda de abarrotes, que reemplaza a Eleventa / Abarrotes PDV 2.12.
+Los usuarios finales trabajan con la distribución y el mapa de teclas de Eleventa; no cambiar esa mecánica sin pedirlo.
+El idioma de la UI, los commits y los comentarios es español.
+
+## Stack y arquitectura
+
+- Electron 33 (sandbox + contextIsolation) · Vite 7 · React 19 · TypeScript 5.9 · `better-sqlite3` 12 (síncrono, solo en `electron/main`).
+- El renderer **nunca** toca SQLite: todo pasa por IPC. Cada canal se declara en `electron/canales.ts`, se registra en
+  `electron/main/ipc/*.ts`, se expone en `electron/preload/index.ts` como `window.posAPI` y se tipa en `src/types/pos.d.ts`.
+- Esquema SQLite 3FN/BCNF en `electron/db/schema.sql`. **Dinero en `INTEGER` de centavos** y **tasas en puntos base (`INTEGER`)**.
+  Cantidades en unidades base (`REAL`). Totales, impuestos y cambio no se guardan: salen de las vistas `v_*`.
+- `sql()` (`electron/db/connection.ts`) cachea sentencias por texto SQL y `.pluck()` muta la sentencia cacheada:
+  el mismo texto SQL debe usarse siempre con el mismo modo (`get`/`pluck`).
+- En `CajaPage`, toda operación sobre el ticket pasa por `encolar` (cola serial). **Una operación encolada nunca debe esperar
+  `cola.current`**: la cola se espera a sí misma y se congela (fue el bug de los tickets en espera).
+- La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
+
+## Hardware destino y rendimiento
+
+HP Compaq dc7900 · Windows 10 Enterprise LTSC x64 · Intel Core 2 Duo E8400 @ 3.00 GHz · 4 GB RAM · render por software.
+**Prohibido:** `backdrop-filter` (blur), `box-shadow`, transiciones o animaciones CSS complejas, fuentes web.
+DOM ligero; el relieve de botones se logra con bordes, no con sombras.
+
+## Regla de locale
+
+El equipo destino tiene configuración regional de España. **Siempre** forzar `'es-MX'` y `'MXN'` explícitamente en `Intl.NumberFormat`
+y en fechas. Todo formato vive en `src/utils/format.ts`; no usar `toLocale*`, `Intl.*` ni `toFixed` fuera de ese archivo.
+
+## Mapa de atajos (Eleventa)
+
+`F1` Ventas · `F2` Clientes · `F3` Productos · `F4` Inventario · `F5` Cambiar ticket abierto (rota cíclicamente) ·
+`F6` Ticket pendiente · `F7` Entradas · `F8` Salidas · `F10` Buscar · `F11` Mayoreo · `F12` Cobrar · `INS` Varios ·
+`Ctrl+P` Art. Común · `DEL` Borrar línea · `↑/↓` seleccionar · `+/-` cantidad · `Enter` agregar (`cantidad*código`).
+
+- `F5`, `F11`, `F12` y `Ctrl+P` se interceptan en `webContents.on('before-input-event')` de `electron/main/index.ts` (bloquean recarga,
+  pantalla completa, etc.) y se reenvían al renderer por IPC (`CANAL.atajo`).
+- El bus vive en `src/utils/atajos.ts` (`usarAtajos`, niveles 0 app / 1 página / 2 modal). Un modal abierto bloquea los niveles inferiores.
+
+## Sistema visual
+
+Tema claro descansado, sin deslumbramiento: lienzo gris frío `#ECEEF2` (barra, toolbar, pie), superficie alabastro `#F8F9FA`
+(tabla, modales, vistas secundarias) y blanco `#FFFFFF` solo para controles pequeños (botones e inputs). Divisores `#CBD5E1`.
+Acento cobalto `#1D4ED8`; verde esmeralda `#047857` solo para `F12 Cobrar` y el tinte de la columna Importe.
+Botones táctiles: borde inferior más grueso en lugar de sombra. Íconos `lucide-react` (15–16 px, `strokeWidth` 2).
+Los colores son variables CSS en `src/styles.css` (único archivo de estilos); no escribir colores sueltos en los componentes.
+
+## Reglas de Git
+
+- Rama por tarea con prefijo descriptivo: `feat/`, `fix/`, `style/`, `refactor/`, `docs/`. Nunca trabajar directo en `main` salvo docs puntuales.
+- Commits atómicos, en español, Conventional Commits (`feat:`, `fix:`, `style:`, `refactor:`, `docs:`, `chore:`).
+- Fusión a `main` con `git merge --no-ff <rama>` solo después de que `npm run build` pase sin errores ni warnings.
+- **Prohibido `Co-Authored-By` o cualquier atribución a IA** en commits, PRs y código. Todo queda bajo el usuario de git local.
+
+## Comandos
+
+`npm run dev` (Vite + Electron) · `npm run typecheck` · `npm run build` (typecheck + renderer + main/preload) · `npm run build:win` (instalador).
+
+## Mapa de carpetas
+
+- `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
+- `electron/db/` — `schema.sql`, `seed.sql`, `demo.sql`, `connection.ts` y `repositories/*.ts` (tickets, productos, inventario, clientes, turnos, devoluciones…).
+- `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — servicios auxiliares.
+- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `CatalogoPage` (Productos), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage`, `LoginPage`.
+- `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`),
+  `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`.
+- `src/utils/` — `atajos.ts`, `format.ts`, `ui.ts` · `src/types/pos.d.ts` — contrato IPC · `etl/` — migración desde Eleventa.
+
+## Permisos y convenciones útiles
+
+- Permisos por rol (`ventas.cobrar`, `ventas.cancelar`, `inventario.ajustar`, `caja.movimientos`, …); devoluciones reutilizan `ventas.cancelar`.
+- `cantidad_mayoreo = 0` significa mayoreo solo manual (F11). El artículo común usa un producto interno oculto (`__ARTICULO_COMUN__`).
+- Después de tocar la UI, verificar en la app real (`electron . --remote-debugging-port=9333` con `POS_DB_PATH` temporal), no solo con typecheck.
