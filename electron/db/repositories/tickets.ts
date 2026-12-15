@@ -62,7 +62,7 @@ interface PrecioCalculado {
 const SELECT_PRODUCTO = `
   SELECT p.id, v.nombre_completo, p.tipo_venta, p.activo, p.precio_costo_centavos, p.precio_venta_centavos,
          p.precio_mayoreo_centavos, p.cantidad_mayoreo, u.permite_decimales
-  FROM productos p
+  FROM v_productos p
   JOIN v_productos_busqueda v ON v.producto_id = p.id
   JOIN unidades_medida u      ON u.id = p.unidad_medida_id
   WHERE p.id = ?`;
@@ -161,7 +161,7 @@ export function obtenerTicket(ticketId: number): TicketVista {
             CASE WHEN p.controla_inventario = 1 AND p.tipo_venta <> 'paquete' THEN p.inventario_actual END AS existencia
      FROM v_detalle_totales vt
      JOIN ticket_detalles d      ON d.id = vt.ticket_detalle_id
-     JOIN productos p            ON p.id = d.producto_id
+     JOIN v_productos p          ON p.id = d.producto_id
      JOIN unidades_medida u      ON u.id = p.unidad_medida_id
      LEFT JOIN producto_codigos c ON c.id = d.codigo_id
      WHERE vt.ticket_id = ?
@@ -388,7 +388,7 @@ export function agregarPorCodigo(
   const codigoLimpio = codigoTexto.trim();
   const codigo = sql(
     `SELECT c.id, c.producto_id, c.factor_conversion, c.precio_venta_centavos
-     FROM producto_codigos c JOIN productos p ON p.id = c.producto_id
+     FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
      WHERE c.codigo_barras = ? AND p.activo = 1`,
   ).get(codigoLimpio) as FilaCodigo | undefined;
   if (!codigo) return { tipo: 'no_encontrado', codigo: codigoLimpio };
@@ -502,12 +502,13 @@ function productoArticuloComun(): FilaProducto {
     | number
     | undefined;
   if (id === undefined) {
-    id = Number(
+    const familiaId = Number(
       sql(
-        `INSERT INTO productos (descripcion, tipo_venta, unidad_medida_id, controla_inventario, activo)
+        `INSERT INTO productos_familia (nombre, tipo_venta, unidad_medida_id, controla_inventario, activo)
          VALUES ('Articulo comun', 'unidad', (SELECT id FROM unidades_medida WHERE clave = 'PZA'), 0, 0)`,
       ).run().lastInsertRowid,
     );
+    id = Number(sql('INSERT INTO productos (familia_id, activo) VALUES (?, 0)').run(familiaId).lastInsertRowid);
     sql(
       `INSERT INTO producto_codigos (producto_id, codigo_barras, descripcion_presentacion, es_principal)
        VALUES (?, ?, 'Pieza', 1)`,
@@ -693,14 +694,14 @@ export function cobrarTicket(
       salidas.set(productoId, (salidas.get(productoId) ?? 0) + cantidad);
     };
     for (const l of lineas) {
-      const info = sql('SELECT tipo_venta, controla_inventario FROM productos WHERE id = ?').get(l.producto_id) as {
+      const info = sql('SELECT tipo_venta, controla_inventario FROM v_productos WHERE id = ?').get(l.producto_id) as {
         tipo_venta: TipoVenta;
         controla_inventario: number;
       };
       if (info.tipo_venta === 'paquete') {
         const componentes = sql(
           `SELECT c.producto_id, c.cantidad_por_paquete, p.controla_inventario
-           FROM ticket_detalle_componentes c JOIN productos p ON p.id = c.producto_id
+           FROM ticket_detalle_componentes c JOIN v_productos p ON p.id = c.producto_id
            WHERE c.ticket_detalle_id = ?`,
         ).all(l.id) as { producto_id: number; cantidad_por_paquete: number; controla_inventario: number }[];
         for (const c of componentes) {

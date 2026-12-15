@@ -4,11 +4,15 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { migrarAFamilias } from './migraciones';
 
 export type DB = Database.Database;
 
-/** Version del esquema que esta app sabe manejar (PRAGMA user_version). */
-export const VERSION_ESQUEMA = 1;
+/**
+ * Version del esquema que esta app sabe manejar (PRAGMA user_version).
+ * v1: productos plano. v2: productos_familia + variantes (presentacion + sabor).
+ */
+export const VERSION_ESQUEMA = 2;
 
 let instancia: DB | null = null;
 let rutaActual = '';
@@ -90,8 +94,13 @@ function migrar(db: DB, opciones: OpcionesConexion): void {
     .get();
 
   if (existeEsquema) {
-    // Base creada externamente (p. ej. por el ETL de Eleventa con schema.sql):
-    // se adopta sin volver a sembrar.
+    // Base existente (v1, o creada por el ETL de Eleventa con schema.sql sin
+    // user_version): se lleva a la version actual sin volver a sembrar.
+    const tieneFamilias = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'productos_familia'")
+      .pluck()
+      .get();
+    if (!tieneFamilias) migrarAFamilias(db, opciones.rutaBd);
     db.pragma(`user_version = ${VERSION_ESQUEMA}`);
     return;
   }
