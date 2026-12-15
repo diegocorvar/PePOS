@@ -58,13 +58,15 @@ interface TeclaProps {
   onClick: () => void;
   deshabilitado?: boolean;
   activa?: boolean;
+  /** Accion destructiva: texto rojo sin relleno */
+  peligro?: boolean;
 }
 
 /** Boton de la barra de venta: la tecla siempre visible, sin robar el foco al escaner. */
-function BotonTecla({ tecla, texto, onClick, deshabilitado, activa }: TeclaProps) {
+function BotonTecla({ tecla, texto, onClick, deshabilitado, activa, peligro }: TeclaProps) {
   return (
     <button
-      className={`btn btn-tecla${activa ? ' activa' : ''}`}
+      className={`btn btn-tecla${activa ? ' activa' : ''}${peligro ? ' btn-borrar' : ''}`}
       tabIndex={-1}
       disabled={deshabilitado}
       onMouseDown={(e) => e.preventDefault()}
@@ -100,6 +102,13 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     });
     return cola.current;
   }, []);
+
+  // Los avisos son toasts temporales: se van solos (los errores duran mas para poder leerse)
+  useEffect(() => {
+    if (!mensaje) return;
+    const t = window.setTimeout(() => setMensaje(null), mensaje.tipo === 'error' ? 8000 : 4000);
+    return () => window.clearTimeout(t);
+  }, [mensaje]);
 
   const aplicarTicket = useCallback((t: TicketVista | null, lineaId?: number) => {
     ticketRef.current = t;
@@ -418,10 +427,15 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         <button className="btn btn-agregar" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={procesarEntrada}>
           <kbd>ENTER</kbd>Agregar Producto
         </button>
-        <div className={`mensaje-linea${mensaje ? ` ${mensaje.tipo}` : ''}`} role="status" aria-live="polite">
-          {mensaje?.texto}
-        </div>
       </section>
+
+      <div className="toast-zona" role="status" aria-live="polite">
+        {mensaje && (
+          <div className={`toast ${mensaje.tipo}`} onMouseDown={(e) => e.preventDefault()} onClick={() => setMensaje(null)}>
+            {mensaje.texto}
+          </div>
+        )}
+      </div>
 
       <section className="toolbar-venta" aria-label="Acciones de la venta">
         <BotonTecla tecla="INS" texto="Varios" onClick={() => setModal({ tipo: 'varios' })} />
@@ -430,7 +444,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         <BotonTecla tecla="F11" texto="Mayoreo" activa={lineaSel?.tipoPrecio === 'mayoreo'} deshabilitado={!lineaSel} onClick={alternarMayoreo} />
         <BotonTecla tecla="F7" texto="Entradas" onClick={() => abrirMovimiento('entrada')} />
         <BotonTecla tecla="F8" texto="Salidas" onClick={() => abrirMovimiento('salida')} />
-        <BotonTecla tecla="DEL" texto="Borrar Art." deshabilitado={!lineaSel} onClick={quitarLinea} />
+        <BotonTecla tecla="DEL" texto="Borrar Art." peligro deshabilitado={!lineaSel} onClick={quitarLinea} />
         <span className="toolbar-ayuda tenue">
           <kbd>↑</kbd>
           <kbd>↓</kbd> seleccionar · <kbd>+</kbd>
@@ -519,7 +533,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
             <span className="total-moneda">MXN</span>
           </div>
           </div>
-          <div className="pie-der-fila">
+          <div className="pie-sec-fila">
           <button className="btn pie-sec" tabIndex={-1} disabled={!ultima} onMouseDown={(e) => e.preventDefault()} onClick={reimprimirUltimo}>
             Reimprimir Último Ticket
           </button>
