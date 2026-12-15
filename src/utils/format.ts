@@ -126,3 +126,16 @@ export function centavosATexto(centavos: number): string {
   const abs = Math.abs(centavos);
   return `${signo}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
+
+const fmtReloj = new Intl.DateTimeFormat(LOCALE, {
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+});
+
+/** "15 dic, 02:46 p.m." (siempre es-MX, sin importar la region del sistema) */
+export function formatoReloj(valor: Date): string {
+  return fmtReloj.format(valor);
+}

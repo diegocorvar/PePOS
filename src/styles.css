@@ -150,7 +150,7 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--acento);
 .insignia.mayoreo { background: #1d3550; color: #8cc4ff; }
 
 /* ---------- Estructura general ---------- */
-.app { display: grid; grid-template-rows: 48px 1fr; height: 100%; }
+.app { display: grid; grid-template-rows: 46px 1fr; height: 100%; }
 .barra {
   display: flex;
   align-items: stretch;
@@ -160,6 +160,9 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--acento);
 .marca { display: flex; align-items: center; padding: 0 18px; font-weight: 700; letter-spacing: 0.5px; }
 .nav { display: flex; }
 .nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: none;
   border: none;
   border-bottom: 3px solid transparent;
@@ -167,11 +170,27 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--acento);
   color: var(--texto-2);
   cursor: pointer;
 }
-.nav button.activa { color: var(--texto); border-bottom-color: var(--acento); }
+.nav button.activa { color: var(--texto); background: var(--panel); border-bottom-color: var(--acento); }
 .nav button:hover { color: var(--texto); }
-.nav kbd { font-size: 11px; color: #777; margin-left: 6px; font-family: inherit; }
-.barra-der { margin-left: auto; display: flex; align-items: center; gap: 14px; padding: 0 14px; color: var(--texto-2); font-size: 14px; }
-.barra-der .btn { min-height: 32px; }
+.nav kbd {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-2);
+  background: #000;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  padding: 0 5px;
+}
+.nav button.activa kbd { color: var(--acento); border-color: var(--acento); }
+.barra-der { margin-left: auto; display: flex; align-items: center; gap: 16px; padding: 0 12px; color: var(--texto-2); font-size: 14px; }
+.barra-der strong { color: var(--texto); font-weight: 600; }
+.btn-barra { min-height: 32px; padding: 0 12px; }
+.btn-barra.activa { border-color: var(--acento); }
+.estado-caja { display: inline-flex; align-items: center; gap: 6px; }
+.estado-caja .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--aviso); }
+.estado-caja.abierta .punto { background: var(--ok-borde); }
+.reloj { color: var(--texto); min-width: 130px; }
 .pagina { min-height: 0; overflow: hidden; }
 .pagina-scroll { height: 100%; overflow-y: auto; padding: 16px; }
 

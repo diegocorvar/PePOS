@@ -4,17 +4,29 @@ import CajaPage from './pages/CajaPage';
 import TurnoPage from './pages/TurnoPage';
 import CatalogoPage from './pages/CatalogoPage';
 import ClientesPage from './pages/ClientesPage';
+import InventarioPage from './pages/InventarioPage';
 import AjustesPage from './pages/AjustesPage';
+import Reloj from './components/Reloj';
+import { usarAtajos } from './utils/atajos';
 import type { Sesion } from './types/pos';
 
-type Pagina = 'caja' | 'turno' | 'catalogo' | 'clientes' | 'ajustes';
+type Pagina = 'caja' | 'clientes' | 'catalogo' | 'inventario' | 'turno' | 'ajustes';
 
-const PAGINAS: { clave: Pagina; titulo: string; permiso?: string }[] = [
-  { clave: 'caja', titulo: 'Caja', permiso: 'ventas.cobrar' },
-  { clave: 'turno', titulo: 'Turno' },
-  { clave: 'catalogo', titulo: 'Catálogo', permiso: 'productos.ver' },
-  { clave: 'clientes', titulo: 'Clientes', permiso: 'clientes.ver' },
-  { clave: 'ajustes', titulo: 'Ajustes' },
+interface Modulo {
+  clave: Pagina;
+  titulo: string;
+  /** Atajo de teclado (mapa Eleventa) */
+  atajo?: string;
+  permiso?: string;
+}
+
+/** Pestanas de la barra superior, en el orden de Eleventa. */
+const MODULOS: Modulo[] = [
+  { clave: 'caja', titulo: 'Ventas', atajo: 'F1', permiso: 'ventas.cobrar' },
+  { clave: 'clientes', titulo: 'Clientes', atajo: 'F2', permiso: 'clientes.ver' },
+  { clave: 'catalogo', titulo: 'Productos', atajo: 'F3', permiso: 'productos.ver' },
+  { clave: 'inventario', titulo: 'Inventario', atajo: 'F4', permiso: 'productos.ver' },
+  { clave: 'turno', titulo: 'Corte' },
 ];
 
 export default function App() {
@@ -38,21 +50,18 @@ export default function App() {
       .finally(() => setCargando(false));
   }, [entrar]);
 
-  const visibles = PAGINAS.filter((p) => !p.permiso || sesion?.permisos.includes(p.permiso));
+  const visibles = MODULOS.filter((m) => !m.permiso || sesion?.permisos.includes(m.permiso));
+  const ir = (atajo: string) => {
+    const destino = visibles.find((m) => m.atajo === atajo);
+    if (!destino) return false;
+    setPagina(destino.clave);
+  };
 
-  // Ctrl+1..5 cambia de pantalla
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.altKey || e.shiftKey) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= visibles.length) {
-        e.preventDefault();
-        setPagina(visibles[n - 1].clave);
-      }
-    };
-    window.addEventListener('keydown', fn);
-    return () => window.removeEventListener('keydown', fn);
-  }, [visibles]);
+  // F1-F4: navegacion entre modulos (nivel de aplicacion: los modales abiertos la bloquean)
+  usarAtajos(
+    { F1: () => ir('F1'), F2: () => ir('F2'), F3: () => ir('F3'), F4: () => ir('F4') },
+    { nivel: 0, activo: sesion !== null },
+  );
 
   if (cargando) return null;
   if (!sesion) return <LoginPage onEntrar={entrar} />;
@@ -66,20 +75,39 @@ export default function App() {
     <div className="app">
       <header className="barra">
         <div className="marca">PePOS</div>
-        <nav className="nav">
-          {visibles.map((p, i) => (
-            <button key={p.clave} className={pagina === p.clave ? 'activa' : undefined} tabIndex={-1} onClick={() => setPagina(p.clave)}>
-              {p.titulo}
-              <kbd>Ctrl+{i + 1}</kbd>
+        <nav className="nav" aria-label="Módulos">
+          {visibles.map((m) => (
+            <button
+              key={m.clave}
+              className={pagina === m.clave ? 'activa' : undefined}
+              aria-current={pagina === m.clave ? 'page' : undefined}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setPagina(m.clave)}
+            >
+              {m.atajo && <kbd>{m.atajo}</kbd>}
+              {m.titulo}
             </button>
           ))}
         </nav>
         <div className="barra-der">
-          <span>{sesion.turno ? `Turno ${sesion.turno.id}` : 'Sin turno'}</span>
-          <span>
-            {sesion.usuario.nombreCompleto} · {sesion.usuario.rol}
+          <button
+            className={`btn btn-barra${pagina === 'ajustes' ? ' activa' : ''}`}
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setPagina('ajustes')}
+          >
+            Configuración
+          </button>
+          <span className="cajero">
+            <span className="tenue">Le atiende:</span> <strong>{sesion.usuario.nombreCompleto}</strong>
           </span>
-          <button className="btn" tabIndex={-1} onClick={() => void salir()}>
+          <span className={`estado-caja ${sesion.turno ? 'abierta' : 'cerrada'}`} title="Base de datos local lista">
+            <span className="punto" aria-hidden="true" />
+            {sesion.caja.nombre} · {sesion.turno ? `Turno ${sesion.turno.id}` : 'Sin turno'}
+          </span>
+          <Reloj />
+          <button className="btn btn-barra" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => void salir()}>
             Salir
           </button>
         </div>
@@ -98,6 +126,7 @@ export default function App() {
         )}
         {pagina === 'catalogo' && <CatalogoPage sesion={sesion} />}
         {pagina === 'clientes' && <ClientesPage sesion={sesion} />}
+        {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
         {pagina === 'ajustes' && <AjustesPage sesion={sesion} />}
       </main>
     </div>
