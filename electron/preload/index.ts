@@ -1,6 +1,6 @@
 // Puente tipado entre el renderer (sandbox, sin Node) y el proceso main.
 // Solo expone funciones concretas: nunca ipcRenderer completo.
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CANAL } from '../canales';
 import type { PosAPI } from '../../src/types/pos';
 
@@ -15,6 +15,17 @@ async function invocar<T>(canal: string, ...args: unknown[]): Promise<T> {
 const api: PosAPI = {
   app: {
     info: () => invocar(CANAL.appInfo),
+  },
+  atajos: {
+    suscribir: (callback) => {
+      const escucha = (_evento: IpcRendererEvent, atajo: unknown) => {
+        if (typeof atajo === 'string') callback(atajo);
+      };
+      ipcRenderer.on(CANAL.atajo, escucha);
+      return () => {
+        ipcRenderer.removeListener(CANAL.atajo, escucha);
+      };
+    },
   },
   auth: {
     login: (usuario, password) => invocar(CANAL.authLogin, usuario, password),

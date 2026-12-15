@@ -1,6 +1,8 @@
 // Nombres de canales IPC compartidos por main y preload.
 export const CANAL = {
   appInfo: 'app:info',
+  /** main -> renderer: atajo interceptado antes de que Chromium lo procese */
+  atajo: 'ui:atajo',
 
   authLogin: 'auth:login',
   authLogout: 'auth:logout',

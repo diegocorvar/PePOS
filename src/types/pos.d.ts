@@ -333,6 +333,10 @@ export interface PosAPI {
   app: {
     info(): Promise<InfoApp>;
   };
+  atajos: {
+    /** Atajos que main intercepta (F5, F11, F12, Ctrl+P) y reenvia. Devuelve la funcion de baja. */
+    suscribir(callback: (atajo: string) => void): () => void;
+  };
   auth: {
     login(usuario: string, password: string): Promise<Sesion>;
     logout(): Promise<void>;

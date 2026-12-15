@@ -6,6 +6,7 @@ import { app, BrowserWindow, Menu, dialog, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, initDatabase } from '../db/connection';
+import { CANAL } from '../canales';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
 
@@ -105,19 +106,35 @@ function crearVentana(): void {
     if (!origenPermitido(url)) evento.preventDefault();
   });
 
-  // Atajos de ventana (no globales del SO: no deben robar teclas a otras apps)
+  // Atajos de ventana (no globales del SO: no deben robar teclas a otras apps).
+  // F5 (recargar), F11 (pantalla completa), F12 (DevTools) y Ctrl+P (imprimir)
+  // se bloquean aqui, antes de que Chromium los procese. Como preventDefault
+  // tambien impide que la pagina reciba la tecla, la accion se reenvia al
+  // renderer por IPC (mismo nombre que usa su bus de atajos). Mapa Eleventa:
+  // F5 Cambiar ticket, F11 Mayoreo, F12 Cobrar, Ctrl+P Articulo comun.
   wc.on('before-input-event', (evento, input) => {
     if (input.type !== 'keyDown') return;
     const tecla = input.key.toLowerCase();
-    if (input.key === 'F11') {
-      ventana?.setFullScreen(!ventana.isFullScreen());
+    const sinModificador = !input.control && !input.alt && !input.shift && !input.meta;
+
+    if (esDesarrollo && input.control && input.shift && tecla === 'i') {
+      wc.toggleDevTools(); // DevTools solo en desarrollo, ahora en Ctrl+Shift+I
       evento.preventDefault();
-    } else if (esDesarrollo && (input.key === 'F12' || (input.control && input.shift && tecla === 'i'))) {
-      wc.toggleDevTools();
+      return;
+    }
+
+    let atajo: string | null = null;
+    if (input.key === 'F5' || input.key === 'F11' || input.key === 'F12') {
+      if (sinModificador) atajo = input.key;
+      evento.preventDefault(); // incluso con modificadores (Ctrl+F5, Shift+F5...)
+    } else if (input.control && !input.alt && !input.shift && tecla === 'p') {
+      atajo = 'Ctrl+P';
       evento.preventDefault();
     } else if (input.control && (tecla === 'r' || tecla === 'w')) {
       evento.preventDefault(); // evita recargas/cierres accidentales a media venta
     }
+
+    if (atajo && !input.isAutoRepeat && !wc.isDestroyed()) wc.send(CANAL.atajo, atajo);
   });
 
   wc.on('render-process-gone', (_e, detalle) => {
