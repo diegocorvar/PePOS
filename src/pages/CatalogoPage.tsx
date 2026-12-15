@@ -1,16 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Barcode,
+  ChevronDown,
+  ChevronRight,
+  CircleDollarSign,
+  Layers,
+  Package,
+  PackagePlus,
+  Plus,
+  Save,
+  X,
+} from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
+import Icono from '../components/Icono';
+import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
   Catalogos,
+  FamiliaListado,
   MovimientoKardex,
+  OpcionCatalogo,
   ProductoDetalle,
   ProductoGuardarInput,
-  ProductoListado,
   Sesion,
   TipoVenta,
+  VarianteResumen,
 } from '../types/pos';
-import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
-import { mensajeError } from '../utils/ui';
+import {
+  centavosATexto,
+  compararTexto,
+  formatoCantidad,
+  formatoFechaHora,
+  formatoMoneda,
+  formatoPorcentaje,
+  pesosACentavos,
+  textoACantidad,
+} from '../utils/format';
+import { mensajeError, normalizarBusqueda } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
@@ -25,14 +50,23 @@ interface FilaCodigo {
   principal: boolean;
 }
 
+/**
+ * Formulario de una variante. Los campos de "Identidad" pertenecen al producto
+ * base (familia) y al guardar se aplican a todas sus variantes; el resto es
+ * propio de la variante (SKU).
+ */
 interface Formulario {
   id?: number;
-  descripcion: string;
-  marca: string;
-  departamento: string;
-  presentacion: string;
+  familiaId?: number;
+  /** Nuevo sabor: variante de la que se copian los proveedores al guardar */
+  proveedoresDe?: number;
+  nombre: string;
+  marca: OpcionCatalogo | null;
+  departamento: OpcionCatalogo | null;
   tipoVenta: TipoVenta;
   unidadMedidaId: number;
+  presentacion: string;
+  sabor: string;
   costo: string;
   venta: string;
   mayoreo: string;
@@ -46,14 +80,19 @@ interface Formulario {
   inicial: string;
 }
 
+type Enfoque = 'nombre' | 'presentacion' | 'sabor';
+
+const codigoVacio = (): FilaCodigo => ({ codigo: '', presentacion: 'Pieza', factor: '1', precio: '', principal: true });
+
 function formularioVacio(c: Catalogos): Formulario {
   return {
-    descripcion: '',
-    marca: '',
-    departamento: '',
-    presentacion: '',
+    nombre: '',
+    marca: null,
+    departamento: null,
     tipoVenta: 'unidad',
     unidadMedidaId: c.unidades[0]?.id ?? 1,
+    presentacion: '',
+    sabor: '',
     costo: '',
     venta: '',
     mayoreo: '',
@@ -63,7 +102,7 @@ function formularioVacio(c: Catalogos): Formulario {
     rapido: false,
     activo: true,
     impuestoIds: c.impuestos.filter((i) => i.tasaBp === 0).map((i) => i.id).slice(0, 1),
-    codigos: [{ codigo: '', presentacion: 'Pieza', factor: '1', precio: '', principal: true }],
+    codigos: [codigoVacio()],
     inicial: '',
   };
 }
@@ -71,12 +110,14 @@ function formularioVacio(c: Catalogos): Formulario {
 function desdeDetalle(d: ProductoDetalle): Formulario {
   return {
     id: d.id,
-    descripcion: d.descripcion,
-    marca: d.marca ?? '',
-    departamento: d.departamento ?? '',
-    presentacion: d.presentacion ?? '',
+    familiaId: d.familiaId,
+    nombre: d.nombre,
+    marca: d.marcaId !== null ? { id: d.marcaId, nombre: d.marca ?? '' } : null,
+    departamento: d.departamentoId !== null ? { id: d.departamentoId, nombre: d.departamento ?? '' } : null,
     tipoVenta: d.tipoVenta,
     unidadMedidaId: d.unidadMedidaId,
+    presentacion: d.presentacion ?? '',
+    sabor: d.sabor ?? '',
     costo: centavosATexto(d.precioCostoCentavos),
     venta: centavosATexto(d.precioVentaCentavos),
     mayoreo: d.precioMayoreoCentavos ? centavosATexto(d.precioMayoreoCentavos) : '',
@@ -118,18 +159,20 @@ function cantidad(texto: string, campo: string): number {
 function aEntrada(f: Formulario): ProductoGuardarInput {
   return {
     id: f.id,
-    descripcion: f.descripcion,
-    marca: f.marca || null,
-    departamento: f.departamento || null,
-    presentacion: f.presentacion || null,
+    familiaId: f.familiaId,
+    nombre: f.nombre,
+    marcaId: f.marca?.id ?? null,
+    departamentoId: f.departamento?.id ?? null,
     tipoVenta: f.tipoVenta,
     unidadMedidaId: f.unidadMedidaId,
+    controlaInventario: f.controla,
+    presentacion: f.presentacion.trim() || null,
+    sabor: f.sabor.trim() || null,
     precioCostoCentavos: importe(f.costo, 'Precio de costo'),
     precioVentaCentavos: importe(f.venta, 'Precio de venta', true),
     precioMayoreoCentavos: importe(f.mayoreo, 'Precio de mayoreo'),
     cantidadMayoreo: cantidad(f.cantidadMayoreo, 'Cantidad de mayoreo'),
     inventarioMinimo: cantidad(f.minimo, 'Inventario mínimo'),
-    controlaInventario: f.controla,
     esAccesoRapido: f.rapido,
     activo: f.activo,
     impuestoIds: f.impuestoIds,
@@ -148,26 +191,66 @@ function aEntrada(f: Formulario): ProductoGuardarInput {
         };
       }),
     inventarioInicial: f.id ? undefined : cantidad(f.inicial, 'Existencia inicial'),
+    proveedoresDe: f.id ? undefined : f.proveedoresDe,
   };
+}
+
+/** "250 ml · Mango" (o "Única" si la variante no tiene presentación ni sabor) */
+function etiquetaVariante(presentacion: string | null, sabor: string | null): string {
+  return [presentacion, sabor].filter(Boolean).join(' · ') || 'Única';
+}
+
+/** Valores distintos (sin importar mayúsculas/acentos) para las sugerencias de la familia */
+function distintos(valores: (string | null)[]): string[] {
+  const vistos = new Map<string, string>();
+  for (const v of valores) {
+    if (v && !vistos.has(normalizarBusqueda(v))) vistos.set(normalizarBusqueda(v), v);
+  }
+  return [...vistos.values()].sort(compararTexto);
+}
+
+function insertarOrdenado(lista: OpcionCatalogo[], nueva: OpcionCatalogo): OpcionCatalogo[] {
+  if (lista.some((o) => o.id === nueva.id)) return lista;
+  return [...lista, nueva].sort((a, b) => compararTexto(a.nombre, b.nombre));
 }
 
 export default function CatalogoPage({ sesion }: Props) {
   const puedeEditar = sesion.permisos.includes('productos.editar');
   const puedeAjustar = sesion.permisos.includes('inventario.ajustar');
+  const soloLectura = !puedeEditar;
+
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [busqueda, setBusqueda] = useState('');
-  const [lista, setLista] = useState<ProductoListado[]>([]);
+  const [familias, setFamilias] = useState<FamiliaListado[]>([]);
+  const [expandidas, setExpandidas] = useState<Set<number>>(() => new Set());
   const [form, setForm] = useState<Formulario | null>(null);
+  const [base, setBase] = useState('');
   const [detalle, setDetalle] = useState<ProductoDetalle | null>(null);
+  const [variantes, setVariantes] = useState<VarianteResumen[]>([]);
   const [kardex, setKardex] = useState<MovimientoKardex[]>([]);
+  const [verKardex, setVerKardex] = useState(false);
   const [nuevaExistencia, setNuevaExistencia] = useState('');
   const [notaAjuste, setNotaAjuste] = useState('');
+  const [enfocar, setEnfocar] = useState<Enfoque | null>(null);
+  const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  const refNombre = useRef<HTMLInputElement>(null);
+  const refPresentacion = useRef<HTMLInputElement>(null);
+  const refSabor = useRef<HTMLInputElement>(null);
+  const consulta = useRef(0);
+
   const listar = useCallback(async (texto: string) => {
+    const id = ++consulta.current;
     try {
-      setLista(await window.posAPI.productos.listar(texto));
+      const r = await window.posAPI.productos.listarFamilias(texto);
+      if (id !== consulta.current) return; // llego tarde: ya hay una busqueda mas nueva
+      setFamilias(r);
+      // Al buscar ("mango") se despliegan las familias para ver la variante que coincide
+      if (texto.trim() !== '') {
+        setExpandidas(new Set(r.filter((f) => f.variantes.length > 1).slice(0, 12).map((f) => f.familiaId)));
+      }
     } catch (e) {
       setError(mensajeError(e));
     }
@@ -182,41 +265,99 @@ export default function CatalogoPage({ sesion }: Props) {
     return () => window.clearTimeout(t);
   }, [busqueda, listar]);
 
-  const abrir = async (id: number) => {
+  useEffect(() => {
+    if (!enfocar) return;
+    const el = { nombre: refNombre, presentacion: refPresentacion, sabor: refSabor }[enfocar].current;
+    el?.focus();
+    el?.select();
+    setEnfocar(null);
+  }, [enfocar]);
+
+  const sucio = form !== null && JSON.stringify(form) !== base;
+  const descartar = () => !sucio || window.confirm('Hay cambios sin guardar en este producto. ¿Descartarlos?');
+
+  const cargar = (f: Formulario) => {
+    setForm(f);
+    setBase(JSON.stringify(f));
+  };
+
+  const abrir = async (id: number, preguntar = true) => {
+    if (preguntar && form?.id === id) return;
+    if (preguntar && !descartar()) return;
     setError(null);
     setInfo(null);
     try {
       const [d, k] = await Promise.all([window.posAPI.productos.obtener(id), window.posAPI.productos.kardex(id)]);
       setDetalle(d);
-      setForm(desdeDetalle(d));
+      setVariantes(d.variantes);
+      cargar(desdeDetalle(d));
       setKardex(k);
-      setNuevaExistencia(d.inventarioActual > 0 ? String(d.inventarioActual) : '0');
+      setNuevaExistencia(String(d.inventarioActual > 0 ? d.inventarioActual : 0));
+      setExpandidas((s) => (s.has(d.familiaId) ? s : new Set(s).add(d.familiaId)));
     } catch (e) {
       setError(mensajeError(e));
     }
   };
 
   const nuevo = () => {
-    if (!catalogos) return;
+    if (!catalogos || !descartar()) return;
     setDetalle(null);
+    setVariantes([]);
     setKardex([]);
-    setForm(formularioVacio(catalogos));
+    cargar(formularioVacio(catalogos));
     setError(null);
     setInfo(null);
+    setEnfocar('nombre');
+  };
+
+  /**
+   * Nueva variante a partir de la variante guardada que se esta viendo.
+   *  - Sabor: misma presentacion, costos, precios, mayoreo, impuestos y proveedores.
+   *  - Presentacion: mismo sabor e impuestos; precios y codigo en blanco.
+   */
+  const nuevaVariante = (tipo: 'sabor' | 'presentacion') => {
+    if (!detalle || !descartar()) return;
+    const origen = desdeDetalle(detalle);
+    const comun: Formulario = {
+      ...origen,
+      id: undefined,
+      familiaId: detalle.familiaId,
+      codigos: [codigoVacio()],
+      rapido: false,
+      activo: true,
+      inicial: '',
+    };
+    cargar(
+      tipo === 'sabor'
+        ? { ...comun, sabor: '', proveedoresDe: detalle.id }
+        : { ...comun, presentacion: '', costo: '', venta: '', mayoreo: '', cantidadMayoreo: '', proveedoresDe: undefined },
+    );
+    setError(null);
+    setInfo(null);
+    setEnfocar(tipo);
   };
 
   const guardar = async () => {
-    if (!form) return;
+    if (!form || guardando) return;
     setError(null);
     setInfo(null);
+    let entrada: ProductoGuardarInput;
     try {
-      const d = await window.posAPI.productos.guardar(aEntrada(form));
-      setInfo('Producto guardado');
-      await abrir(d.id);
-      await listar(busqueda);
-      setCatalogos(await window.posAPI.productos.catalogos());
+      entrada = aEntrada(form);
     } catch (e) {
       setError(mensajeError(e));
+      return;
+    }
+    setGuardando(true);
+    try {
+      const d = await window.posAPI.productos.guardar(entrada);
+      await abrir(d.id, false);
+      setInfo(form.id ? 'Cambios guardados' : form.familiaId ? `Variante agregada: ${d.nombreCompleto}` : `Producto creado: ${d.nombreCompleto}`);
+      void listar(busqueda);
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setGuardando(false);
     }
   };
 
@@ -229,12 +370,24 @@ export default function CatalogoPage({ sesion }: Props) {
       if (n === null) throw new Error('Captura la existencia física contada (número positivo)');
       await window.posAPI.productos.ajustarInventario(detalle.id, n, notaAjuste);
       setNotaAjuste('');
+      await abrir(detalle.id, false);
       setInfo('Inventario ajustado');
-      await abrir(detalle.id);
-      await listar(busqueda);
+      void listar(busqueda);
     } catch (e) {
       setError(mensajeError(e));
     }
+  };
+
+  const crearMarca = async (nombre: string) => {
+    const m = await window.posAPI.productos.crearMarca(nombre);
+    setCatalogos((c) => (c ? { ...c, marcas: insertarOrdenado(c.marcas, m) } : c));
+    return m;
+  };
+
+  const crearDepartamento = async (nombre: string) => {
+    const d = await window.posAPI.productos.crearDepartamento(nombre);
+    setCatalogos((c) => (c ? { ...c, departamentos: insertarOrdenado(c.departamentos, d) } : c));
+    return d;
   };
 
   const fijar = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) =>
@@ -250,26 +403,70 @@ export default function CatalogoPage({ sesion }: Props) {
       return { ...f, codigos };
     });
 
+  const alternarFamilia = (familiaId: number) =>
+    setExpandidas((s) => {
+      const n = new Set(s);
+      if (n.has(familiaId)) n.delete(familiaId);
+      else n.add(familiaId);
+      return n;
+    });
+
   const unidad = catalogos?.unidades.find((u) => u.id === form?.unidadMedidaId);
+  const sugerencias = useMemo(
+    () => ({
+      presentaciones: distintos(variantes.map((v) => v.presentacion)),
+      sabores: distintos(variantes.map((v) => v.sabor)),
+    }),
+    [variantes],
+  );
+
+  // Ganancia sobre el costo, en vivo: "+$4.50 · 33.3% ganancia"
+  const ganancia = useMemo(() => {
+    if (!form || form.venta.trim() === '') return null;
+    const venta = pesosACentavos(form.venta);
+    const costo = form.costo.trim() === '' ? 0 : pesosACentavos(form.costo);
+    if (venta === null || costo === null) return null;
+    const g = venta - costo;
+    return {
+      perdida: costo > 0 && venta <= costo,
+      sinCosto: costo === 0,
+      texto: `${g < 0 ? '−' : '+'}${formatoMoneda(Math.abs(g))}`,
+      porcentaje: costo > 0 ? formatoPorcentaje((g / costo) * 100) : null,
+    };
+  }, [form]);
+
+  const nombreVista = form
+    ? `${[form.marca?.nombre, form.nombre.trim(), form.presentacion.trim()].filter(Boolean).join(' ')}${
+        form.sabor.trim() ? ` · ${form.sabor.trim()}` : ''
+      }`
+    : '';
+  const tituloFicha = !form ? '' : form.id ? 'Editar variante' : form.familiaId ? 'Nueva variante' : 'Nuevo producto';
+  const esPaquete = form?.tipoVenta === 'paquete';
+  const verInventario = detalle !== null && form?.id === detalle.id && detalle.controlaInventario;
+
+  const precioCelda = (centavos: number, tipo: TipoVenta, unidadClave: string) =>
+    `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;
 
   return (
-    <div className="dos-columnas">
+    <div className="dos-columnas catalogo">
+      {/* ---------------- Lista agrupada por producto base ---------------- */}
       <section className="columna">
         <div className="fila">
           <input
             autoFocus
-            placeholder="Buscar por descripción, marca o código…"
+            placeholder="Buscar por nombre, marca, sabor o código…"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
           {puedeEditar && (
             <button className="btn btn-ok fijo" onClick={nuevo}>
+              <Icono de={PackagePlus} />
               Nuevo producto
             </button>
           )}
         </div>
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
-          <table className="tabla">
+          <table className="tabla tabla-familias">
             <thead>
               <tr>
                 <th>Producto</th>
@@ -278,29 +475,96 @@ export default function CatalogoPage({ sesion }: Props) {
               </tr>
             </thead>
             <tbody>
-              {lista.map((p) => (
-                <tr key={p.id} className={detalle?.id === p.id ? 'sel' : undefined} onMouseDown={() => void abrir(p.id)}>
-                  <td className={p.activo ? undefined : 'tenue'}>
-                    {p.nombreCompleto}
-                    {!p.activo && <span className="insignia">inactivo</span>}
-                    <div className="tenue" style={{ fontSize: 13 }}>
-                      {p.codigoPrincipal ?? 'sin código'}
-                    </div>
-                  </td>
-                  <td className="num">
-                    {formatoMoneda(p.precioVentaCentavos)}
-                    {p.tipoVenta === 'granel' ? `/${p.unidadClave}` : ''}
-                  </td>
-                  <td className={`num${p.tipoVenta !== 'paquete' && p.inventarioActual <= p.inventarioMinimo ? ' aviso-texto' : ''}`}>
-                    {p.tipoVenta === 'paquete' ? '—' : formatoCantidad(p.inventarioActual)}
+              {familias.length === 0 && (
+                <tr className="fila-vacia">
+                  <td colSpan={3} className="vacio">
+                    {busqueda.trim() ? 'Sin coincidencias' : 'Todavía no hay productos'}
                   </td>
                 </tr>
-              ))}
+              )}
+              {familias.map((f) => {
+                const paquete = f.tipoVenta === 'paquete';
+                if (f.variantes.length === 1) {
+                  const v = f.variantes[0];
+                  return (
+                    <tr
+                      key={`f${f.familiaId}`}
+                      className={form?.id === v.id ? 'sel' : undefined}
+                      onMouseDown={() => void abrir(v.id)}
+                    >
+                      <td className={v.activo ? undefined : 'tenue'}>
+                        <div className="celda-producto">
+                          <span className="hueco-ico" />
+                          <div>
+                            {v.nombreCompleto}
+                            {!v.activo && <span className="insignia">inactivo</span>}
+                            <div className="sub">{v.codigoPrincipal ?? 'sin código'}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="num">{precioCelda(v.precioVentaCentavos, f.tipoVenta, f.unidadClave)}</td>
+                      <td className={`num${!paquete && v.inventarioActual <= v.inventarioMinimo ? ' aviso-texto' : ''}`}>
+                        {paquete ? '—' : formatoCantidad(v.inventarioActual)}
+                      </td>
+                    </tr>
+                  );
+                }
+                const abierta = expandidas.has(f.familiaId);
+                const precios = f.variantes.map((v) => v.precioVentaCentavos);
+                const min = Math.min(...precios);
+                const max = Math.max(...precios);
+                const stock = f.variantes.reduce((s, v) => s + v.inventarioActual, 0);
+                const contieneSel = f.variantes.some((v) => v.id === form?.id);
+                return (
+                  <Fragment key={`f${f.familiaId}`}>
+                    <tr
+                      className={`fila-familia${contieneSel ? ' contiene-sel' : ''}`}
+                      aria-expanded={abierta}
+                      onMouseDown={() => alternarFamilia(f.familiaId)}
+                    >
+                      <td>
+                        <div className="celda-producto">
+                          <Icono de={abierta ? ChevronDown : ChevronRight} tono={contieneSel ? 'acento' : undefined} />
+                          <div>
+                            <strong>{f.nombre}</strong>
+                            <span className="insignia variantes">{f.variantes.length} variantes</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="num">
+                        {min === max
+                          ? precioCelda(min, f.tipoVenta, f.unidadClave)
+                          : `${formatoMoneda(min)} – ${precioCelda(max, f.tipoVenta, f.unidadClave)}`}
+                      </td>
+                      <td className="num">{paquete ? '—' : formatoCantidad(stock)}</td>
+                    </tr>
+                    {abierta &&
+                      f.variantes.map((v) => (
+                        <tr
+                          key={v.id}
+                          className={`fila-variante${form?.id === v.id ? ' sel' : ''}`}
+                          onMouseDown={() => void abrir(v.id)}
+                        >
+                          <td className={v.activo ? undefined : 'tenue'}>
+                            {etiquetaVariante(v.presentacion, v.sabor)}
+                            {!v.activo && <span className="insignia">inactiva</span>}
+                            <div className="sub">{v.codigoPrincipal ?? 'sin código'}</div>
+                          </td>
+                          <td className="num">{precioCelda(v.precioVentaCentavos, f.tipoVenta, f.unidadClave)}</td>
+                          <td className={`num${!paquete && v.inventarioActual <= v.inventarioMinimo ? ' aviso-texto' : ''}`}>
+                            {paquete ? '—' : formatoCantidad(v.inventarioActual)}
+                          </td>
+                        </tr>
+                      ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </section>
 
+      {/* ---------------- Ficha del producto ---------------- */}
       <section className="columna scroll">
         {error && <div className="mensaje error">{error}</div>}
         {info && <div className="mensaje info">{info}</div>}
@@ -308,227 +572,448 @@ export default function CatalogoPage({ sesion }: Props) {
           <div className="panel vacio">Selecciona un producto o crea uno nuevo.</div>
         ) : (
           <>
-            <fieldset className="panel seccion" disabled={!puedeEditar} style={{ margin: 0 }}>
-              <h2>{form.id ? 'Editar producto' : 'Nuevo producto'}</h2>
-              <label className="campo">
-                <span>Descripción</span>
-                <input maxLength={160} value={form.descripcion} onChange={(e) => fijar('descripcion', e.target.value)} />
-              </label>
-              <div className="rejilla-3">
-                <label className="campo">
-                  <span>Marca</span>
-                  <input list="lista-marcas" value={form.marca} onChange={(e) => fijar('marca', e.target.value)} />
-                </label>
-                <label className="campo">
-                  <span>Presentación</span>
-                  <input placeholder="600 ml, 1 kg…" value={form.presentacion} onChange={(e) => fijar('presentacion', e.target.value)} />
-                </label>
-                <label className="campo">
-                  <span>Departamento</span>
-                  <input list="lista-deptos" value={form.departamento} onChange={(e) => fijar('departamento', e.target.value)} />
-                </label>
+            <div className="ficha">
+              <div className="ficha-cabecera">
+                <div className="ficha-tipo">{tituloFicha}</div>
+                <h2>{nombreVista || 'Producto sin nombre'}</h2>
               </div>
-              <datalist id="lista-marcas">
-                {catalogos.marcas.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-              <datalist id="lista-deptos">
-                {catalogos.departamentos.map((d) => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
-              <div className="rejilla-3">
-                <label className="campo">
-                  <span>Tipo de venta</span>
-                  <select value={form.tipoVenta} onChange={(e) => fijar('tipoVenta', e.target.value as TipoVenta)}>
-                    <option value="unidad">Por unidad</option>
-                    <option value="granel">A granel</option>
-                    <option value="paquete">Paquete</option>
-                  </select>
-                </label>
-                <label className="campo">
-                  <span>Unidad</span>
-                  <select value={form.unidadMedidaId} onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}>
-                    {catalogos.unidades.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.clave} · {u.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="campo">
-                  <span>Impuestos</span>
-                  <div className="fila" style={{ minHeight: 44 }}>
-                    {catalogos.impuestos.map((i) => (
-                      <label key={i.id} className="check fijo">
-                        <input
-                          type="checkbox"
-                          checked={form.impuestoIds.includes(i.id)}
-                          onChange={(e) =>
-                            fijar(
-                              'impuestoIds',
-                              e.target.checked ? [...form.impuestoIds, i.id] : form.impuestoIds.filter((x) => x !== i.id),
-                            )
-                          }
-                        />
-                        {i.nombre}
-                      </label>
-                    ))}
-                  </div>
-                </label>
-              </div>
-              <div className="rejilla-3">
-                <label className="campo">
-                  <span>Precio de costo</span>
-                  <CampoNumero valor={form.costo} onValor={(v) => fijar('costo', v)} placeholder="$0.00" />
-                </label>
-                <label className="campo">
-                  <span>Precio de venta{form.tipoVenta === 'granel' ? ` por ${unidad?.clave ?? ''}` : ''}</span>
-                  <CampoNumero valor={form.venta} onValor={(v) => fijar('venta', v)} placeholder="$0.00" />
-                </label>
-                <label className="campo">
-                  <span>Inventario mínimo</span>
-                  <CampoNumero valor={form.minimo} onValor={(v) => fijar('minimo', v)} placeholder="0" />
-                </label>
-              </div>
-              <div className="rejilla-3">
-                <label className="campo">
-                  <span>Precio de mayoreo</span>
-                  <CampoNumero valor={form.mayoreo} onValor={(v) => fijar('mayoreo', v)} placeholder="$0.00" />
-                </label>
-                <label className="campo">
-                  <span>Mayoreo desde (cantidad)</span>
-                  <CampoNumero valor={form.cantidadMayoreo} onValor={(v) => fijar('cantidadMayoreo', v)} placeholder="0 = sin mayoreo" />
-                </label>
-                {!form.id && form.tipoVenta !== 'paquete' && puedeAjustar ? (
+
+              {/* 1. Identidad: atributos del producto base */}
+              <section className="bloque">
+                <h3 className="bloque-titulo">
+                  <Icono de={Package} />
+                  Identidad
+                  {variantes.length > 1 && (
+                    <span className="bloque-nota">Se aplica a las {variantes.length} variantes</span>
+                  )}
+                </h3>
+                <fieldset className="sin-marco" disabled={soloLectura}>
                   <label className="campo">
-                    <span>Existencia inicial</span>
-                    <CampoNumero valor={form.inicial} onValor={(v) => fijar('inicial', v)} placeholder="0" />
+                    <span>Nombre del producto base</span>
+                    <input
+                      ref={refNombre}
+                      className="input-nombre"
+                      maxLength={160}
+                      placeholder="Jugo, Refresco, Galletas…"
+                      value={form.nombre}
+                      onChange={(e) => fijar('nombre', e.target.value)}
+                    />
                   </label>
+                  <div className="rejilla-identidad">
+                    <SelectorCatalogo
+                      etiqueta="Marca"
+                      entidad="marca"
+                      vacio="Sin marca"
+                      opciones={catalogos.marcas}
+                      valor={form.marca}
+                      onCambiar={(v) => fijar('marca', v)}
+                      onCrear={crearMarca}
+                    />
+                    <SelectorCatalogo
+                      etiqueta="Departamento"
+                      entidad="departamento"
+                      vacio="Sin departamento"
+                      opciones={catalogos.departamentos}
+                      valor={form.departamento}
+                      onCambiar={(v) => fijar('departamento', v)}
+                      onCrear={crearDepartamento}
+                    />
+                    <label className="campo">
+                      <span>Tipo de venta</span>
+                      <select value={form.tipoVenta} onChange={(e) => fijar('tipoVenta', e.target.value as TipoVenta)}>
+                        <option value="unidad">Unidad</option>
+                        <option value="granel">Granel</option>
+                        <option value="paquete">Paquete</option>
+                      </select>
+                    </label>
+                    <label className="campo">
+                      <span>Unidad</span>
+                      <select value={form.unidadMedidaId} onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}>
+                        {catalogos.unidades.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.clave}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="campo">
+                      <span>Impuestos</span>
+                      <div className="grupo-pastillas">
+                        {catalogos.impuestos.map((i) => {
+                          const activo = form.impuestoIds.includes(i.id);
+                          return (
+                            <label key={i.id} className={`pastilla-check${activo ? ' activa' : ''}`}>
+                              <input
+                                type="checkbox"
+                                checked={activo}
+                                onChange={(e) =>
+                                  fijar(
+                                    'impuestoIds',
+                                    e.target.checked ? [...form.impuestoIds, i.id] : form.impuestoIds.filter((x) => x !== i.id),
+                                  )
+                                }
+                              />
+                              {i.nombre}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </fieldset>
+              </section>
+
+              {/* 2. Variantes: presentacion + sabor */}
+              <section className="bloque">
+                <h3 className="bloque-titulo">
+                  <Icono de={Layers} />
+                  Variantes
+                </h3>
+                {variantes.length > 0 ? (
+                  <div className="chips-variantes">
+                    {variantes.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className={`chip-variante${form.id === v.id ? ' activa' : ''}${v.activo ? '' : ' inactiva'}`}
+                        aria-pressed={form.id === v.id}
+                        onClick={() => void abrir(v.id)}
+                      >
+                        <span className="chip-nombre">{etiquetaVariante(v.presentacion, v.sabor)}</span>
+                        <span className="chip-datos">
+                          {formatoMoneda(v.precioVentaCentavos)}
+                          {!esPaquete && ` · ${formatoCantidad(v.inventarioActual)} ${unidad?.clave ?? ''}`}
+                        </span>
+                      </button>
+                    ))}
+                    {!form.id && (
+                      <span className="chip-variante nueva activa" aria-current="true">
+                        <span className="chip-nombre">{etiquetaVariante(form.presentacion.trim() || null, form.sabor.trim() || null)}</span>
+                        <span className="chip-datos">sin guardar</span>
+                      </span>
+                    )}
+                  </div>
                 ) : (
-                  <span />
+                  <p className="tenue ayuda">
+                    Guarda el producto y después agrega sus otros sabores o presentaciones.
+                  </p>
                 )}
-              </div>
-              <div className="fila">
-                <label className="check fijo">
-                  <input type="checkbox" checked={form.controla} disabled={form.tipoVenta === 'paquete'} onChange={(e) => fijar('controla', e.target.checked)} />
-                  Controla inventario
-                </label>
-                <label className="check fijo">
-                  <input type="checkbox" checked={form.rapido} onChange={(e) => fijar('rapido', e.target.checked)} />
-                  Acceso rápido en caja
-                </label>
-                <label className="check fijo">
-                  <input type="checkbox" checked={form.activo} onChange={(e) => fijar('activo', e.target.checked)} />
-                  Activo
-                </label>
-              </div>
-
-              <h3>Códigos de barras y presentaciones</h3>
-              <table className="tabla">
-                <thead>
-                  <tr>
-                    <th>Código</th>
-                    <th>Presentación</th>
-                    <th style={{ width: 80 }}>Factor</th>
-                    <th style={{ width: 120 }}>Precio propio</th>
-                    <th style={{ width: 70 }}>Principal</th>
-                    <th style={{ width: 50 }} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {form.codigos.map((c, i) => (
-                    <tr key={c.id ?? `n${i}`}>
-                      <td>
-                        <input value={c.codigo} maxLength={40} onChange={(e) => fijarCodigo(i, { codigo: e.target.value })} />
-                      </td>
-                      <td>
-                        <input value={c.presentacion} placeholder="Pieza / Caja 24" onChange={(e) => fijarCodigo(i, { presentacion: e.target.value })} />
-                      </td>
-                      <td>
-                        <CampoNumero valor={c.factor} onValor={(v) => fijarCodigo(i, { factor: v })} />
-                      </td>
-                      <td>
-                        <CampoNumero valor={c.precio} placeholder="auto" onValor={(v) => fijarCodigo(i, { precio: v })} />
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <input type="radio" name="principal" checked={c.principal} onChange={() => fijarCodigo(i, { principal: true })} />
-                      </td>
-                      <td>
-                        <button
-                          className="btn"
-                          title="Quitar código"
-                          onClick={() => fijar('codigos', form.codigos.filter((_, j) => j !== i))}
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="fila">
-                <button
-                  className="btn fijo"
-                  onClick={() =>
-                    fijar('codigos', [
-                      ...form.codigos,
-                      { codigo: '', presentacion: '', factor: '1', precio: '', principal: form.codigos.length === 0 },
-                    ])
-                  }
-                >
-                  Agregar código
-                </button>
-                <span className="tenue" style={{ fontSize: 13 }}>
-                  Factor = unidades base que descuenta (caja de 24 = 24). Precio propio vacío = factor × precio de venta.
-                </span>
-              </div>
-              <button className="btn btn-ok btn-grande" onClick={() => void guardar()}>
-                Guardar producto
-              </button>
-            </fieldset>
-
-            {detalle && detalle.controlaInventario && (
-              <div className="panel seccion">
-                <h2>
-                  Inventario: {formatoCantidad(detalle.inventarioActual)} {unidad?.clave ?? ''}
-                </h2>
-                {puedeAjustar && (
+                <fieldset className="sin-marco" disabled={soloLectura}>
                   <div className="fila">
-                    <CampoNumero className="fijo" style={{ width: 160 }} valor={nuevaExistencia} onValor={setNuevaExistencia} />
-                    <input placeholder="Motivo del ajuste (conteo físico, merma…)" value={notaAjuste} onChange={(e) => setNotaAjuste(e.target.value)} />
-                    <button className="btn fijo" onClick={() => void ajustar()}>
-                      Ajustar existencia
+                    <button
+                      type="button"
+                      className="btn fijo"
+                      disabled={!detalle}
+                      title="Misma presentación y precios; cambia el sabor"
+                      onClick={() => nuevaVariante('sabor')}
+                    >
+                      <Icono de={Plus} tono="acento" />
+                      Nuevo sabor
+                    </button>
+                    <button
+                      type="button"
+                      className="btn fijo"
+                      disabled={!detalle}
+                      title="Mismo sabor; nueva presentación con sus propios precios"
+                      onClick={() => nuevaVariante('presentacion')}
+                    >
+                      <Icono de={Plus} tono="acento" />
+                      Nueva presentación
                     </button>
                   </div>
-                )}
-                <table className="tabla">
-                  <thead>
-                    <tr>
-                      <th>Fecha</th>
-                      <th>Movimiento</th>
-                      <th className="num">Cantidad</th>
-                      <th className="num">Saldo</th>
-                      <th>Usuario</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {kardex.slice(0, 30).map((k) => (
-                      <tr key={k.id}>
-                        <td>{formatoFechaHora(k.creadoEn)}</td>
-                        <td>
-                          {k.tipoMovimiento.replace(/_/g, ' ')}
-                          {k.nota && <div className="tenue" style={{ fontSize: 13 }}>{k.nota}</div>}
-                        </td>
-                        <td className={`num ${k.cantidad < 0 ? 'error-texto' : 'ok-texto'}`}>{formatoCantidad(k.cantidad)}</td>
-                        <td className="num">{formatoCantidad(k.stockResultante)}</td>
-                        <td>{k.usuario}</td>
-                      </tr>
+                  <div className="rejilla-2">
+                    <label className="campo">
+                      <span>Presentación</span>
+                      <input
+                        ref={refPresentacion}
+                        list="sugerencias-presentacion"
+                        maxLength={120}
+                        placeholder="250 ml, 1 kg, Caja 12…"
+                        value={form.presentacion}
+                        onChange={(e) => fijar('presentacion', e.target.value)}
+                      />
+                    </label>
+                    <label className="campo">
+                      <span>Sabor</span>
+                      <input
+                        ref={refSabor}
+                        list="sugerencias-sabor"
+                        maxLength={120}
+                        placeholder="Mango, Guayaba… (opcional)"
+                        value={form.sabor}
+                        onChange={(e) => fijar('sabor', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <datalist id="sugerencias-presentacion">
+                    {sugerencias.presentaciones.map((p) => (
+                      <option key={p} value={p} />
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </datalist>
+                  <datalist id="sugerencias-sabor">
+                    {sugerencias.sabores.map((s) => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
+                </fieldset>
+              </section>
+
+              {/* 3. Precios: el bloque mas importante de la ficha */}
+              <section className="bloque-precios">
+                <h3 className="bloque-titulo">
+                  <Icono de={CircleDollarSign} tono="acento" />
+                  Precios de esta variante
+                </h3>
+                <fieldset className="sin-marco" disabled={soloLectura}>
+                  <div className="rejilla-precios">
+                    <label className="campo">
+                      <span>Precio de costo</span>
+                      <div className="campo-precio">
+                        <span className="prefijo">$</span>
+                        <CampoNumero valor={form.costo} onValor={(v) => fijar('costo', v)} placeholder="0.00" />
+                      </div>
+                    </label>
+                    <label className="campo">
+                      <span className="etiqueta-venta">
+                        Precio de venta{form.tipoVenta === 'granel' ? ` por ${unidad?.clave ?? ''}` : ''}
+                      </span>
+                      <div className="campo-precio">
+                        <span className="prefijo">$</span>
+                        <CampoNumero
+                          className="venta"
+                          valor={form.venta}
+                          onValor={(v) => fijar('venta', v)}
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </label>
+                    <div className="campo">
+                      <span>Ganancia</span>
+                      <div
+                        className={`ganancia${!ganancia ? ' neutra' : ganancia.perdida ? ' perdida' : ''}`}
+                        aria-live="polite"
+                      >
+                        {!ganancia ? (
+                          'Captura el precio de venta'
+                        ) : ganancia.perdida ? (
+                          <>
+                            {ganancia.texto}
+                            <span className="ganancia-pct">· vende al costo o por debajo</span>
+                          </>
+                        ) : ganancia.sinCosto ? (
+                          <>
+                            {ganancia.texto}
+                            <span className="ganancia-pct">· sin costo capturado</span>
+                          </>
+                        ) : (
+                          <>
+                            {ganancia.texto}
+                            <span className="ganancia-pct">· {ganancia.porcentaje} ganancia</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="rejilla-precios">
+                    <label className="campo">
+                      <span>Precio de mayoreo</span>
+                      <div className="campo-precio">
+                        <span className="prefijo">$</span>
+                        <CampoNumero valor={form.mayoreo} onValor={(v) => fijar('mayoreo', v)} placeholder="0.00" />
+                      </div>
+                    </label>
+                    <label className="campo">
+                      <span>A partir de (cantidad)</span>
+                      <CampoNumero
+                        className="input-cantidad"
+                        valor={form.cantidadMayoreo}
+                        onValor={(v) => fijar('cantidadMayoreo', v)}
+                        placeholder="0 = solo con F11"
+                      />
+                    </label>
+                    <span />
+                  </div>
+                </fieldset>
+              </section>
+
+              {/* 4. Codigos, inventario y estado */}
+              <section className="bloque">
+                <h3 className="bloque-titulo">
+                  <Icono de={Barcode} />
+                  Códigos e inventario
+                </h3>
+                <fieldset className="sin-marco" disabled={soloLectura}>
+                  <table className="tabla tabla-codigos">
+                    <thead>
+                      <tr>
+                        <th>Código de barras</th>
+                        <th>Empaque</th>
+                        <th style={{ width: 80 }}>Factor</th>
+                        <th style={{ width: 120 }}>Precio propio</th>
+                        <th style={{ width: 76 }}>Principal</th>
+                        <th style={{ width: 52 }} />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {form.codigos.map((c, i) => (
+                        <tr key={c.id ?? `n${i}`}>
+                          <td>
+                            <input
+                              value={c.codigo}
+                              maxLength={40}
+                              placeholder="Escanea o escribe"
+                              onChange={(e) => fijarCodigo(i, { codigo: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              value={c.presentacion}
+                              placeholder="Pieza / Caja 24"
+                              onChange={(e) => fijarCodigo(i, { presentacion: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <CampoNumero valor={c.factor} onValor={(v) => fijarCodigo(i, { factor: v })} />
+                          </td>
+                          <td>
+                            <CampoNumero valor={c.precio} placeholder="auto" onValor={(v) => fijarCodigo(i, { precio: v })} />
+                          </td>
+                          <td style={{ textAlign: 'center' }}>
+                            <input
+                              type="radio"
+                              name="principal"
+                              checked={c.principal}
+                              onChange={() => fijarCodigo(i, { principal: true })}
+                            />
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-icono"
+                              title="Quitar código"
+                              aria-label="Quitar código"
+                              onClick={() => fijar('codigos', form.codigos.filter((_, j) => j !== i))}
+                            >
+                              <Icono de={X} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="fila">
+                    <button
+                      type="button"
+                      className="btn fijo"
+                      onClick={() =>
+                        fijar('codigos', [
+                          ...form.codigos,
+                          { codigo: '', presentacion: '', factor: '1', precio: '', principal: form.codigos.length === 0 },
+                        ])
+                      }
+                    >
+                      <Icono de={Plus} />
+                      Agregar código
+                    </button>
+                    <span className="tenue ayuda">
+                      Factor = piezas que descuenta (caja de 24 = 24). Precio propio vacío = factor × precio de venta.
+                    </span>
+                  </div>
+                  <div className="fila fila-estado">
+                    <label className="check fijo">
+                      <input
+                        type="checkbox"
+                        checked={form.controla && !esPaquete}
+                        disabled={esPaquete}
+                        onChange={(e) => fijar('controla', e.target.checked)}
+                      />
+                      Controla inventario
+                    </label>
+                    <label className="check fijo">
+                      <input type="checkbox" checked={form.rapido} onChange={(e) => fijar('rapido', e.target.checked)} />
+                      Acceso rápido en caja
+                    </label>
+                    <label className="check fijo">
+                      <input type="checkbox" checked={form.activo} onChange={(e) => fijar('activo', e.target.checked)} />
+                      Activo
+                    </label>
+                  </div>
+                  <div className="rejilla-3">
+                    <label className="campo">
+                      <span>Inventario mínimo</span>
+                      <CampoNumero valor={form.minimo} onValor={(v) => fijar('minimo', v)} placeholder="0" />
+                    </label>
+                    {!form.id && !esPaquete && form.controla && puedeAjustar ? (
+                      <label className="campo">
+                        <span>Existencia inicial</span>
+                        <CampoNumero valor={form.inicial} onValor={(v) => fijar('inicial', v)} placeholder="0" />
+                      </label>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                </fieldset>
+              </section>
+
+              {puedeEditar && (
+                <div className="barra-guardar">
+                  <button className="btn btn-ok btn-grande" disabled={guardando} onClick={() => void guardar()}>
+                    <Icono de={Save} />
+                    {guardando ? 'Guardando…' : 'Guardar producto'}
+                  </button>
+                  {sucio && <span className="insignia pendiente">Cambios sin guardar</span>}
+                </div>
+              )}
+            </div>
+
+            {verInventario && detalle && (
+              <details className="panel plegable" open={verKardex} onToggle={(e) => setVerKardex(e.currentTarget.open)}>
+                <summary>
+                  <Icono de={verKardex ? ChevronDown : ChevronRight} />
+                  Existencia: {formatoCantidad(detalle.inventarioActual)} {unidad?.clave ?? ''}
+                  <span className="tenue">· ajuste y kardex</span>
+                </summary>
+                <div className="seccion">
+                  {puedeAjustar && (
+                    <div className="fila">
+                      <CampoNumero className="fijo" style={{ width: 160 }} valor={nuevaExistencia} onValor={setNuevaExistencia} />
+                      <input
+                        placeholder="Motivo del ajuste (conteo físico, merma…)"
+                        value={notaAjuste}
+                        onChange={(e) => setNotaAjuste(e.target.value)}
+                      />
+                      <button className="btn fijo" onClick={() => void ajustar()}>
+                        Ajustar existencia
+                      </button>
+                    </div>
+                  )}
+                  <table className="tabla">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Movimiento</th>
+                        <th className="num">Cantidad</th>
+                        <th className="num">Saldo</th>
+                        <th>Usuario</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {kardex.slice(0, 30).map((k) => (
+                        <tr key={k.id}>
+                          <td>{formatoFechaHora(k.creadoEn)}</td>
+                          <td>
+                            {k.tipoMovimiento.replace(/_/g, ' ')}
+                            {k.nota && <div className="sub">{k.nota}</div>}
+                          </td>
+                          <td className={`num ${k.cantidad < 0 ? 'error-texto' : 'ok-texto'}`}>{formatoCantidad(k.cantidad)}</td>
+                          <td className="num">{formatoCantidad(k.stockResultante)}</td>
+                          <td>{k.usuario}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             )}
           </>
         )}

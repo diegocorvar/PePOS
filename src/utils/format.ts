@@ -47,6 +47,18 @@ export function formatoCantidad(cantidad: number, granel = false): string {
   return (granel ? fmtCantidadGranel : fmtCantidad).format(cantidad);
 }
 
+/** 33.333 -> "33.3%" (margen de ganancia) */
+const fmtPorcentaje = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export function formatoPorcentaje(valor: number): string {
+  return `${fmtPorcentaje.format(valor)}%`;
+}
+
+/** Orden alfabetico es-MX (ignora mayusculas y acentos; "2 l" antes que "10 l"). */
+const colador = new Intl.Collator(LOCALE, { sensitivity: 'base', numeric: true });
+export function compararTexto(a: string, b: string): number {
+  return colador.compare(a, b);
+}
+
 /** Tasa en puntos base -> "16 %" */
 export function formatoTasa(tasaBp: number): string {
   return `${fmtCantidad.format(tasaBp / 100)} %`;
