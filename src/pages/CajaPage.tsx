@@ -417,10 +417,8 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
       {modal?.tipo === 'espera' && (
         <EsperaModal
           ticketActualId={ticket?.id ?? null}
-          ticketActualConLineas={(ticket?.lineas.length ?? 0) > 0}
-          aliasActual={ticket?.aliasEspera ?? null}
           puedeCancelar={puede('ventas.cancelar')}
-          onCambiar={cambiarTicket}
+          onCambiar={(destino) => cambiarTicket(ticket?.aliasEspera ?? '', destino)}
           onCancelarTicket={async (id) => {
             await window.posAPI.tickets.cancelar(id, 'Cancelado desde tickets en espera');
             await contarEspera();
