@@ -24,6 +24,8 @@ export default function InventarioPage({ sesion }: Props) {
   const [texto, setTexto] = useState('');
   const [lista, setLista] = useState<ProductoListado[]>([]);
   const [sel, setSel] = useState(0);
+  /** Texto al que corresponde `lista` (Enter no debe elegir un resultado de una busqueda anterior) */
+  const [consultado, setConsultado] = useState('');
   const [detalle, setDetalle] = useState<ProductoDetalle | null>(null);
   const [kardex, setKardex] = useState<MovimientoKardex[]>([]);
   const [cantidad, setCantidad] = useState('');
@@ -45,6 +47,7 @@ export default function InventarioPage({ sesion }: Props) {
         .then((r) => {
           if (id !== consulta.current) return;
           setLista(r);
+          setConsultado(texto);
           setSel(0);
         })
         .catch((e) => setError(mensajeError(e)));
@@ -116,7 +119,7 @@ export default function InventarioPage({ sesion }: Props) {
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setSel((s) => Math.max(s - 1, 0));
-            } else if (e.key === 'Enter' && lista[sel]) {
+            } else if (e.key === 'Enter' && lista[sel] && consultado === texto) {
               e.preventDefault();
               void abrir(lista[sel].id).then(() => campoCantidad.current?.focus());
             }

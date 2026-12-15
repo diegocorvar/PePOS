@@ -113,7 +113,8 @@ export default function App() {
         </div>
       </header>
       <main className="pagina">
-        {pagina === 'caja' && <CajaPage key={sesion.turno?.id ?? 0} sesion={sesion} onIrTurno={() => setPagina('turno')} />}
+        {/* Ventas permanece montada: conserva el ticket, la seleccion y los modales al cambiar de modulo */}
+        <CajaPage key={sesion.turno?.id ?? 0} sesion={sesion} activa={pagina === 'caja'} onIrTurno={() => setPagina('turno')} />
         {pagina === 'turno' && (
           <TurnoPage
             sesion={sesion}

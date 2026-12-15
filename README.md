@@ -40,18 +40,40 @@ Para empezar de cero en desarrollo, borra `data/pos_dev.db*`.
 
 ## Operación en caja (teclado)
 
+Mapa de teclas idéntico al de Eleventa (Abarrotes PDV), para conservar la memoria muscular.
+
+**Módulos**
+
 | Tecla | Acción |
 |-------|--------|
-| Código + Enter | Agrega el producto (un código de caja usa su `factor_conversion`) |
-| `3*código` | Agrega 3 presentaciones |
-| `F2` | Buscador (marca, descripción, presentación o código) |
-| `F4` | Pone la venta en espera con un nombre, o cambia a otro ticket |
-| `F5` | Cobro con pagos mixtos (efectivo, tarjeta, transferencia, crédito); Enter con los campos vacíos cobra el total exacto en efectivo |
-| `+` / `-` | Cambia la cantidad de la línea seleccionada (en granel abre la captura de peso) |
+| `F1` | Ventas (pantalla de caja) |
+| `F2` | Clientes y fiado (estado de cuenta y abonos) |
+| `F3` | Productos (catálogo, precios, marcas y presentaciones) |
+| `F4` | Inventario (entradas de compra, ajustes y kardex) |
+
+**Venta**
+
+| Tecla | Acción |
+|-------|--------|
+| Código + `Enter` | Agrega el producto (un código de caja usa su `factor_conversion`) |
+| `5*código` | Agrega 5 presentaciones (también `0.5*código` en granel) |
+| `Ins` | Varios: cantidad o peso para el siguiente producto, o para la línea seleccionada (`Tab` cambia el destino) |
+| `Ctrl+P` | Artículo común: descripción libre y precio |
+| `F10` | Buscar producto (marca, descripción, presentación o código) |
+| `F11` | Alterna precio de mayoreo en la línea seleccionada |
+| `F7` / `F8` | Entrada / salida de efectivo (la salida puede marcarse como pago a proveedor) |
 | `Supr` | Quita la línea seleccionada |
 | `↑` / `↓` | Selecciona línea |
-| `Ctrl+1…5` | Caja, Turno, Catálogo, Clientes, Ajustes |
-| `F11` | Pantalla completa |
+| `+` / `-` | Cambia la cantidad de la línea seleccionada (en granel abre la captura de peso) |
+| `F5` | Cambiar entre tickets en espera |
+| `F6` | Deja el ticket pendiente (alias opcional) y abre uno nuevo |
+| `F12` | Cobrar: efectivo con cambio, tarjeta, transferencia, crédito y pagos mixtos; `Enter` con los campos vacíos cobra el total exacto en efectivo |
+| `Esc` | Cierra el modal abierto (con un modal abierto, el resto de los atajos se desactivan) |
+
+`F5`, `F11`, `F12` y `Ctrl+P` tienen comportamiento nativo en Chromium (recargar, pantalla completa,
+DevTools, imprimir). El proceso principal los intercepta con `before-input-event` y los reenvía al renderer
+por IPC (`ui:atajo`); el renderer los procesa con el mismo bus de atajos que el resto de las teclas
+(`src/utils/atajos.ts`). En desarrollo, DevTools se abre con `Ctrl+Shift+I`.
 
 Los productos a granel piden peso (kg) o importe en pesos. `Tab` cambia entre los dos modos.
 

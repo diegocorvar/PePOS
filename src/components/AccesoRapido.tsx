@@ -6,7 +6,7 @@ interface Props {
   onElegir: (producto: ProductoBusqueda) => void;
 }
 
-/** Cuadricula de productos con es_acceso_rapido = 1 (pan, tortilla, huevo...). */
+/** Tira de productos con es_acceso_rapido = 1 (pan, tortilla, huevo...). Una sola linea, sin ocupar alto extra. */
 function AccesoRapido({ onElegir }: Props) {
   const [productos, setProductos] = useState<ProductoBusqueda[]>([]);
 
@@ -24,25 +24,23 @@ function AccesoRapido({ onElegir }: Props) {
   if (productos.length === 0) return null;
 
   return (
-    <div className="scroll" style={{ flex: 1 }}>
-      <h3 style={{ marginBottom: 8 }}>Acceso rápido</h3>
-      <div className="rapidos">
-        {productos.map((p) => (
-          <button
-            key={p.productoId}
-            className="rapido"
-            tabIndex={-1}
-            onMouseDown={(e) => e.preventDefault() /* conserva el foco en el escaner */}
-            onClick={() => onElegir(p)}
-          >
-            <span className="nombre">{p.nombreCompleto}</span>
-            <span className="precio">
-              {formatoMoneda(p.precioVentaCentavos)}
-              {p.tipoVenta === 'granel' ? ` / ${p.unidadClave}` : ''}
-            </span>
-          </button>
-        ))}
-      </div>
+    <div className="rapidos-tira" aria-label="Acceso rápido">
+      <span className="tenue rapidos-titulo">Acceso rápido</span>
+      {productos.map((p) => (
+        <button
+          key={p.productoId}
+          className="rapido"
+          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault() /* conserva el foco en el escaner */}
+          onClick={() => onElegir(p)}
+        >
+          <span className="nombre">{p.nombreCompleto}</span>
+          <span className="precio num">
+            {formatoMoneda(p.precioVentaCentavos)}
+            {p.tipoVenta === 'granel' ? `/${p.unidadClave}` : ''}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
