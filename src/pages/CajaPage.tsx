@@ -5,12 +5,20 @@ import BuscadorModal from '../components/BuscadorModal';
 import GranelModal from '../components/GranelModal';
 import CobroModal from '../components/CobroModal';
 import EsperaModal from '../components/EsperaModal';
-import type { CobroResultado, LineaTicket, ProductoBusqueda, Sesion, TicketVista } from '../types/pos';
+import VariosModal from '../components/VariosModal';
+import ArticuloComunModal from '../components/ArticuloComunModal';
+import PendienteModal from '../components/PendienteModal';
+import MovimientoEfectivoModal from '../components/MovimientoEfectivoModal';
+import VentasDiaModal from '../components/VentasDiaModal';
+import type { CobroResultado, LineaTicket, ProductoBusqueda, Sesion, TicketEnEspera, TicketVista, UltimaVenta } from '../types/pos';
 import { formatoCantidad, formatoMoneda, textoACantidad } from '../utils/format';
+import { hayModalAbierto, usarAtajos } from '../utils/atajos';
 import { mensajeError, pitido } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
+  /** La pantalla permanece montada al cambiar de modulo; solo la activa atiende el teclado. */
+  activa: boolean;
   onIrTurno: () => void;
 }
 
@@ -19,6 +27,11 @@ type ModalCaja =
   | { tipo: 'buscar'; texto?: string }
   | { tipo: 'cobro' }
   | { tipo: 'espera' }
+  | { tipo: 'pendiente' }
+  | { tipo: 'varios' }
+  | { tipo: 'comun' }
+  | { tipo: 'efectivo'; movimiento: 'entrada' | 'salida' }
+  | { tipo: 'ventasdia' }
   | { tipo: 'granel'; producto: ProductoBusqueda; lineaId?: number };
 
 type Mensaje = { tipo: 'error' | 'info' | 'aviso'; texto: string } | null;
@@ -39,20 +52,42 @@ function productoDesdeLinea(l: LineaTicket): ProductoBusqueda {
   };
 }
 
-export default function CajaPage({ sesion, onIrTurno }: Props) {
+interface TeclaProps {
+  tecla: string;
+  texto: string;
+  onClick: () => void;
+  deshabilitado?: boolean;
+  activa?: boolean;
+}
+
+/** Boton de la barra de venta: la tecla siempre visible, sin robar el foco al escaner. */
+function BotonTecla({ tecla, texto, onClick, deshabilitado, activa }: TeclaProps) {
+  return (
+    <button
+      className={`btn btn-tecla${activa ? ' activa' : ''}`}
+      tabIndex={-1}
+      disabled={deshabilitado}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      <kbd>{tecla}</kbd>
+      {texto}
+    </button>
+  );
+}
+
+export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
   const puede = (p: string) => sesion.permisos.includes(p);
   const [ticket, setTicket] = useState<TicketVista | null>(null);
   const [sel, setSel] = useState(-1);
   const [entrada, setEntrada] = useState('');
   const [mensaje, setMensaje] = useState<Mensaje>(null);
   const [modal, setModal] = useState<ModalCaja>(null);
-  const [enEspera, setEnEspera] = useState(0);
-  const [ultimoCobro, setUltimoCobro] = useState<CobroResultado | null>(null);
+  const [espera, setEspera] = useState<TicketEnEspera[]>([]);
+  const [ultima, setUltima] = useState<UltimaVenta | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const ticketRef = useRef<TicketVista | null>(null);
-  const modalRef = useRef<ModalCaja>(null);
-  modalRef.current = modal;
 
   // Cola: las operaciones se ejecutan en orden. Un lector de codigos puede
   // mandar dos Enter antes de que responda el primero; sin la cola se
@@ -79,7 +114,7 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
 
   const contarEspera = useCallback(async () => {
     const lista = await window.posAPI.tickets.enEspera();
-    setEnEspera(lista.filter((t) => t.id !== ticketRef.current?.id).length);
+    setEspera(lista);
     return lista;
   }, []);
 
@@ -93,14 +128,42 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
         aplicarTicket(await window.posAPI.tickets.obtener(pendiente.id));
         setMensaje({ tipo: 'aviso', texto: 'Se recuperó una venta que había quedado abierta.' });
       }
-      setEnEspera(lista.filter((t) => t.id !== pendiente?.id).length);
+      setEspera(lista);
+      setUltima(await window.posAPI.tickets.ultimaVenta());
     });
   }, [sesion.turno, encolar, aplicarTicket]);
 
-  // El escaner siempre conserva el foco mientras no haya un modal abierto
+  // ------------------------------------------------------------------
+  // Foco: el escaner siempre conserva el foco mientras no haya un modal abierto
+  // ------------------------------------------------------------------
   useEffect(() => {
-    if (!modal) inputRef.current?.focus();
-  }, [modal]);
+    if (activa && !modal) inputRef.current?.focus();
+  }, [modal, activa]);
+
+  /** Tras un clic en zona vacia el foco regresa al input despues de un instante (no pierde escaneos). */
+  const refocoSuave = useCallback(() => {
+    window.setTimeout(() => {
+      if (!activa || hayModalAbierto()) return;
+      const a = document.activeElement;
+      if (a === inputRef.current) return;
+      if (a instanceof HTMLElement && (a.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName))) return;
+      inputRef.current?.focus();
+    }, 150);
+  }, [activa]);
+
+  // Una tecla imprimible con el foco fuera del input (p. ej. tras clic en la tabla) va al input
+  useEffect(() => {
+    if (!activa) return;
+    const fn = (e: KeyboardEvent) => {
+      if (hayModalAbierto() || e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey) return;
+      const a = document.activeElement;
+      if (a === inputRef.current) return;
+      if (a instanceof HTMLElement && (a.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName))) return;
+      inputRef.current?.focus();
+    };
+    window.addEventListener('keydown', fn, true);
+    return () => window.removeEventListener('keydown', fn, true);
+  }, [activa]);
 
   // ------------------------------------------------------------------
   // Operaciones
@@ -110,7 +173,6 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
       const r = await window.posAPI.tickets.agregarProducto({ ticketId: ticketRef.current?.id ?? null, productoId, cantidad });
       if (r.tipo === 'agregado') {
         aplicarTicket(r.ticket, r.lineaId);
-        setUltimoCobro(null);
         setMensaje(null);
       }
     });
@@ -144,7 +206,6 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
       });
       if (r.tipo === 'agregado') {
         aplicarTicket(r.ticket, r.lineaId);
-        setUltimoCobro(null);
         setMensaje(null);
       } else if (r.tipo === 'requiere_granel') {
         setModal({ tipo: 'granel', producto: r.producto });
@@ -180,6 +241,21 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
     });
   };
 
+  /** F11: precio de mayoreo en la linea seleccionada (otra vez F11 regresa al precio normal). */
+  const alternarMayoreo = () => {
+    const linea = lineaSeleccionada();
+    if (!linea) {
+      setMensaje({ tipo: 'aviso', texto: 'Selecciona una línea del ticket para cambiar a mayoreo.' });
+      return;
+    }
+    void encolar(async () => {
+      const t = await window.posAPI.tickets.alternarMayoreo(linea.id);
+      aplicarTicket(t, linea.id);
+      const nueva = t.lineas.find((l) => l.id === linea.id);
+      setMensaje({ tipo: 'info', texto: nueva?.tipoPrecio === 'mayoreo' ? 'Precio de mayoreo aplicado' : 'Precio normal aplicado' });
+    });
+  };
+
   const abrirCobro = () => {
     if (!ticketRef.current || ticketRef.current.lineas.length === 0) {
       setMensaje({ tipo: 'aviso', texto: 'No hay productos que cobrar.' });
@@ -189,12 +265,30 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
     void cola.current.then(() => setModal({ tipo: 'cobro' }));
   };
 
+  const abrirPendiente = () => {
+    void cola.current.then(() => {
+      if (!ticketRef.current || ticketRef.current.lineas.length === 0) {
+        setMensaje({ tipo: 'aviso', texto: 'No hay productos que dejar pendientes.' });
+        return;
+      }
+      setModal({ tipo: 'pendiente' });
+    });
+  };
+
+  const abrirMovimiento = (movimiento: 'entrada' | 'salida') => {
+    if (!puede('caja.movimientos')) {
+      setMensaje({ tipo: 'aviso', texto: 'No tienes permiso para registrar movimientos de efectivo.' });
+      return;
+    }
+    setModal({ tipo: 'efectivo', movimiento });
+  };
+
   const alCobrar = (r: CobroResultado) => {
     aplicarTicket(null);
     setModal(null);
-    setUltimoCobro(r);
     setMensaje(r.avisoImpresion ? { tipo: 'aviso', texto: r.avisoImpresion } : null);
     pitido('ok');
+    void window.posAPI.tickets.ultimaVenta().then(setUltima).catch(() => undefined);
     void contarEspera();
   };
 
@@ -204,84 +298,84 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
     if (actual && actual.lineas.length > 0) await window.posAPI.tickets.ponerEnEspera(actual.id, alias);
     else if (actual) await window.posAPI.tickets.descartarVacio(actual.id);
     aplicarTicket(destinoId !== null ? await window.posAPI.tickets.obtener(destinoId) : null);
-    setUltimoCobro(null);
     setMensaje(null);
     setModal(null);
     await contarEspera();
   };
 
-  // ------------------------------------------------------------------
-  // Teclado (el manejador se lee de un ref para no re-suscribirse)
-  // ------------------------------------------------------------------
-  const manejador = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  manejador.current = (e: KeyboardEvent) => {
-    if (modalRef.current || !sesion.turno) return;
-    const vacia = entrada === '';
-    switch (e.key) {
-      case 'F2':
-        e.preventDefault();
-        setModal({ tipo: 'buscar' });
-        break;
-      case 'F4':
-        e.preventDefault();
-        void cola.current.then(() => setModal({ tipo: 'espera' }));
-        break;
-      case 'F5':
-        e.preventDefault();
-        abrirCobro();
-        break;
-      case 'ArrowDown':
-        e.preventDefault();
-        setSel((s) => Math.min(s + 1, (ticketRef.current?.lineas.length ?? 0) - 1));
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        setSel((s) => Math.max(s - 1, 0));
-        break;
-      case '+':
-        if (vacia) {
-          e.preventDefault();
-          cambiarCantidad(1);
-        }
-        break;
-      case '-':
-        if (vacia) {
-          e.preventDefault();
-          cambiarCantidad(-1);
-        }
-        break;
-      case 'Delete':
-        if (vacia) {
-          e.preventDefault();
-          quitarLinea();
-        }
-        break;
-      case 'Escape':
-        setEntrada('');
-        setMensaje(null);
-        break;
-      default:
-        if (document.activeElement !== inputRef.current && e.key.length === 1 && !e.ctrlKey && !e.altKey) {
-          inputRef.current?.focus();
-        }
-    }
+  const cancelarTicketActual = () => {
+    void encolar(async () => {
+      const t = ticketRef.current;
+      if (!t) {
+        setMensaje({ tipo: 'aviso', texto: 'No hay un ticket que cancelar.' });
+        return;
+      }
+      if (t.lineas.length === 0) {
+        await window.posAPI.tickets.descartarVacio(t.id);
+        aplicarTicket(null);
+        return;
+      }
+      const ok = window.confirm(`¿Cancelar el ticket actual (${t.lineas.length} línea(s) por ${formatoMoneda(t.totales.totalCentavos)})?`);
+      inputRef.current?.focus();
+      if (!ok) return;
+      await window.posAPI.tickets.cancelar(t.id, 'Cancelado en caja');
+      aplicarTicket(null);
+      setMensaje({ tipo: 'info', texto: 'Ticket cancelado' });
+      await contarEspera();
+    });
   };
 
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => manejador.current(e);
-    window.addEventListener('keydown', fn, true);
-    return () => window.removeEventListener('keydown', fn, true);
-  }, []);
+  const reimprimirUltimo = () => {
+    if (!ultima) return;
+    window.posAPI.tickets
+      .reimprimir(ultima.ticketId)
+      .then(() => setMensaje({ tipo: 'info', texto: `Ticket ${ultima.folio} reimpreso` }))
+      .catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }));
+  };
+
+  const abrirCajon = () => {
+    window.posAPI.caja.abrirCajon().catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }));
+  };
+
+  // ------------------------------------------------------------------
+  // Teclado: mapa Eleventa. Los modales abiertos bloquean todo este mapa.
+  // ------------------------------------------------------------------
+  const sinTexto = () => (inputRef.current?.value ?? '') === '';
+  usarAtajos(
+    {
+      F1: () => inputRef.current?.focus(),
+      F5: () => void cola.current.then(() => setModal({ tipo: 'espera' })),
+      F6: abrirPendiente,
+      F7: () => abrirMovimiento('entrada'),
+      F8: () => abrirMovimiento('salida'),
+      F10: () => setModal({ tipo: 'buscar' }),
+      F11: alternarMayoreo,
+      F12: abrirCobro,
+      Insert: () => setModal({ tipo: 'varios' }),
+      'Ctrl+P': () => setModal({ tipo: 'comun' }),
+      // Con texto en el input, Supr / + / - editan el texto como siempre
+      Delete: () => (sinTexto() ? quitarLinea() : false),
+      '+': () => (sinTexto() ? cambiarCantidad(1) : false),
+      '-': () => (sinTexto() ? cambiarCantidad(-1) : false),
+      ArrowDown: () => setSel((s) => Math.min(s + 1, (ticketRef.current?.lineas.length ?? 0) - 1)),
+      ArrowUp: () => setSel((s) => Math.max(s - 1, 0)),
+      Escape: () => {
+        setEntrada('');
+        setMensaje(null);
+      },
+    },
+    { nivel: 1, activo: activa && !!sesion.turno },
+  );
 
   // ------------------------------------------------------------------
   if (!sesion.turno) {
     return (
-      <div className="login">
+      <div className="login" hidden={!activa}>
         <div className="panel">
           <h2>No hay turno abierto</h2>
           <p className="tenue">Abre un turno con el fondo de caja para empezar a vender.</p>
           <button className="btn btn-ok btn-grande" autoFocus onClick={onIrTurno}>
-            Ir a Turno (Ctrl+2)
+            Ir a Corte / Turno
           </button>
         </div>
       </div>
@@ -289,14 +383,26 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
   }
 
   const totales = ticket?.totales;
+  const lineaSel = ticket?.lineas[sel] ?? null;
+  const otros = espera.filter((t) => t.id !== ticket?.id);
+  // Pestanas de tickets abiertos, en orden de creacion; el ticket actual (aun sin guardar) va al final
+  const pestanas = [
+    ...otros.map((t) => ({ id: t.id as number | null, alias: t.alias, actual: false })),
+    { id: ticket?.id ?? null, alias: ticket?.aliasEspera ?? null, actual: true },
+  ].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity));
+  const sugerenciaAlias = ticket?.aliasEspera ?? `Cliente ${otros.length + 1}`;
 
   return (
-    <div className="caja">
-      <section className="caja-izq">
+    <div className="caja" hidden={!activa} onMouseUp={refocoSuave}>
+      <section className="captura">
+        <label className="captura-etiqueta" htmlFor="codigo-producto">
+          Código del Producto:
+        </label>
         <input
+          id="codigo-producto"
           ref={inputRef}
           className="escaner"
-          placeholder="Código de barras · cantidad*código · texto para buscar"
+          placeholder="Escanea · cantidad*código"
           autoComplete="off"
           spellCheck={false}
           value={entrada}
@@ -307,89 +413,122 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
               procesarEntrada();
             }
           }}
-          onBlur={() => {
-            window.requestAnimationFrame(() => {
-              if (!modalRef.current && document.activeElement === document.body) inputRef.current?.focus();
-            });
-          }}
+          onBlur={refocoSuave}
         />
-        {mensaje && <div className={`mensaje ${mensaje.tipo}`}>{mensaje.texto}</div>}
-        <div className="ticket-cabecera">
-          <strong>{ticket?.aliasEspera ?? 'Venta actual'}</strong>
-          <span>Turno {sesion.turno.id}</span>
-          <span>{sesion.caja.nombre}</span>
-          {enEspera > 0 && <span className="aviso-texto">{enEspera} ticket(s) en espera (F4)</span>}
-        </div>
-        <TicketTabla lineas={ticket?.lineas ?? []} seleccion={sel} onSeleccionar={setSel} />
-        <div className="atajos">
-          <span className="atajo"><kbd>F2</kbd>Buscar</span>
-          <span className="atajo"><kbd>F4</kbd>Espera</span>
-          <span className="atajo"><kbd>F5</kbd>Cobrar</span>
-          <span className="atajo"><kbd>+</kbd><kbd>-</kbd>Cantidad</span>
-          <span className="atajo"><kbd>Supr</kbd>Quitar línea</span>
-          <span className="atajo"><kbd>↑</kbd><kbd>↓</kbd>Seleccionar</span>
-          <span className="atajo"><kbd>3*código</kbd>Multiplicar</span>
-          <span className="atajo"><kbd>Esc</kbd>Limpiar</span>
+        <button className="btn btn-agregar" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={procesarEntrada}>
+          <kbd>ENTER</kbd>Agregar Producto
+        </button>
+        <div className={`mensaje-linea${mensaje ? ` ${mensaje.tipo}` : ''}`} role="status" aria-live="polite">
+          {mensaje?.texto}
         </div>
       </section>
 
-      <aside className="caja-der">
-        {ultimoCobro && !ticket ? (
-          <div className="total-caja">
-            <div className="etiqueta">Folio {ultimoCobro.folio} · Total {formatoMoneda(ultimoCobro.totalCentavos)}</div>
-            <div className="etiqueta">Cambio</div>
-            <div className="monto ok-texto">{formatoMoneda(ultimoCobro.cambioCentavos)}</div>
-          </div>
-        ) : (
-          <div className="total-caja">
-            <div className="etiqueta">Total</div>
-            <div className="monto">{formatoMoneda(totales?.totalCentavos ?? 0)}</div>
-            <div className="detalle">
-              <span>Artículos: {formatoCantidad(totales?.articulos ?? 0)}</span>
-              <span>IVA: {formatoMoneda(totales?.impuestosCentavos ?? 0)}</span>
-            </div>
-          </div>
-        )}
-        <button className="btn btn-ok btn-grande" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrirCobro}>
-          <kbd>F5</kbd>Cobrar
-        </button>
-        <div className="rejilla-2">
-          <button className="btn" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => setModal({ tipo: 'buscar' })}>
-            <kbd>F2</kbd>Buscar
-          </button>
-          <button className="btn" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => setModal({ tipo: 'espera' })}>
-            <kbd>F4</kbd>Espera
-          </button>
-          {ultimoCobro && (
-            <button
-              className="btn"
-              tabIndex={-1}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() =>
-                void window.posAPI.tickets
-                  .reimprimir(ultimoCobro.ticketId)
-                  .then(() => setMensaje({ tipo: 'info', texto: `Ticket ${ultimoCobro.folio} reimpreso` }))
-                  .catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }))
+      <section className="toolbar-venta" aria-label="Acciones de la venta">
+        <BotonTecla tecla="INS" texto="Varios" onClick={() => setModal({ tipo: 'varios' })} />
+        <BotonTecla tecla="CTRL+P" texto="Art. Común" onClick={() => setModal({ tipo: 'comun' })} />
+        <BotonTecla tecla="F10" texto="Buscar" onClick={() => setModal({ tipo: 'buscar' })} />
+        <BotonTecla tecla="F11" texto="Mayoreo" activa={lineaSel?.tipoPrecio === 'mayoreo'} deshabilitado={!lineaSel} onClick={alternarMayoreo} />
+        <BotonTecla tecla="F7" texto="Entradas" onClick={() => abrirMovimiento('entrada')} />
+        <BotonTecla tecla="F8" texto="Salidas" onClick={() => abrirMovimiento('salida')} />
+        <BotonTecla tecla="DEL" texto="Borrar Art." deshabilitado={!lineaSel} onClick={quitarLinea} />
+        <span className="toolbar-ayuda tenue">
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> seleccionar · <kbd>+</kbd>
+          <kbd>-</kbd> cantidad
+        </span>
+      </section>
+
+      <AccesoRapido onElegir={elegirProducto} />
+
+      <div className="tabs-tickets" role="tablist" aria-label="Tickets abiertos">
+        {pestanas.map((p, i) => (
+          <button
+            key={p.id ?? 'nuevo'}
+            role="tab"
+            aria-selected={p.actual}
+            className={`tab-ticket${p.actual ? ' activa' : ''}`}
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (!p.actual && p.id !== null) {
+                const destino = p.id;
+                void encolar(() => cambiarTicket(ticket?.aliasEspera ?? '', destino));
               }
+            }}
+          >
+            {p.alias ?? `Ticket ${i + 1}`}
+          </button>
+        ))}
+      </div>
+
+      <TicketTabla lineas={ticket?.lineas ?? []} seleccion={sel} onSeleccionar={setSel} />
+
+      <footer className="pie-caja">
+        <div className="pie-izq">
+          <div className="contador-ticket">
+            <strong className="num">{formatoCantidad(totales?.articulos ?? 0)}</strong> Productos en la venta actual.
+          </div>
+          <div className="pie-botones">
+            <BotonTecla tecla="F5" texto="Cambiar" onClick={() => void cola.current.then(() => setModal({ tipo: 'espera' }))} />
+            <BotonTecla tecla="F6" texto="Pendiente" onClick={abrirPendiente} />
+            <button
+              className="btn btn-tecla btn-cancelar"
+              tabIndex={-1}
+              disabled={!puede('ventas.cancelar') || !ticket}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={cancelarTicketActual}
             >
-              Reimprimir
+              Cancelar Ticket
             </button>
-          )}
-          {puede('caja.abrir_cajon') && (
+            {otros.length > 0 && <span className="aviso-texto">{otros.length} en espera</span>}
+          </div>
+          <div className="ultima-venta" aria-label="Última venta">
+            <span className="ultima-titulo">Último Ticket{ultima ? ` #${ultima.folio}` : ''}</span>
+            <div className="ultima-dato">
+              <span className="etiqueta">Total</span>
+              <span className="num">{formatoMoneda(ultima?.totalCentavos ?? 0)}</span>
+            </div>
+            <div className="ultima-dato">
+              <span className="etiqueta">Pagó Con</span>
+              <span className="num">{formatoMoneda(ultima?.pagoConCentavos ?? 0)}</span>
+            </div>
+            <div className="ultima-dato cambio">
+              <span className="etiqueta">Cambio</span>
+              <span className="num">{formatoMoneda(ultima?.cambioCentavos ?? 0)}</span>
+            </div>
             <button
-              className="btn"
+              className="btn btn-tecla"
               tabIndex={-1}
+              disabled={!puede('caja.abrir_cajon')}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() =>
-                void window.posAPI.caja.abrirCajon().catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }))
-              }
+              onClick={abrirCajon}
             >
               Abrir cajón
             </button>
-          )}
+          </div>
         </div>
-        <AccesoRapido onElegir={elegirProducto} />
-      </aside>
+
+        <div className="pie-der">
+          <div className="pie-der-fila">
+          <button className="btn-cobrar" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrirCobro}>
+            <kbd>F12</kbd>Cobrar
+          </button>
+          <div className="total-display" aria-label="Total a pagar">
+            <span className="total-etiqueta">Total a pagar</span>
+            <span className="total-monto num">{formatoMoneda(totales?.totalCentavos ?? 0)}</span>
+            <span className="total-moneda">MXN</span>
+          </div>
+          </div>
+          <div className="pie-der-fila">
+          <button className="btn pie-sec" tabIndex={-1} disabled={!ultima} onMouseDown={(e) => e.preventDefault()} onClick={reimprimirUltimo}>
+            Reimprimir Último Ticket
+          </button>
+          <button className="btn pie-sec" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => setModal({ tipo: 'ventasdia' })}>
+            Ventas del Día y Devoluciones
+          </button>
+          </div>
+        </div>
+      </footer>
 
       {modal?.tipo === 'buscar' && (
         <BuscadorModal textoInicial={modal.texto} onElegir={elegirProducto} onCerrar={() => setModal(null)} />
@@ -411,16 +550,49 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
           }}
         />
       )}
+      {modal?.tipo === 'varios' && (
+        <VariosModal
+          linea={lineaSel}
+          onCerrar={() => setModal(null)}
+          onSiguiente={(cantidad) => {
+            setModal(null);
+            setEntrada(`${cantidad}*`); // el siguiente codigo escaneado se multiplica (cantidad*codigo)
+          }}
+          onLinea={(cantidad) => {
+            const linea = lineaSel;
+            setModal(null);
+            if (!linea) return;
+            void encolar(async () => {
+              aplicarTicket(await window.posAPI.tickets.establecerCantidad(linea.id, cantidad * linea.factor), linea.id);
+            });
+          }}
+        />
+      )}
+      {modal?.tipo === 'comun' && (
+        <ArticuloComunModal
+          onCerrar={() => setModal(null)}
+          onAceptar={async (descripcion, precioCentavos, cantidad) => {
+            await cola.current;
+            const r = await window.posAPI.tickets.agregarComun({
+              ticketId: ticketRef.current?.id ?? null,
+              descripcion,
+              precioCentavos,
+              cantidad,
+            });
+            if (r.tipo === 'agregado') aplicarTicket(r.ticket, r.lineaId);
+            setMensaje(null);
+            setModal(null);
+          }}
+        />
+      )}
       {modal?.tipo === 'cobro' && ticket && (
         <CobroModal ticket={ticket} puedeCredito={puede('clientes.ver')} onCobrado={alCobrar} onCerrar={() => setModal(null)} />
       )}
       {modal?.tipo === 'espera' && (
         <EsperaModal
           ticketActualId={ticket?.id ?? null}
-          ticketActualConLineas={(ticket?.lineas.length ?? 0) > 0}
-          aliasActual={ticket?.aliasEspera ?? null}
           puedeCancelar={puede('ventas.cancelar')}
-          onCambiar={cambiarTicket}
+          onCambiar={(destino) => cambiarTicket(ticket?.aliasEspera ?? '', destino)}
           onCancelarTicket={async (id) => {
             await window.posAPI.tickets.cancelar(id, 'Cancelado desde tickets en espera');
             await contarEspera();
@@ -428,6 +600,27 @@ export default function CajaPage({ sesion, onIrTurno }: Props) {
           onCerrar={() => setModal(null)}
         />
       )}
+      {modal?.tipo === 'pendiente' && (
+        <PendienteModal
+          sugerencia={sugerenciaAlias}
+          onCerrar={() => setModal(null)}
+          onAceptar={async (alias) => {
+            await cambiarTicket(alias, null);
+            setMensaje({ tipo: 'info', texto: 'Ticket dejado pendiente. Puedes volver a él con F5.' });
+          }}
+        />
+      )}
+      {modal?.tipo === 'efectivo' && (
+        <MovimientoEfectivoModal
+          tipo={modal.movimiento}
+          onCerrar={() => setModal(null)}
+          onRegistrado={(texto) => {
+            setModal(null);
+            setMensaje({ tipo: 'info', texto });
+          }}
+        />
+      )}
+      {modal?.tipo === 'ventasdia' && <VentasDiaModal puedeDevolver={puede('ventas.cancelar')} onCerrar={() => setModal(null)} />}
     </div>
   );
 }

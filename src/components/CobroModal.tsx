@@ -22,9 +22,9 @@ const METODOS: { clave: MetodoPago; etiqueta: string }[] = [
 const BILLETES = [2000, 5000, 10000, 20000, 50000];
 
 /**
- * F5: cobro con pagos mixtos. El efectivo es lo que ENTREGA el cliente; se
+ * F12: cobro con pagos mixtos. El efectivo es lo que ENTREGA el cliente; se
  * aplica solo lo que falta despues de los otros metodos y el resto es cambio.
- * Enter con todo vacio = pago exacto en efectivo.
+ * Enter (o F12 otra vez) con todo vacio = pago exacto en efectivo.
  */
 export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }: Props) {
   const [valores, setValores] = useState<Record<MetodoPago, string>>({
@@ -117,7 +117,7 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       campos.current[(indice - 1 + n) % n]?.focus();
-    } else if (e.key === 'Enter' || e.key === 'F5') {
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       void cobrar();
     }
@@ -133,8 +133,9 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
   return (
     <Modal
       titulo="Cobrar"
-      ayuda="↑↓ cambiar campo · Enter cobrar · Esc regresar"
+      ayuda="↑↓ cambiar campo · Enter o F12 cobrar · Esc regresar"
       onCerrar={onCerrar}
+      atajos={{ F12: () => void cobrar() }}
       pie={
         <>
           <button className="btn" onClick={onCerrar}>

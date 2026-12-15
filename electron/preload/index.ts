@@ -1,6 +1,6 @@
 // Puente tipado entre el renderer (sandbox, sin Node) y el proceso main.
 // Solo expone funciones concretas: nunca ipcRenderer completo.
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CANAL } from '../canales';
 import type { PosAPI } from '../../src/types/pos';
 
@@ -15,6 +15,17 @@ async function invocar<T>(canal: string, ...args: unknown[]): Promise<T> {
 const api: PosAPI = {
   app: {
     info: () => invocar(CANAL.appInfo),
+  },
+  atajos: {
+    suscribir: (callback) => {
+      const escucha = (_evento: IpcRendererEvent, atajo: unknown) => {
+        if (typeof atajo === 'string') callback(atajo);
+      };
+      ipcRenderer.on(CANAL.atajo, escucha);
+      return () => {
+        ipcRenderer.removeListener(CANAL.atajo, escucha);
+      };
+    },
   },
   auth: {
     login: (usuario, password) => invocar(CANAL.authLogin, usuario, password),
@@ -38,6 +49,7 @@ const api: PosAPI = {
     ajustarInventario: (id, existencia, nota) => invocar(CANAL.productoAjustar, id, existencia, nota),
     kardex: (id) => invocar(CANAL.productoKardex, id),
     catalogos: () => invocar(CANAL.productoCatalogos),
+    entradaCompra: (id, cantidad, costo, nota) => invocar(CANAL.productoEntradaCompra, id, cantidad, costo, nota),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),
@@ -53,6 +65,12 @@ const api: PosAPI = {
     cobrar: (input) => invocar(CANAL.ticketCobrar, input),
     reimprimir: (ticketId) => invocar(CANAL.ticketReimprimir, ticketId),
     ultimoCerrado: () => invocar(CANAL.ticketUltimoCerrado),
+    ultimaVenta: () => invocar(CANAL.ticketUltimaVenta),
+    alternarMayoreo: (lineaId) => invocar(CANAL.ticketAlternarMayoreo, lineaId),
+    agregarComun: (input) => invocar(CANAL.ticketAgregarComun, input),
+    ventasDelDia: () => invocar(CANAL.ticketVentasDia),
+    lineasDevolvibles: (ticketId) => invocar(CANAL.ticketLineasDevolvibles, ticketId),
+    devolver: (input) => invocar(CANAL.ticketDevolver, input),
   },
   clientes: {
     buscar: (texto) => invocar(CANAL.clienteBuscar, texto),

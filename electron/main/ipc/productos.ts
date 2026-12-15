@@ -8,6 +8,7 @@ import {
   listarProductos,
   obtenerProducto,
   productosAccesoRapido,
+  registrarEntradaCompra,
 } from '../../db/repositories/productos';
 import { kardexProducto } from '../../db/repositories/inventario';
 import { requierePermiso, requiereUsuario } from '../session';
@@ -83,6 +84,17 @@ export function registrarProductos(): void {
   manejar(CANAL.productoAjustar, (id: unknown, existencia: unknown, nota: unknown) => {
     const u = requierePermiso('inventario.ajustar');
     return ajustarInventario(entero(id, 'Producto'), numero(existencia, 'Existencia'), texto(nota, 'Nota', 200), u.id);
+  });
+
+  manejar(CANAL.productoEntradaCompra, (id: unknown, cantidad: unknown, costo: unknown, nota: unknown) => {
+    const u = requierePermiso('inventario.ajustar');
+    return registrarEntradaCompra(
+      entero(id, 'Producto'),
+      numero(cantidad, 'Cantidad'),
+      costo === null || costo === undefined ? null : entero(costo, 'Costo'),
+      texto(nota ?? '', 'Nota', 200),
+      u.id,
+    );
   });
 
   manejar(CANAL.productoKardex, (id: unknown) => {

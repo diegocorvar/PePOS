@@ -7,29 +7,17 @@ import { mensajeError } from '../utils/ui';
 interface Props {
   /** Id del ticket actual (null si no hay venta en curso) */
   ticketActualId: number | null;
-  ticketActualConLineas: boolean;
-  /** Alias que ya tenia la venta actual (si se retomo de espera) */
-  aliasActual: string | null;
   puedeCancelar: boolean;
-  /** Pone el actual en espera (si tiene lineas) y abre el elegido; null = venta nueva */
-  onCambiar: (alias: string, destinoId: number | null) => Promise<void>;
+  /** Pasa a otro ticket abierto; el actual (si tiene productos) queda en espera */
+  onCambiar: (destinoId: number) => Promise<void>;
   onCancelarTicket: (ticketId: number) => Promise<void>;
   onCerrar: () => void;
 }
 
-/** F4: poner la venta en espera con un alias o cambiar entre tickets abiertos. */
-export default function EsperaModal({
-  ticketActualId,
-  ticketActualConLineas,
-  aliasActual,
-  puedeCancelar,
-  onCambiar,
-  onCancelarTicket,
-  onCerrar,
-}: Props) {
+/** F5 "Cambiar": elegir entre los tickets abiertos en espera. */
+export default function EsperaModal({ ticketActualId, puedeCancelar, onCambiar, onCancelarTicket, onCerrar }: Props) {
   const [lista, setLista] = useState<TicketEnEspera[]>([]);
-  const [alias, setAlias] = useState(aliasActual ?? '');
-  const [sel, setSel] = useState(-1);
+  const [sel, setSel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -40,9 +28,7 @@ export default function EsperaModal({
       .enEspera()
       .then((l) => {
         setLista(l);
-        const ajenos = l.filter((t) => t.id !== ticketActualId);
-        setAlias((a) => a || `Cliente ${ajenos.length + 1}`);
-        setSel(ticketActualConLineas || ajenos.length === 0 ? -1 : 0);
+        setSel(0);
       })
       .catch((e) => setError(mensajeError(e)));
 
@@ -50,11 +36,11 @@ export default function EsperaModal({
     void cargar();
   }, []);
 
-  const ejecutar = async (destino: number | null) => {
+  const ejecutar = async (destino: number) => {
     if (ocupado) return;
     setOcupado(true);
     try {
-      await onCambiar(alias, destino);
+      await onCambiar(destino);
     } catch (e) {
       setError(mensajeError(e));
       setOcupado(false);
@@ -71,49 +57,48 @@ export default function EsperaModal({
     }
   };
 
+  const alTeclear = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSel((s) => Math.min(s + 1, otros.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSel((s) => Math.max(s - 1, 0));
+    } else if (e.key === 'Enter' && otros[sel]) {
+      e.preventDefault();
+      void ejecutar(otros[sel].id);
+    } else if (e.key === 'Delete' && otros[sel] && puedeCancelar) {
+      e.preventDefault();
+      void cancelar(otros[sel]);
+    }
+  };
+
   return (
     <Modal
-      titulo="Tickets en espera"
-      ayuda="Enter confirmar · ↑↓ elegir ticket · Supr cancelar · Esc cerrar"
+      titulo="Cambiar de ticket"
+      ayuda={`↑↓ elegir · Enter abrir${puedeCancelar ? ' · Supr cancelar' : ''} · Esc cerrar`}
       onCerrar={onCerrar}
       pie={
-        <>
-          <button className="btn" onClick={onCerrar}>
-            Cerrar
-          </button>
-          {ticketActualConLineas && (
-            <button className="btn btn-ok" disabled={ocupado} onClick={() => void ejecutar(null)}>
-              Poner en espera y nueva venta
-            </button>
-          )}
-        </>
+        <button className="btn" onClick={onCerrar}>
+          Cerrar
+        </button>
       }
     >
-      {ticketActualConLineas && (
-        <label className="campo">
-          <span>Nombre para identificar la venta actual</span>
-          <input
-            autoFocus
-            maxLength={40}
-            value={alias}
-            onChange={(e) => setAlias(e.target.value)}
-            onKeyDown={(e) => manejarTeclas(e)}
-          />
-        </label>
-      )}
-      {!ticketActualConLineas && (
-        // Campo invisible que recibe el teclado cuando no hay alias que capturar
-        <input autoFocus readOnly style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }} onKeyDown={(e) => manejarTeclas(e)} />
-      )}
       {error && <div className="mensaje error">{error}</div>}
-      <div className="lista-opciones scroll" style={{ minHeight: 160 }}>
+      <div
+        className="lista-opciones scroll"
+        style={{ minHeight: 160, outline: 'none' }}
+        tabIndex={0}
+        ref={(el) => el?.focus({ preventScroll: true })}
+        onKeyDown={alTeclear}
+      >
         {otros.length === 0 ? (
-          <div className="vacio">No hay otros tickets en espera</div>
+          <div className="vacio">No hay otros tickets en espera. Usa F6 para dejar este ticket pendiente.</div>
         ) : (
           <table className="tabla">
             <thead>
               <tr>
-                <th>Cliente</th>
+                <th>Ticket</th>
                 <th>Hora</th>
                 <th className="num">Líneas</th>
                 <th className="num">Total</th>
@@ -139,21 +124,4 @@ export default function EsperaModal({
       </div>
     </Modal>
   );
-
-  function manejarTeclas(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSel((s) => Math.min(s + 1, otros.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSel((s) => Math.max(s - 1, ticketActualConLineas ? -1 : 0));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (sel >= 0 && otros[sel]) void ejecutar(otros[sel].id);
-      else if (ticketActualConLineas) void ejecutar(null);
-    } else if (e.key === 'Delete' && sel >= 0 && otros[sel] && puedeCancelar) {
-      e.preventDefault();
-      void cancelar(otros[sel]);
-    }
-  }
 }

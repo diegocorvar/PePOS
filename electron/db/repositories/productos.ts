@@ -2,7 +2,7 @@
 // Productos: busqueda en caja, catalogo, alta/edicion y ajustes de inventario.
 // =====================================================================
 import { sql, transaccion, normalizarTexto } from '../connection';
-import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
+import { CODIGO_ARTICULO_COMUN, ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import type {
   Catalogos,
@@ -103,8 +103,9 @@ export function productosAccesoRapido(): ProductoBusqueda[] {
 export function listarProductos(texto: string, limite = 300): ProductoListado[] {
   const limpio = texto.trim();
   const pats = patrones(limpio);
-  const where: string[] = [];
-  const params: unknown[] = [];
+  // El producto interno "Articulo comun" nunca aparece en el catalogo
+  const where: string[] = ['v.producto_id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)'];
+  const params: unknown[] = [CODIGO_ARTICULO_COMUN];
   if (pats.length > 0) {
     where.push(
       `(${condicionPalabras('v.nombre_completo', pats.length)}
@@ -395,6 +396,42 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
 }
 
 /** Ajuste manual: registra en kardex la diferencia contra la existencia actual. */
+/** Entrada de compra: suma existencia (kardex 'entrada_compra') y opcionalmente fija el nuevo costo. */
+export function registrarEntradaCompra(
+  productoId: number,
+  cantidad: number,
+  costoCentavos: number | null,
+  nota: string,
+  usuarioId: number,
+): ProductoDetalle {
+  if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 100000) throw new ErrorNegocio('Cantidad invalida');
+  if (costoCentavos !== null && (!Number.isSafeInteger(costoCentavos) || costoCentavos < 0)) {
+    throw new ErrorNegocio('Costo invalido');
+  }
+  transaccion(() => {
+    const p = sql(
+      `SELECT p.controla_inventario, u.permite_decimales
+       FROM productos p JOIN unidades_medida u ON u.id = p.unidad_medida_id WHERE p.id = ?`,
+    ).get(productoId) as { controla_inventario: number; permite_decimales: number } | undefined;
+    if (!p) throw new ErrorNegocio('Producto no encontrado');
+    if (p.controla_inventario !== 1) throw new ErrorNegocio('Este producto no controla inventario');
+    if (p.permite_decimales !== 1 && !esEntero(cantidad)) {
+      throw new ErrorNegocio('La cantidad debe ser un numero entero para esta unidad');
+    }
+    registrarMovimiento({
+      productoId,
+      usuarioId,
+      tipo: 'entrada_compra',
+      cantidad: redondear6(cantidad),
+      nota: textoONulo(nota) ?? 'Entrada de compra',
+    });
+    if (costoCentavos !== null) {
+      sql('UPDATE productos SET precio_costo_centavos = ? WHERE id = ?').run(costoCentavos, productoId);
+    }
+  });
+  return obtenerProducto(productoId);
+}
+
 export function ajustarInventario(
   productoId: number,
   nuevaExistencia: number,

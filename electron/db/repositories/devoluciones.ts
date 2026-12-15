@@ -1,0 +1,131 @@
+// =====================================================================
+// Devoluciones sobre tickets cerrados. El reembolso sale del turno vigente
+// (v_turno_resumen descuenta las devoluciones en efectivo) y la mercancia
+// regresa al kardex como 'devolucion'. Los triggers del esquema validan que
+// el ticket este cerrado y que no se devuelva mas de lo vendido.
+// =====================================================================
+import { sql, transaccion } from '../connection';
+import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
+import { registrarMovimiento } from './inventario';
+import { resumenTurno } from './turnos';
+import type { ContextoCaja } from './tickets';
+import type { DevolucionInput, DevolucionResultado, LineaDevolvible, MetodoReembolso, TipoVenta } from '../../../src/types/pos';
+
+const METODOS: MetodoReembolso[] = ['efectivo', 'tarjeta', 'transferencia', 'credito'];
+
+export function lineasDevolvibles(ticketId: number): LineaDevolvible[] {
+  const filas = sql(
+    `SELECT d.id, d.descripcion_snapshot, p.tipo_venta, u.clave AS unidad_clave, u.permite_decimales,
+            d.cantidad, vd.cantidad_disponible, vt.total_centavos
+     FROM ticket_detalles d
+     JOIN v_detalle_totales vt ON vt.ticket_detalle_id = d.id
+     JOIN v_detalle_devuelto vd ON vd.ticket_detalle_id = d.id
+     JOIN productos p ON p.id = d.producto_id
+     JOIN unidades_medida u ON u.id = p.unidad_medida_id
+     WHERE d.ticket_id = ?
+     ORDER BY d.id`,
+  ).all(ticketId) as {
+    id: number;
+    descripcion_snapshot: string;
+    tipo_venta: TipoVenta;
+    unidad_clave: string;
+    permite_decimales: number;
+    cantidad: number;
+    cantidad_disponible: number;
+    total_centavos: number;
+  }[];
+  return filas.map((f) => ({
+    lineaId: f.id,
+    descripcion: f.descripcion_snapshot,
+    tipoVenta: f.tipo_venta,
+    unidadClave: f.unidad_clave,
+    permiteDecimales: bool(f.permite_decimales),
+    cantidadVendida: f.cantidad,
+    cantidadDisponible: redondear6(f.cantidad_disponible),
+    importeCentavos: f.total_centavos,
+  }));
+}
+
+export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): DevolucionResultado {
+  if (!METODOS.includes(input.metodo)) throw new ErrorNegocio('Metodo de reembolso invalido');
+  const pedidas = input.lineas.filter((l) => l.cantidad > 0);
+  if (pedidas.length === 0) throw new ErrorNegocio('Indica la cantidad a devolver');
+
+  return transaccion(() => {
+    const ticket = sql('SELECT estado FROM tickets WHERE id = ?').get(input.ticketId) as { estado: string } | undefined;
+    if (!ticket) throw new ErrorNegocio('Ticket no encontrado');
+    if (ticket.estado !== 'cerrado') throw new ErrorNegocio('Solo se devuelve sobre tickets cobrados');
+
+    const devolucionId = Number(
+      sql(
+        'INSERT INTO devoluciones (ticket_id, turno_id, usuario_id, metodo_reembolso, motivo) VALUES (?, ?, ?, ?, ?)',
+      ).run(input.ticketId, ctx.turnoId, ctx.usuarioId, input.metodo, textoONulo(input.motivo)).lastInsertRowid,
+    );
+
+    const disponibles = new Map(lineasDevolvibles(input.ticketId).map((l) => [l.lineaId, l]));
+    let reembolso = 0;
+    for (const pedida of pedidas) {
+      const linea = disponibles.get(pedida.lineaId);
+      if (!linea) throw new ErrorNegocio('La linea no pertenece al ticket');
+      const cantidad = redondear6(pedida.cantidad);
+      if (cantidad > linea.cantidadDisponible) throw new ErrorNegocio(`${linea.descripcion}: excede lo vendido`);
+      if (!linea.permiteDecimales && !esEntero(cantidad)) {
+        throw new ErrorNegocio(`${linea.descripcion}: la cantidad debe ser entera`);
+      }
+      // La ultima fraccion devuelve el remanente exacto para no perder centavos por redondeo
+      const previo = sql(
+        'SELECT COALESCE(SUM(monto_reembolso_centavos), 0) FROM devolucion_detalles WHERE ticket_detalle_id = ? AND devolucion_id <> ?',
+      )
+        .pluck()
+        .get(linea.lineaId, devolucionId) as number;
+      const monto =
+        cantidad === linea.cantidadDisponible
+          ? linea.importeCentavos - previo
+          : Math.round((linea.importeCentavos * cantidad) / linea.cantidadVendida);
+      sql(
+        'INSERT INTO devolucion_detalles (devolucion_id, ticket_detalle_id, cantidad, monto_reembolso_centavos) VALUES (?, ?, ?, ?)',
+      ).run(devolucionId, linea.lineaId, cantidad, monto);
+      reembolso += monto;
+
+      // Mercancia de regreso al inventario (los paquetes regresan sus componentes)
+      const productoId = (sql('SELECT producto_id FROM ticket_detalles WHERE id = ?').pluck().get(linea.lineaId) as number);
+      if (linea.tipoVenta === 'paquete') {
+        const comps = sql(
+          `SELECT c.producto_id, c.cantidad_por_paquete, p.controla_inventario
+           FROM ticket_detalle_componentes c JOIN productos p ON p.id = c.producto_id WHERE c.ticket_detalle_id = ?`,
+        ).all(linea.lineaId) as { producto_id: number; cantidad_por_paquete: number; controla_inventario: number }[];
+        for (const c of comps) {
+          if (bool(c.controla_inventario)) {
+            registrarMovimiento({
+              productoId: c.producto_id,
+              usuarioId: ctx.usuarioId,
+              tipo: 'devolucion',
+              cantidad: cantidad * c.cantidad_por_paquete,
+              ticketId: input.ticketId,
+              devolucionId,
+              nota: 'Devolucion de paquete',
+            });
+          }
+        }
+      } else {
+        const controla = sql('SELECT controla_inventario FROM productos WHERE id = ?').pluck().get(productoId) as number;
+        if (bool(controla)) {
+          registrarMovimiento({
+            productoId,
+            usuarioId: ctx.usuarioId,
+            tipo: 'devolucion',
+            cantidad,
+            ticketId: input.ticketId,
+            devolucionId,
+            nota: textoONulo(input.motivo) ?? 'Devolucion',
+          });
+        }
+      }
+    }
+
+    if (input.metodo === 'efectivo' && reembolso > resumenTurno(ctx.turnoId).efectivoEsperadoCentavos) {
+      throw new ErrorNegocio('El reembolso excede el efectivo disponible en caja');
+    }
+    return { devolucionId, reembolsoCentavos: reembolso };
+  });
+}

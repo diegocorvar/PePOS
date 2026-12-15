@@ -1,6 +1,8 @@
 // Nombres de canales IPC compartidos por main y preload.
 export const CANAL = {
   appInfo: 'app:info',
+  /** main -> renderer: atajo interceptado antes de que Chromium lo procese */
+  atajo: 'ui:atajo',
 
   authLogin: 'auth:login',
   authLogout: 'auth:logout',
@@ -21,6 +23,7 @@ export const CANAL = {
   productoAjustar: 'productos:ajustar-inventario',
   productoKardex: 'productos:kardex',
   productoCatalogos: 'productos:catalogos',
+  productoEntradaCompra: 'productos:entrada-compra',
 
   ticketObtener: 'tickets:obtener',
   ticketEnEspera: 'tickets:en-espera',
@@ -35,6 +38,12 @@ export const CANAL = {
   ticketCobrar: 'tickets:cobrar',
   ticketReimprimir: 'tickets:reimprimir',
   ticketUltimoCerrado: 'tickets:ultimo-cerrado',
+  ticketUltimaVenta: 'tickets:ultima-venta',
+  ticketAlternarMayoreo: 'tickets:alternar-mayoreo',
+  ticketAgregarComun: 'tickets:agregar-comun',
+  ticketVentasDia: 'tickets:ventas-dia',
+  ticketLineasDevolvibles: 'tickets:lineas-devolvibles',
+  ticketDevolver: 'tickets:devolver',
 
   clienteBuscar: 'clientes:buscar',
   clienteGuardar: 'clientes:guardar',

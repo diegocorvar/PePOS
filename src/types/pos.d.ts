@@ -7,7 +7,7 @@
 export type TipoVenta = 'unidad' | 'granel' | 'paquete';
 export type MetodoPago = 'efectivo' | 'tarjeta' | 'transferencia' | 'credito';
 export type TipoPrecio = 'normal' | 'mayoreo' | 'promocion' | 'manual';
-export type TipoMovimientoCaja = 'entrada' | 'salida';
+export type TipoMovimientoCaja = 'entrada' | 'salida' | 'pago_proveedor';
 export type MetodoAbono = 'efectivo' | 'tarjeta' | 'transferencia';
 
 // ---------------------------------------------------------------------
@@ -176,6 +176,10 @@ export interface LineaTicket {
   id: number;
   productoId: number;
   descripcion: string;
+  /** Codigo de barras (el escaneado o el principal); null en articulos comunes */
+  codigo: string | null;
+  /** Existencia vigente; null si el producto no controla inventario */
+  existencia: number | null;
   /** Cantidad en unidades base (ya multiplicada por factor) */
   cantidad: number;
   /** Factor de la presentacion escaneada (1 si no aplica) */
@@ -214,6 +218,58 @@ export interface TicketEnEspera {
   creadoEn: string;
   lineas: number;
   totalCentavos: number;
+}
+
+/** Resumen del ultimo ticket cobrado del turno (panel "Ultima venta"). */
+export interface UltimaVenta {
+  ticketId: number;
+  folio: number;
+  totalCentavos: number;
+  /** Lo que entrego el cliente en total (efectivo recibido + otros metodos) */
+  pagoConCentavos: number;
+  cambioCentavos: number;
+}
+
+export interface VentaDia {
+  ticketId: number;
+  folio: number;
+  cerradoEn: string;
+  totalCentavos: number;
+  cliente: string | null;
+  metodos: MetodoPago[];
+  devueltoCentavos: number;
+}
+
+export interface LineaDevolvible {
+  lineaId: number;
+  descripcion: string;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  permiteDecimales: boolean;
+  cantidadVendida: number;
+  cantidadDisponible: number;
+  importeCentavos: number;
+}
+
+export type MetodoReembolso = 'efectivo' | 'tarjeta' | 'transferencia' | 'credito';
+
+export interface DevolucionInput {
+  ticketId: number;
+  metodo: MetodoReembolso;
+  motivo: string;
+  lineas: { lineaId: number; cantidad: number }[];
+}
+
+export interface DevolucionResultado {
+  devolucionId: number;
+  reembolsoCentavos: number;
+}
+
+export interface ArticuloComunInput {
+  ticketId: number | null;
+  descripcion: string;
+  precioCentavos: number;
+  cantidad: number;
 }
 
 export type ResultadoAgregar =
@@ -333,6 +389,10 @@ export interface PosAPI {
   app: {
     info(): Promise<InfoApp>;
   };
+  atajos: {
+    /** Atajos que main intercepta (F5, F11, F12, Ctrl+P) y reenvia. Devuelve la funcion de baja. */
+    suscribir(callback: (atajo: string) => void): () => void;
+  };
   auth: {
     login(usuario: string, password: string): Promise<Sesion>;
     logout(): Promise<void>;
@@ -353,6 +413,8 @@ export interface PosAPI {
     obtener(id: number): Promise<ProductoDetalle>;
     guardar(input: ProductoGuardarInput): Promise<ProductoDetalle>;
     ajustarInventario(productoId: number, nuevaExistencia: number, nota: string): Promise<ProductoDetalle>;
+    /** Entrada de compra: suma existencia y, si se indica, actualiza el costo */
+    entradaCompra(productoId: number, cantidad: number, costoCentavos: number | null, nota: string): Promise<ProductoDetalle>;
     kardex(productoId: number): Promise<MovimientoKardex[]>;
     catalogos(): Promise<Catalogos>;
   };
@@ -372,6 +434,13 @@ export interface PosAPI {
     cobrar(input: CobroInput): Promise<CobroResultado>;
     reimprimir(ticketId: number): Promise<void>;
     ultimoCerrado(): Promise<number | null>;
+    ultimaVenta(): Promise<UltimaVenta | null>;
+    /** Alterna el precio de mayoreo de la linea (F11) */
+    alternarMayoreo(lineaId: number): Promise<TicketVista>;
+    agregarComun(input: ArticuloComunInput): Promise<ResultadoAgregar>;
+    ventasDelDia(): Promise<VentaDia[]>;
+    lineasDevolvibles(ticketId: number): Promise<LineaDevolvible[]>;
+    devolver(input: DevolucionInput): Promise<DevolucionResultado>;
   };
   clientes: {
     buscar(texto: string): Promise<Cliente[]>;

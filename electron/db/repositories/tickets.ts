@@ -9,7 +9,7 @@
 //    que al cerrar los pagos cuadren exactamente con el total.
 // =====================================================================
 import { sql, transaccion } from '../connection';
-import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
+import { CODIGO_ARTICULO_COMUN, ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import { productoBusquedaPorId } from './productos';
 import { saldoCliente } from './clientes';
@@ -24,6 +24,8 @@ import type {
   TipoPrecio,
   TipoVenta,
   TotalesTicket,
+  UltimaVenta,
+  VentaDia,
 } from '../../../src/types/pos';
 
 export interface ContextoCaja {
@@ -153,7 +155,10 @@ export function obtenerTicket(ticketId: number): TicketVista {
   const filas = sql(
     `SELECT d.id, d.producto_id, d.descripcion_snapshot, d.cantidad, COALESCE(c.factor_conversion, 1) AS factor,
             c.descripcion_presentacion, p.tipo_venta, u.clave AS unidad_clave, d.precio_unitario_centavos,
-            d.descuento_centavos, d.tipo_precio_aplicado, vt.total_centavos
+            d.descuento_centavos, d.tipo_precio_aplicado, vt.total_centavos,
+            COALESCE(c.codigo_barras,
+              (SELECT pc.codigo_barras FROM producto_codigos pc WHERE pc.producto_id = d.producto_id AND pc.es_principal = 1)) AS codigo,
+            CASE WHEN p.controla_inventario = 1 AND p.tipo_venta <> 'paquete' THEN p.inventario_actual END AS existencia
      FROM v_detalle_totales vt
      JOIN ticket_detalles d      ON d.id = vt.ticket_detalle_id
      JOIN productos p            ON p.id = d.producto_id
@@ -174,12 +179,16 @@ export function obtenerTicket(ticketId: number): TicketVista {
     descuento_centavos: number;
     tipo_precio_aplicado: TipoPrecio;
     total_centavos: number;
+    codigo: string | null;
+    existencia: number | null;
   }[];
 
   const lineas: LineaTicket[] = filas.map((f) => ({
     id: f.id,
     productoId: f.producto_id,
     descripcion: f.descripcion_snapshot,
+    codigo: f.codigo === CODIGO_ARTICULO_COMUN ? null : f.codigo,
+    existencia: f.existencia,
     cantidad: f.cantidad,
     factor: f.factor,
     presentacion: f.factor !== 1 ? f.descripcion_presentacion : null,
@@ -232,6 +241,54 @@ export function ultimoTicketCerrado(turnoId: number): number | null {
   );
 }
 
+export function ultimaVenta(turnoId: number): UltimaVenta | null {
+  const id = ultimoTicketCerrado(turnoId);
+  if (id === null) return null;
+  const t = sql('SELECT folio FROM tickets WHERE id = ?').get(id) as { folio: number };
+  const pagos = sql(
+    'SELECT monto_centavos, monto_recibido_centavos, cambio_centavos FROM v_ticket_pagos WHERE ticket_id = ?',
+  ).all(id) as { monto_centavos: number; monto_recibido_centavos: number | null; cambio_centavos: number }[];
+  return {
+    ticketId: id,
+    folio: t.folio,
+    totalCentavos: totalesTicket(id).totalCentavos,
+    pagoConCentavos: pagos.reduce((s, p) => s + (p.monto_recibido_centavos ?? p.monto_centavos), 0),
+    cambioCentavos: pagos.reduce((s, p) => s + p.cambio_centavos, 0),
+  };
+}
+
+/** Tickets cobrados hoy (hora local) para consulta, reimpresion y devoluciones. */
+export function ventasDelDia(): VentaDia[] {
+  const filas = sql(
+    `SELECT t.id, t.folio, t.cerrado_en, c.nombre AS cliente, vt.total_centavos,
+            (SELECT group_concat(DISTINCT p.metodo) FROM ticket_pagos p WHERE p.ticket_id = t.id) AS metodos,
+            (SELECT COALESCE(SUM(dd.monto_reembolso_centavos), 0) FROM devoluciones dv
+               JOIN devolucion_detalles dd ON dd.devolucion_id = dv.id WHERE dv.ticket_id = t.id) AS devuelto
+     FROM tickets t
+     JOIN v_tickets_totales vt ON vt.ticket_id = t.id
+     LEFT JOIN clientes c ON c.id = t.cliente_id
+     WHERE t.estado = 'cerrado' AND date(t.cerrado_en) = date('now', 'localtime')
+     ORDER BY t.id DESC LIMIT 300`,
+  ).all() as {
+    id: number;
+    folio: number;
+    cerrado_en: string;
+    cliente: string | null;
+    total_centavos: number;
+    metodos: string | null;
+    devuelto: number;
+  }[];
+  return filas.map((f) => ({
+    ticketId: f.id,
+    folio: f.folio,
+    cerradoEn: f.cerrado_en,
+    totalCentavos: f.total_centavos,
+    cliente: f.cliente,
+    metodos: (f.metodos ? f.metodos.split(',') : []) as MetodoPago[],
+    devueltoCentavos: f.devuelto,
+  }));
+}
+
 // ---------------------------------------------------------------------
 // Edicion (solo tickets abiertos del turno vigente)
 // ---------------------------------------------------------------------
@@ -255,6 +312,18 @@ function validarCantidad(p: FilaProducto, cantidadBase: number): void {
 }
 
 function actualizarPrecioLinea(lineaId: number, p: FilaProducto, codigo: FilaCodigo | null, cantidadBase: number): void {
+  const actual = sql('SELECT tipo_precio_aplicado FROM ticket_detalles WHERE id = ?').pluck().get(lineaId) as TipoPrecio;
+  if (actual === 'manual') {
+    // Articulo comun / precio capturado: solo cambia la cantidad, el precio no se recalcula
+    sql('UPDATE ticket_detalles SET cantidad = ? WHERE id = ?').run(cantidadBase, lineaId);
+    return;
+  }
+  const precioPropio = codigo !== null && codigo.precio_venta_centavos !== null;
+  if (actual === 'mayoreo' && p.cantidad_mayoreo === 0 && p.precio_mayoreo_centavos > 0 && !precioPropio) {
+    // cantidad_mayoreo = 0 significa mayoreo manual (F11): cambiar la cantidad no lo revierte
+    sql('UPDATE ticket_detalles SET cantidad = ? WHERE id = ?').run(cantidadBase, lineaId);
+    return;
+  }
   const precio = calcularPrecio(p, codigo, cantidadBase);
   sql(
     `UPDATE ticket_detalles SET cantidad = ?, precio_unitario_centavos = ?, descuento_centavos = ?,
@@ -393,6 +462,86 @@ export function cambiarCantidad(lineaId: number, delta: number, ctx: ContextoCaj
   if (!l) throw new ErrorNegocio('La linea ya no existe');
   const factor = codigoPorId(l.codigo_id)?.factor_conversion ?? 1;
   return establecerCantidad(lineaId, l.cantidad + delta * factor, ctx);
+}
+
+/**
+ * F11: alterna el precio de mayoreo de una linea. Con cantidad_mayoreo = 0 el
+ * mayoreo es solo manual y se conserva al cambiar la cantidad; con umbral > 0
+ * el cambio de cantidad vuelve a evaluar el precio automaticamente.
+ */
+export function alternarMayoreo(lineaId: number, ctx: ContextoCaja): TicketVista {
+  return transaccion(() => {
+    const l = lineaEditable(lineaId, ctx);
+    // pluck() igual que en actualizarPrecioLinea: las sentencias preparadas se cachean por texto
+    const tipoActual = sql('SELECT tipo_precio_aplicado FROM ticket_detalles WHERE id = ?').pluck().get(lineaId) as TipoPrecio;
+    if (tipoActual === 'manual') throw new ErrorNegocio('El precio de esta linea fue capturado a mano');
+    const p = producto(l.productoId);
+    const codigo = codigoPorId(l.codigoId);
+    if (codigo && codigo.precio_venta_centavos !== null) {
+      throw new ErrorNegocio('Esta presentacion tiene precio propio; no aplica mayoreo');
+    }
+    if (tipoActual === 'mayoreo') {
+      const normal = calcularPrecio({ ...p, cantidad_mayoreo: 0 }, codigo, l.cantidad);
+      sql(
+        'UPDATE ticket_detalles SET precio_unitario_centavos = ?, descuento_centavos = ?, tipo_precio_aplicado = ?, promocion_id = ? WHERE id = ?',
+      ).run(normal.precioUnitario, normal.descuento, normal.tipo, normal.promocionId, lineaId);
+    } else {
+      if (p.precio_mayoreo_centavos <= 0) throw new ErrorNegocio('Este producto no tiene precio de mayoreo');
+      sql(
+        `UPDATE ticket_detalles SET precio_unitario_centavos = ?, descuento_centavos = 0,
+           tipo_precio_aplicado = 'mayoreo', promocion_id = NULL WHERE id = ?`,
+      ).run(p.precio_mayoreo_centavos, lineaId);
+    }
+    return obtenerTicket(l.ticketId);
+  });
+}
+
+/** Producto interno oculto que respalda las lineas de articulo comun. */
+function productoArticuloComun(): FilaProducto {
+  let id = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?').pluck().get(CODIGO_ARTICULO_COMUN) as
+    | number
+    | undefined;
+  if (id === undefined) {
+    id = Number(
+      sql(
+        `INSERT INTO productos (descripcion, tipo_venta, unidad_medida_id, controla_inventario, activo)
+         VALUES ('Articulo comun', 'unidad', (SELECT id FROM unidades_medida WHERE clave = 'PZA'), 0, 0)`,
+      ).run().lastInsertRowid,
+    );
+    sql(
+      `INSERT INTO producto_codigos (producto_id, codigo_barras, descripcion_presentacion, es_principal)
+       VALUES (?, ?, 'Pieza', 1)`,
+    ).run(id, CODIGO_ARTICULO_COMUN);
+  }
+  return producto(id);
+}
+
+/** Ctrl+P: venta de un articulo sin codigo, con descripcion libre y precio capturado. */
+export function agregarArticuloComun(
+  ticketId: number | null,
+  descripcion: string,
+  precioCentavos: number,
+  cantidad: number,
+  ctx: ContextoCaja,
+): ResultadoAgregar {
+  const texto = textoONulo(descripcion)?.slice(0, 80) ?? 'Articulo comun';
+  if (!Number.isSafeInteger(precioCentavos) || precioCentavos <= 0) throw new ErrorNegocio('Captura el precio del articulo');
+  if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 10000 || !esEntero(cantidad)) {
+    throw new ErrorNegocio('La cantidad debe ser un numero entero');
+  }
+  return transaccion(() => {
+    const p = productoArticuloComun();
+    const id = ticketId ?? crearTicket(ctx);
+    ticketEditable(id, ctx);
+    const lineaId = Number(
+      sql(
+        `INSERT INTO ticket_detalles (ticket_id, producto_id, descripcion_snapshot, cantidad,
+           precio_costo_centavos, precio_unitario_centavos, descuento_centavos, tipo_precio_aplicado)
+         VALUES (?, ?, ?, ?, 0, ?, 0, 'manual')`,
+      ).run(id, p.id, texto, redondear6(cantidad), precioCentavos).lastInsertRowid,
+    );
+    return { tipo: 'agregado' as const, ticket: obtenerTicket(id), lineaId };
+  });
 }
 
 export function eliminarLinea(lineaId: number, ctx: ContextoCaja): TicketVista {

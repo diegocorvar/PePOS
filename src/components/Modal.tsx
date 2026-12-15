@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { usarAtajos, type MapaAtajos } from '../utils/atajos';
 
 interface Props {
   titulo: string;
@@ -7,20 +8,21 @@ interface Props {
   onCerrar: () => void;
   children: ReactNode;
   pie?: ReactNode;
+  /** Atajos propios del modal (ej. F12 en el cobro). Esc siempre cierra. */
+  atajos?: MapaAtajos;
 }
 
-/** Modal ligero: fondo solido semitransparente, sin animaciones. Esc cierra. */
-export default function Modal({ titulo, ayuda, angosto, onCerrar, children, pie }: Props) {
+/**
+ * Modal ligero: fondo solido semitransparente, sin animaciones. Mientras esta
+ * abierto es "bloqueante" en el bus de atajos: las teclas de la pantalla
+ * de abajo (F-teclas, flechas, Supr...) quedan desactivadas y Esc lo cierra
+ * aunque el foco no este dentro del modal.
+ */
+export default function Modal({ titulo, ayuda, angosto, onCerrar, children, pie, atajos }: Props) {
+  usarAtajos({ ...atajos, Escape: onCerrar }, { nivel: 2, bloquea: true });
   return (
     <div
       className="modal-fondo"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          onCerrar();
-        }
-      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCerrar();
       }}

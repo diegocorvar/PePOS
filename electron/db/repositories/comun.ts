@@ -8,6 +8,9 @@ export class ErrorNegocio extends Error {
   }
 }
 
+/** Codigo reservado del producto interno "Articulo comun" (no se escanea ni se lista). */
+export const CODIGO_ARTICULO_COMUN = '__ARTICULO_COMUN__';
+
 /** Cantidades REAL: se redondean a 6 decimales para no acumular ruido binario. */
 export function redondear6(n: number): number {
   return Math.round(n * 1e6) / 1e6;

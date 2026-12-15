@@ -123,12 +123,12 @@ export function registrarMovimientoCaja(
   montoCentavos: number,
   concepto: string,
 ): void {
-  if (tipo !== 'entrada' && tipo !== 'salida') throw new ErrorNegocio('Tipo de movimiento invalido');
+  if (tipo !== 'entrada' && tipo !== 'salida' && tipo !== 'pago_proveedor') throw new ErrorNegocio('Tipo de movimiento invalido');
   if (!Number.isSafeInteger(montoCentavos) || montoCentavos <= 0) throw new ErrorNegocio('Monto invalido');
   const texto = textoONulo(concepto);
   if (!texto) throw new ErrorNegocio('Escribe el concepto del movimiento');
   transaccion(() => {
-    if (tipo === 'salida') {
+    if (tipo !== 'entrada') {
       const { efectivoEsperadoCentavos } = resumenTurno(turnoId);
       if (montoCentavos > efectivoEsperadoCentavos) {
         throw new ErrorNegocio('La salida excede el efectivo disponible en caja');
