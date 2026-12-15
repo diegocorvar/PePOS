@@ -49,6 +49,7 @@ const api: PosAPI = {
     ajustarInventario: (id, existencia, nota) => invocar(CANAL.productoAjustar, id, existencia, nota),
     kardex: (id) => invocar(CANAL.productoKardex, id),
     catalogos: () => invocar(CANAL.productoCatalogos),
+    entradaCompra: (id, cantidad, costo, nota) => invocar(CANAL.productoEntradaCompra, id, cantidad, costo, nota),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),
@@ -64,6 +65,12 @@ const api: PosAPI = {
     cobrar: (input) => invocar(CANAL.ticketCobrar, input),
     reimprimir: (ticketId) => invocar(CANAL.ticketReimprimir, ticketId),
     ultimoCerrado: () => invocar(CANAL.ticketUltimoCerrado),
+    ultimaVenta: () => invocar(CANAL.ticketUltimaVenta),
+    alternarMayoreo: (lineaId) => invocar(CANAL.ticketAlternarMayoreo, lineaId),
+    agregarComun: (input) => invocar(CANAL.ticketAgregarComun, input),
+    ventasDelDia: () => invocar(CANAL.ticketVentasDia),
+    lineasDevolvibles: (ticketId) => invocar(CANAL.ticketLineasDevolvibles, ticketId),
+    devolver: (input) => invocar(CANAL.ticketDevolver, input),
   },
   clientes: {
     buscar: (texto) => invocar(CANAL.clienteBuscar, texto),

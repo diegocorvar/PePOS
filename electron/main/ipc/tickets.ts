@@ -1,6 +1,8 @@
 import { CANAL } from '../../canales';
 import { entero, enteroONulo, manejar, numero, objeto, texto } from './registro';
 import {
+  agregarArticuloComun,
+  alternarMayoreo,
   agregarPorCodigo,
   agregarProducto,
   cambiarCantidad,
@@ -12,12 +14,15 @@ import {
   obtenerTicket,
   ponerEnEspera,
   ticketsEnEspera,
+  ultimaVenta,
   ultimoTicketCerrado,
+  ventasDelDia,
 } from '../../db/repositories/tickets';
+import { lineasDevolvibles, registrarDevolucion } from '../../db/repositories/devoluciones';
 import { contextoVenta, requierePermiso, requiereTurno, requiereUsuario } from '../session';
 import { obtenerConfig } from '../config';
 import { abrirCajon, impresoraConfigurada, imprimirTicket } from '../impresion';
-import type { CobroResultado, MetodoPago, PagoInput } from '../../../src/types/pos';
+import type { CobroResultado, DevolucionInput, MetodoPago, MetodoReembolso, PagoInput } from '../../../src/types/pos';
 
 export function registrarTickets(): void {
   manejar(CANAL.ticketObtener, (id: unknown) => {
@@ -109,4 +114,47 @@ export function registrarTickets(): void {
   });
 
   manejar(CANAL.ticketUltimoCerrado, () => ultimoTicketCerrado(requiereTurno().id));
+
+  manejar(CANAL.ticketUltimaVenta, () => ultimaVenta(requiereTurno().id));
+
+  manejar(CANAL.ticketAlternarMayoreo, (lineaId: unknown) => alternarMayoreo(entero(lineaId, 'Linea'), contextoVenta()));
+
+  manejar(CANAL.ticketAgregarComun, (input: unknown) => {
+    const i = objeto<Record<string, unknown>>(input, 'Entrada');
+    return agregarArticuloComun(
+      enteroONulo(i.ticketId, 'Ticket'),
+      texto(i.descripcion, 'Descripcion', 80),
+      entero(i.precioCentavos, 'Precio'),
+      numero(i.cantidad, 'Cantidad'),
+      contextoVenta(),
+    );
+  });
+
+  manejar(CANAL.ticketVentasDia, () => {
+    requierePermiso('ventas.cobrar');
+    return ventasDelDia();
+  });
+
+  manejar(CANAL.ticketLineasDevolvibles, (ticketId: unknown) => {
+    requierePermiso('ventas.cancelar');
+    return lineasDevolvibles(entero(ticketId, 'Ticket'));
+  });
+
+  // Devolver mercancia mueve dinero e inventario: mismo permiso que cancelar tickets
+  manejar(CANAL.ticketDevolver, (input: unknown) => {
+    const i = objeto<Record<string, unknown>>(input, 'Devolucion');
+    const lineas = Array.isArray(i.lineas) ? i.lineas : [];
+    if (lineas.length === 0 || lineas.length > 200) throw new Error('Devolucion sin lineas');
+    const datos: DevolucionInput = {
+      ticketId: entero(i.ticketId, 'Ticket'),
+      metodo: texto(i.metodo, 'Metodo', 20) as MetodoReembolso,
+      motivo: texto(i.motivo ?? '', 'Motivo', 200),
+      lineas: lineas.map((l) => {
+        const o = objeto<Record<string, unknown>>(l, 'Linea');
+        return { lineaId: entero(o.lineaId, 'Linea'), cantidad: numero(o.cantidad, 'Cantidad') };
+      }),
+    };
+    const u = requierePermiso('ventas.cancelar');
+    return registrarDevolucion(datos, { ...contextoVenta(), usuarioId: u.id });
+  });
 }

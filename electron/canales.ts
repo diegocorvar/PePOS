@@ -23,6 +23,7 @@ export const CANAL = {
   productoAjustar: 'productos:ajustar-inventario',
   productoKardex: 'productos:kardex',
   productoCatalogos: 'productos:catalogos',
+  productoEntradaCompra: 'productos:entrada-compra',
 
   ticketObtener: 'tickets:obtener',
   ticketEnEspera: 'tickets:en-espera',
@@ -37,6 +38,12 @@ export const CANAL = {
   ticketCobrar: 'tickets:cobrar',
   ticketReimprimir: 'tickets:reimprimir',
   ticketUltimoCerrado: 'tickets:ultimo-cerrado',
+  ticketUltimaVenta: 'tickets:ultima-venta',
+  ticketAlternarMayoreo: 'tickets:alternar-mayoreo',
+  ticketAgregarComun: 'tickets:agregar-comun',
+  ticketVentasDia: 'tickets:ventas-dia',
+  ticketLineasDevolvibles: 'tickets:lineas-devolvibles',
+  ticketDevolver: 'tickets:devolver',
 
   clienteBuscar: 'clientes:buscar',
   clienteGuardar: 'clientes:guardar',
