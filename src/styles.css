@@ -252,6 +252,7 @@ fieldset.panel { min-width: 0; }
 .btn-borrar kbd { color: var(--peligro); }
 .btn-borrar:hover { background: var(--peligro-suave); }
 .toolbar-ayuda { margin-left: auto; font-size: 13px; }
+.toolbar-ayuda kbd { margin: 0 3px; }
 
 /* Acceso rapido: chips ligeros, ocultable */
 .rapidos-tira { display: flex; align-items: center; gap: 6px; overflow: hidden; flex: none; height: 36px; }
