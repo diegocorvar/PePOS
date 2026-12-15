@@ -11,6 +11,10 @@ El idioma de la UI, los commits y los comentarios es español.
   `electron/main/ipc/*.ts`, se expone en `electron/preload/index.ts` como `window.posAPI` y se tipa en `src/types/pos.d.ts`.
 - Esquema SQLite 3FN/BCNF en `electron/db/schema.sql`. **Dinero en `INTEGER` de centavos** y **tasas en puntos base (`INTEGER`)**.
   Cantidades en unidades base (`REAL`). Totales, impuestos y cambio no se guardan: salen de las vistas `v_*`.
+- Productos en dos niveles: `productos_familia` (nombre base, marca, departamento, tipo de venta, unidad, control de inventario)
+  y `productos` = variante/SKU (`familia_id`, `presentacion`, `sabor`, precios, existencia). Leer con la vista `v_productos`
+  (variante + familia); el nombre completo "Marca Nombre Presentación · Sabor" sale de `v_productos_busqueda`.
+- Migraciones de bases existentes en `electron/db/migraciones.ts` (respaldo `VACUUM INTO` antes); `VERSION_ESQUEMA` en `connection.ts`.
 - `sql()` (`electron/db/connection.ts`) cachea sentencias por texto SQL y `.pluck()` muta la sentencia cacheada:
   el mismo texto SQL debe usarse siempre con el mismo modo (`get`/`pluck`).
 - En `CajaPage`, toda operación sobre el ticket pasa por `encolar` (cola serial). **Una operación encolada nunca debe esperar
