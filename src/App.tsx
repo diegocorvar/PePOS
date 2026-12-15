@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Boxes, Calculator, LogOut, Package, Settings, ShoppingCart, Users, type LucideIcon } from 'lucide-react';
+import Icono from './components/Icono';
 import LoginPage from './pages/LoginPage';
 import CajaPage from './pages/CajaPage';
 import TurnoPage from './pages/TurnoPage';
@@ -15,6 +17,7 @@ type Pagina = 'caja' | 'clientes' | 'catalogo' | 'inventario' | 'turno' | 'ajust
 interface Modulo {
   clave: Pagina;
   titulo: string;
+  icono: LucideIcon;
   /** Atajo de teclado (mapa Eleventa) */
   atajo?: string;
   permiso?: string;
@@ -22,11 +25,11 @@ interface Modulo {
 
 /** Pestanas de la barra superior, en el orden de Eleventa. */
 const MODULOS: Modulo[] = [
-  { clave: 'caja', titulo: 'Ventas', atajo: 'F1', permiso: 'ventas.cobrar' },
-  { clave: 'clientes', titulo: 'Clientes', atajo: 'F2', permiso: 'clientes.ver' },
-  { clave: 'catalogo', titulo: 'Productos', atajo: 'F3', permiso: 'productos.ver' },
-  { clave: 'inventario', titulo: 'Inventario', atajo: 'F4', permiso: 'productos.ver' },
-  { clave: 'turno', titulo: 'Corte' },
+  { clave: 'caja', titulo: 'Ventas', icono: ShoppingCart, atajo: 'F1', permiso: 'ventas.cobrar' },
+  { clave: 'clientes', titulo: 'Clientes', icono: Users, atajo: 'F2', permiso: 'clientes.ver' },
+  { clave: 'catalogo', titulo: 'Productos', icono: Package, atajo: 'F3', permiso: 'productos.ver' },
+  { clave: 'inventario', titulo: 'Inventario', icono: Boxes, atajo: 'F4', permiso: 'productos.ver' },
+  { clave: 'turno', titulo: 'Corte', icono: Calculator },
 ];
 
 export default function App() {
@@ -85,6 +88,7 @@ export default function App() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setPagina(m.clave)}
             >
+              <Icono de={m.icono} />
               {m.atajo && <kbd>{m.atajo}</kbd>}
               {m.titulo}
             </button>
@@ -97,6 +101,7 @@ export default function App() {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setPagina('ajustes')}
           >
+            <Icono de={Settings} />
             Configuración
           </button>
           <span className="cajero">
@@ -108,6 +113,7 @@ export default function App() {
           </span>
           <Reloj />
           <button className="btn btn-barra" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => void salir()}>
+            <Icono de={LogOut} />
             Salir
           </button>
         </div>

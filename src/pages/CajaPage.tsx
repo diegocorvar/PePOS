@@ -1,4 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Banknote,
+  Clock,
+  FilePlus2,
+  FileText,
+  Inbox,
+  Layers,
+  PlusCircle,
+  Printer,
+  Search,
+  Tag,
+  Trash2,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react';
+import Icono, { type TonoIcono } from '../components/Icono';
 import TicketTabla from '../components/TicketTabla';
 import AccesoRapido from '../components/AccesoRapido';
 import BuscadorModal from '../components/BuscadorModal';
@@ -56,12 +75,14 @@ interface TeclaProps {
   onClick: () => void;
   deshabilitado?: boolean;
   activa?: boolean;
-  /** Accion destructiva: texto rojo sin relleno */
+  /** Accion destructiva: texto rojo */
   peligro?: boolean;
+  icono?: LucideIcon;
+  tono?: TonoIcono;
 }
 
 /** Boton de la barra de venta: la tecla siempre visible, sin robar el foco al escaner. */
-function BotonTecla({ tecla, texto, onClick, deshabilitado, activa, peligro }: TeclaProps) {
+function BotonTecla({ tecla, texto, onClick, deshabilitado, activa, peligro, icono, tono }: TeclaProps) {
   return (
     <button
       className={`btn btn-tecla${activa ? ' activa' : ''}${peligro ? ' btn-borrar' : ''}`}
@@ -70,6 +91,7 @@ function BotonTecla({ tecla, texto, onClick, deshabilitado, activa, peligro }: T
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
+      {icono && <Icono de={icono} tono={peligro ? 'rojo' : tono} />}
       <kbd>{tecla}</kbd>
       {texto}
     </button>
@@ -476,7 +498,8 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
           }}
           onBlur={refocoSuave}
         />
-        <button className="btn btn-agregar" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={procesarEntrada}>
+        <button className="btn btn-ok btn-agregar" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={procesarEntrada}>
+          <Icono de={PlusCircle} />
           <kbd>ENTER</kbd>Agregar Producto
         </button>
       </section>
@@ -490,13 +513,13 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       </div>
 
       <section className="toolbar-venta" aria-label="Acciones de la venta">
-        <BotonTecla tecla="INS" texto="Varios" onClick={() => setModal({ tipo: 'varios' })} />
-        <BotonTecla tecla="CTRL+P" texto="Art. Común" onClick={() => setModal({ tipo: 'comun' })} />
-        <BotonTecla tecla="F10" texto="Buscar" onClick={() => setModal({ tipo: 'buscar' })} />
-        <BotonTecla tecla="F11" texto="Mayoreo" activa={lineaSel?.tipoPrecio === 'mayoreo'} deshabilitado={!lineaSel} onClick={alternarMayoreo} />
-        <BotonTecla tecla="F7" texto="Entradas" onClick={() => abrirMovimiento('entrada')} />
-        <BotonTecla tecla="F8" texto="Salidas" onClick={() => abrirMovimiento('salida')} />
-        <BotonTecla tecla="DEL" texto="Borrar Art." peligro deshabilitado={!lineaSel} onClick={quitarLinea} />
+        <BotonTecla tecla="INS" texto="Varios" icono={Layers} onClick={() => setModal({ tipo: 'varios' })} />
+        <BotonTecla tecla="CTRL+P" texto="Art. Común" icono={FilePlus2} onClick={() => setModal({ tipo: 'comun' })} />
+        <BotonTecla tecla="F10" texto="Buscar" icono={Search} onClick={() => setModal({ tipo: 'buscar' })} />
+        <BotonTecla tecla="F11" texto="Mayoreo" icono={Tag} activa={lineaSel?.tipoPrecio === 'mayoreo'} deshabilitado={!lineaSel} onClick={alternarMayoreo} />
+        <BotonTecla tecla="F7" texto="Entradas" icono={ArrowDownLeft} tono="acento" onClick={() => abrirMovimiento('entrada')} />
+        <BotonTecla tecla="F8" texto="Salidas" icono={ArrowUpRight} tono="ambar" onClick={() => abrirMovimiento('salida')} />
+        <BotonTecla tecla="DEL" texto="Borrar Art." icono={Trash2} peligro deshabilitado={!lineaSel} onClick={quitarLinea} />
         <span className="toolbar-ayuda tenue">
           <kbd>↑</kbd>
           <kbd>↓</kbd> seleccionar · <kbd>+</kbd>
@@ -532,11 +555,14 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       <footer className="pie-caja">
         <div className="pie-izq">
           <div className="contador-ticket">
-            <strong className="num">{formatoCantidad(totales?.articulos ?? 0)}</strong> Productos en la venta actual.
+            <span>
+              <strong className="num">{formatoCantidad(totales?.articulos ?? 0)}</strong> Productos en la venta actual.
+            </span>
+            {otros.length > 0 && <span className="aviso-texto">{otros.length} en espera</span>}
           </div>
           <div className="pie-botones">
-            <BotonTecla tecla="F5" texto="Cambiar" onClick={() => void ciclarTicket()} />
-            <BotonTecla tecla="F6" texto="Pendiente" onClick={abrirPendiente} />
+            <BotonTecla tecla="F5" texto="Cambiar" icono={ArrowLeftRight} onClick={() => void ciclarTicket()} />
+            <BotonTecla tecla="F6" texto="Pendiente" icono={Clock} onClick={abrirPendiente} />
             <button
               className="btn btn-tecla btn-cancelar"
               tabIndex={-1}
@@ -544,9 +570,9 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
               onMouseDown={(e) => e.preventDefault()}
               onClick={cancelarTicketActual}
             >
+              <Icono de={XCircle} tono="rojo" />
               Cancelar Ticket
             </button>
-            {otros.length > 0 && <span className="aviso-texto">{otros.length} en espera</span>}
           </div>
           <div className="ultima-venta" aria-label="Última venta">
             <span className="ultima-titulo">Último Ticket{ultima ? ` #${ultima.folio}` : ''}</span>
@@ -569,6 +595,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
               onMouseDown={(e) => e.preventDefault()}
               onClick={abrirCajon}
             >
+              <Icono de={Inbox} />
               Abrir cajón
             </button>
           </div>
@@ -577,6 +604,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         <div className="pie-der">
           <div className="pie-der-fila">
           <button className="btn-cobrar" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrirCobro}>
+            <Icono de={Banknote} tam={28} />
             <kbd>F12</kbd>Cobrar
           </button>
           <div className="total-display" aria-label="Total a pagar">
@@ -587,9 +615,11 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
           </div>
           <div className="pie-sec-fila">
           <button className="btn pie-sec" tabIndex={-1} disabled={!ultima} onMouseDown={(e) => e.preventDefault()} onClick={reimprimirUltimo}>
+            <Icono de={Printer} />
             Reimprimir Último Ticket
           </button>
           <button className="btn pie-sec" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => setModal({ tipo: 'ventasdia' })}>
+            <Icono de={FileText} />
             Ventas del Día y Devoluciones
           </button>
           </div>

@@ -1,32 +1,39 @@
 /* =====================================================================
-   Tema claro, limpio y de alto contraste para jornadas largas.
+   Tema claro descansado, anti-fatiga y de alto contraste.
    Reglas de rendimiento (Core 2 Duo, render por software):
    sin backdrop-filter, sin box-shadow, sin transiciones ni animaciones,
    sin fuentes web (se usa la fuente del sistema).
 
-   Jerarquia: lienzo gris (#F4F5F7) para la estructura y blanco para lo
-   que se lee o se escribe (tabla, input, modales). Un solo borde fino
-   por zona; las cajas dentro de cajas se evitan con espacio y tipografia.
-   Verde: solo F12 Cobrar y el tinte de la columna Importe.
+   Capas: lienzo gris frio (#ECEEF2) para la estructura, superficie
+   alabastro (#F8F9FA) para lo que se lee (tabla, modales, vistas) y blanco
+   (#FFFFFF) SOLO en controles pequenos (botones e inputs), que asi destacan
+   sin deslumbrar. El relieve tactil se hace con el borde inferior, no con
+   sombras. Verde: solo F12 Cobrar y el tinte de la columna Importe.
    ===================================================================== */
 :root {
-  --lienzo: #f4f5f7;
-  --superficie: #ffffff;
-  --superficie-2: #f8fafc;
-  --borde: #e2e8f0;
-  --borde-fuerte: #cbd5e1;
-  --divisor: #f1f5f9;
-  --hover: #e9ecf1;
+  --lienzo: #eceef2;
+  --superficie: #f8f9fa;
+  --control: #ffffff;
+  --cabecera: #e5e8ed;
+  --borde: #cbd5e1;
+  --borde-base: #94a3b8;
+  --divisor: #e2e8f0;
+  --hover: #e2e6ec;
+  --pastilla: #f1f5f9;
+  --deshabilitado: #e2e8f0;
   --texto: #0f172a;
-  --texto-2: #64748b;
-  --texto-3: #475569;
+  --texto-2: #475569;
+  --texto-3: #64748b;
   --acento: #1d4ed8;
   --acento-hover: #1e40af;
-  --acento-suave: #eff6ff;
-  --acento-borde: #bfdbfe;
+  --acento-base: #1e3a8a;
+  --acento-suave: #e0ecff;
+  --acento-borde: #93c5fd;
   --cobro: #047857;
   --cobro-hover: #065f46;
-  --cobro-suave: #f0fdf4;
+  --cobro-base: #064e3b;
+  --importe-fondo: #ecfdf5;
+  --importe-texto: #065f46;
   --peligro: #b91c1c;
   --peligro-suave: #fef2f2;
   --peligro-borde: #fecaca;
@@ -34,6 +41,7 @@
   --aviso-suave: #fffbeb;
   --aviso-borde: #fde68a;
   --radio: 6px;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
   color-scheme: light;
 }
 
@@ -51,20 +59,36 @@ body {
 input, select, button, textarea { font: inherit; color: inherit; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
 h2 { font-size: 20px; }
-h3 { font-size: 17px; color: var(--texto-3); }
+h3 { font-size: 17px; color: var(--texto-2); }
 .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .tenue { color: var(--texto-2); }
 .error-texto { color: var(--peligro); }
 .ok-texto { color: var(--acento); }
 .aviso-texto { color: var(--aviso); }
 
-/* Las teclas son texto pequeno, nunca cajitas con borde */
-kbd { font-family: inherit; font-size: 12px; font-weight: 600; color: var(--texto-2); letter-spacing: 0.2px; }
+/* Atajo de teclado: pastilla suave monoespaciada, sin borde */
+kbd {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--texto-2);
+  background: var(--pastilla);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
 
-/* ---------- Controles grandes ---------- */
+/* Iconos lucide: ligeros, con un acento de color discreto por funcion */
+.ico { flex: none; color: var(--texto-2); }
+.ico-acento { color: var(--acento); }
+.ico-ambar { color: var(--aviso); }
+.ico-rojo { color: var(--peligro); }
+
+/* ---------- Controles (blancos, con borde inferior) ---------- */
 input[type='text'], input[type='password'], input:not([type]), select, textarea {
-  background: var(--superficie);
-  border: 1px solid var(--borde-fuerte);
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-bottom: 2px solid var(--borde-base);
   border-radius: var(--radio);
   height: 44px;
   padding: 0 12px;
@@ -77,32 +101,45 @@ input:focus, select:focus, textarea:focus {
   outline: 1px solid var(--acento);
   outline-offset: 0;
 }
-button:focus-visible { outline: 2px solid var(--acento); outline-offset: 0; }
+button:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--acento); }
 
+/* Boton tactil: relieve con borde inferior, se "hunde" 1px al presionar */
 .btn {
-  background: var(--superficie);
-  border: 1px solid var(--borde-fuerte);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-bottom: 2px solid var(--borde-base);
   border-radius: var(--radio);
   min-height: 44px;
   padding: 0 16px;
   cursor: pointer;
   white-space: nowrap;
 }
-.btn:hover { background: var(--lienzo); }
-.btn:disabled { opacity: 0.45; cursor: default; }
-.btn:disabled:hover { background: var(--superficie); }
-.btn-ok { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 600; }
+.btn:hover { background: var(--pastilla); }
+.btn:active { transform: translateY(1px); border-bottom-width: 1px; }
+.btn:disabled, .btn:disabled:hover {
+  background: var(--deshabilitado);
+  color: var(--texto-3);
+  border-color: var(--borde);
+  cursor: default;
+}
+.btn:disabled:active { transform: none; border-bottom-width: 2px; }
+.btn:disabled .ico { color: var(--texto-3); }
+.btn:disabled kbd { color: var(--texto-3); }
+.btn-ok { background: var(--acento); border-color: var(--acento); border-bottom-color: var(--acento-base); color: #fff; font-weight: 600; }
 .btn-ok:hover { background: var(--acento-hover); }
-.btn-ok:disabled:hover { background: var(--acento); }
-.btn-ok kbd { color: rgba(255, 255, 255, 0.8); }
-.btn-ok.cobro { background: var(--cobro); border-color: var(--cobro); }
+.btn-ok .ico { color: #fff; }
+.btn-ok kbd { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.btn-ok.cobro { background: var(--cobro); border-color: var(--cobro); border-bottom: 3px solid var(--cobro-base); }
 .btn-ok.cobro:hover { background: var(--cobro-hover); }
-.btn-peligro { color: var(--peligro); border-color: var(--peligro-borde); }
+.btn-ok.cobro:active { border-bottom-width: 2px; }
+.btn-peligro { color: var(--peligro); }
 .btn-peligro:hover { background: var(--peligro-suave); }
-.btn-peligro:disabled:hover { background: var(--superficie); }
 .btn-grande { min-height: 60px; font-size: 19px; }
-.btn kbd { margin-right: 6px; }
 
 .campo { display: flex; flex-direction: column; gap: 4px; }
 .campo > span { font-size: 13px; color: var(--texto-2); }
@@ -135,8 +172,8 @@ fieldset.panel { min-width: 0; }
 .tabla th {
   position: sticky;
   top: 0;
-  background: var(--superficie-2);
-  color: var(--texto-3);
+  background: var(--cabecera);
+  color: var(--texto-2);
   font-weight: 600;
   font-size: 12px;
   text-transform: uppercase;
@@ -153,7 +190,7 @@ fieldset.panel { min-width: 0; }
   border-bottom: 1px solid var(--acento-borde);
 }
 .tabla tbody tr { cursor: default; }
-.tabla tbody tr:hover td { background: var(--superficie-2); }
+.tabla tbody tr:hover td { background: #eef1f5; }
 .tabla tbody tr.sel:hover td { background: var(--acento-suave); }
 .scroll { overflow-y: auto; min-height: 0; }
 
@@ -165,20 +202,20 @@ fieldset.panel { min-width: 0; }
   border-radius: 4px;
   margin-left: 6px;
   background: var(--divisor);
-  color: var(--texto-3);
+  color: var(--texto-2);
   vertical-align: middle;
 }
-.insignia.promo { background: var(--aviso-suave); color: var(--aviso); }
-.insignia.mayoreo { background: var(--acento-suave); color: var(--acento); }
+.insignia.promo { background: #fef3c7; color: #92400e; }
+.insignia.mayoreo { background: #dbeafe; color: var(--acento-hover); }
 
 /* ---------- Estructura general ---------- */
 .app { display: grid; grid-template-rows: 48px 1fr; height: 100%; }
 
-/* Zona 1: barra superior. Fondo blanco, una sola linea inferior, pestanas planas */
+/* Zona 1: barra superior sobre el lienzo, pestanas planas con icono */
 .barra {
   display: flex;
   align-items: stretch;
-  background: var(--superficie);
+  background: var(--lienzo);
   border-bottom: 1px solid var(--borde);
 }
 .marca { display: flex; align-items: center; padding: 0 20px 0 18px; font-weight: 700; letter-spacing: 0.5px; }
@@ -191,40 +228,40 @@ fieldset.panel { min-width: 0; }
   border: none;
   border-bottom: 2px solid transparent;
   padding: 0 14px;
-  color: var(--texto-3);
+  color: var(--texto-2);
   cursor: pointer;
 }
-.nav button:hover { color: var(--texto); background: var(--lienzo); }
+.nav button:hover { color: var(--texto); background: var(--hover); }
 .nav button.activa { color: var(--acento); font-weight: 700; border-bottom-color: var(--acento); background: none; }
-.nav button.activa kbd { color: var(--acento); }
+.nav button.activa .ico { color: var(--acento); }
 .barra-der { margin-left: auto; display: flex; align-items: center; gap: 16px; padding: 0 12px; color: var(--texto-2); font-size: 14px; }
 .barra-der strong { color: var(--texto); font-weight: 600; }
-.btn-barra { min-height: 32px; padding: 0 12px; background: none; border-color: transparent; color: var(--texto-3); }
-.btn-barra:hover { background: var(--lienzo); }
-.btn-barra.activa { background: var(--acento-suave); color: var(--acento); }
+.btn-barra { min-height: 34px; padding: 0 12px; font-size: 15px; }
+.btn-barra.activa { background: var(--acento-suave); border-color: var(--acento-borde); color: var(--acento); }
+.btn-barra.activa .ico { color: var(--acento); }
 .estado-caja { display: inline-flex; align-items: center; gap: 6px; }
 .estado-caja .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); }
 .estado-caja.abierta .punto { background: var(--acento); }
 .reloj { color: var(--texto); min-width: 130px; }
-.pagina { min-height: 0; overflow: hidden; }
+/* Vistas secundarias sobre la superficie alabastro; Ventas pinta su propio lienzo */
+.pagina { min-height: 0; overflow: hidden; background: var(--superficie); }
 .pagina-scroll { height: 100%; overflow-y: auto; padding: 16px; }
 
 /* ---------- Caja (distribucion de Eleventa, tema claro) ---------- */
 [hidden] { display: none !important; }
-.caja { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 10px; height: 100%; min-height: 0; }
+.caja { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 10px; height: 100%; min-height: 0; background: var(--lienzo); }
 
 /* Zona 2: captura */
 .captura { display: grid; grid-template-columns: auto minmax(300px, 640px) auto; justify-content: start; align-items: center; gap: 12px; }
-.captura-etiqueta { font-weight: 600; font-size: 17px; color: var(--texto-3); white-space: nowrap; }
+.captura-etiqueta { font-weight: 600; font-size: 17px; color: var(--texto-2); white-space: nowrap; }
 .captura .escaner { height: 56px; font-size: 26px; font-variant-numeric: tabular-nums; }
-.btn-agregar { min-height: 56px; font-weight: 600; }
-.btn-agregar kbd { font-size: 11px; }
+.btn-agregar { min-height: 56px; }
 
 /* Avisos informativos: toast discreto arriba a la derecha (desaparece solo) */
 .toast-zona { position: fixed; top: 58px; right: 16px; z-index: 20; max-width: min(460px, 60vw); pointer-events: none; }
 .toast {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 15px;
-  background: var(--superficie); color: var(--texto); border: 1px solid var(--borde-fuerte); border-radius: var(--radio);
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borde-base); border-radius: var(--radio);
   pointer-events: auto; cursor: pointer;
 }
 .toast::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--acento); }
@@ -232,39 +269,29 @@ fieldset.panel { min-width: 0; }
 .toast.error { border-color: var(--peligro-borde); background: var(--peligro-suave); color: #991b1b; }
 .toast.error::before { background: var(--peligro); }
 
-/* Toolbar: botones fantasma sobre el lienzo, separados por divisores finos */
-.toolbar-venta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 0; }
-.btn-tecla {
-  position: relative; min-height: 36px; padding: 0 12px; font-size: 15px; display: inline-flex; align-items: center;
-  background: none; border-color: transparent; color: var(--texto);
-}
-.btn-tecla:hover { background: var(--hover); }
-.btn-tecla:disabled:hover { background: none; }
-.btn-tecla.activa { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
-.btn-tecla.activa kbd { color: var(--acento); }
-.toolbar-venta .btn-tecla + .btn-tecla::before {
-  content: ''; position: absolute; left: -3px; top: 9px; bottom: 9px; width: 1px; background: var(--borde-fuerte);
-}
-.btn-cancelar { color: var(--peligro); }
-.btn-cancelar:hover { background: var(--peligro-suave); }
-.btn-cancelar:disabled:hover { background: none; }
-.btn-borrar { color: var(--peligro); }
-.btn-borrar kbd { color: var(--peligro); }
-.btn-borrar:hover { background: var(--peligro-suave); }
+/* Toolbar: botones tactiles con icono + atajo */
+.toolbar-venta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }
+.btn-tecla { min-height: 38px; padding: 0 12px; font-size: 15px; }
+.btn-tecla.activa { background: var(--acento-suave); border-color: var(--acento-borde); border-bottom-color: var(--acento); color: var(--acento); font-weight: 600; }
+.btn-tecla.activa .ico { color: var(--acento); }
+.btn-cancelar, .btn-borrar { color: var(--peligro); }
+.btn-cancelar:hover, .btn-borrar:hover { background: var(--peligro-suave); }
 .toolbar-ayuda { margin-left: auto; font-size: 13px; }
 .toolbar-ayuda kbd { margin: 0 3px; }
 
-/* Acceso rapido: chips ligeros, ocultable */
-.rapidos-tira { display: flex; align-items: center; gap: 6px; overflow: hidden; flex: none; height: 36px; }
-.rapidos-tira.oculta { height: 26px; }
+/* Acceso rapido: chips tactiles, ocultable */
+.rapidos-tira { display: flex; align-items: center; gap: 6px; overflow: hidden; flex: none; height: 38px; }
+.rapidos-tira.oculta { height: 28px; }
 .rapidos-titulo { font-size: 13px; margin-right: 2px; white-space: nowrap; }
 .rapidos-toggle { background: none; border: none; color: var(--texto-2); font-size: 13px; cursor: pointer; padding: 2px 8px; border-radius: var(--radio); margin-right: 4px; }
 .rapidos-toggle:hover { background: var(--hover); color: var(--texto); }
 .rapido {
-  display: flex; align-items: baseline; gap: 8px; height: 32px; padding: 0 10px; flex: none;
-  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); cursor: pointer; white-space: nowrap;
+  display: flex; align-items: baseline; gap: 8px; height: 34px; padding: 0 10px; flex: none;
+  background: var(--control); border: 1px solid var(--borde); border-bottom: 2px solid var(--borde-base);
+  border-radius: var(--radio); cursor: pointer; white-space: nowrap;
 }
-.rapido:hover { background: var(--acento-suave); border-color: var(--acento-borde); }
+.rapido:hover { background: var(--acento-suave); }
+.rapido:active { transform: translateY(1px); border-bottom-width: 1px; }
 .rapido .nombre { font-size: 14px; }
 .rapido .precio { font-size: 13px; color: var(--texto-2); }
 
@@ -277,55 +304,55 @@ fieldset.panel { min-width: 0; }
 .tab-ticket:hover { color: var(--texto); background: var(--hover); }
 .tab-ticket.activa { background: var(--superficie); color: var(--acento); font-weight: 600; border-color: var(--borde); margin-bottom: -1px; }
 
-/* Zona 3: tabla del ticket */
+/* Zona 3: tabla del ticket (alabastro) */
 .tabla-ticket { flex: 1; background: var(--superficie); border: 1px solid var(--borde); border-top: none; border-radius: 0 0 var(--radio) var(--radio); min-height: 0; }
 .tabla-fija { table-layout: fixed; }
 .tabla-ticket td { font-size: 18px; height: 44px; font-variant-numeric: tabular-nums; }
 .tabla-ticket .codigo { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabla-ticket .descripcion { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tabla .col-importe { background: var(--cobro-suave); font-weight: 600; }
-.tabla th.col-importe { background: var(--cobro-suave); }
-.tabla tr.sel td.col-importe { background: #e4f4ee; }
-.tabla tbody tr:hover td.col-importe { background: var(--cobro-suave); }
-.tabla tbody tr.sel:hover td.col-importe { background: #e4f4ee; }
+.tabla .col-importe { background: var(--importe-fondo); color: var(--importe-texto); font-weight: 600; }
+.tabla th.col-importe { background: #d9f5e6; color: var(--importe-texto); }
+.tabla tr.sel td.col-importe { background: #d6efe3; }
+.tabla tbody tr:hover td.col-importe { background: var(--importe-fondo); }
+.tabla tbody tr.sel:hover td.col-importe { background: #d6efe3; }
 .tabla tbody tr.fila-fantasma td { border-bottom-color: transparent; }
 .fila-vacia td { height: 120px; vertical-align: middle; border-bottom: none; }
 .fila-vacia .col-importe { background: none; }
 .vacio { padding: 40px; text-align: center; color: var(--texto-2); }
-.vacio kbd, .tabla-ticket kbd { color: var(--acento); }
 
-/* Zona 4: pie de caja, sin recuadros: tipografia y aire */
-.pie-caja { display: grid; grid-template-columns: 1fr minmax(500px, 46%); gap: 18px; border-top: 1px solid var(--borde); padding-top: 8px; flex: none; }
-.pie-izq { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.contador-ticket { font-size: 17px; color: var(--texto-2); }
+/* Zona 4: pie de caja en dos columnas ancladas (referencia Eleventa) */
+.pie-caja { display: grid; grid-template-columns: 1fr minmax(520px, 46%); gap: 18px; border-top: 1px solid var(--borde); padding-top: 10px; flex: none; }
+.pie-izq { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.contador-ticket { display: flex; align-items: baseline; gap: 14px; font-size: 17px; color: var(--texto-2); min-height: 28px; }
 .contador-ticket strong { color: var(--texto); font-size: 22px; margin-right: 4px; }
-.pie-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: -12px; }
-.ultima-venta { display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; padding: 6px 0 0; }
-.ultima-titulo { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--texto-2); align-self: center; }
+.contador-ticket .aviso-texto { font-size: 14px; font-weight: 600; }
+.pie-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ultima-venta { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.ultima-titulo { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--texto-2); }
 .ultima-dato { display: flex; flex-direction: column; line-height: 1.15; }
 .ultima-dato .etiqueta { font-size: 12px; color: var(--texto-2); }
 .ultima-dato .num { font-size: 20px; font-weight: 600; text-align: left; }
 .ultima-dato.cambio .num { font-size: 26px; }
-.ultima-venta .btn { margin-left: auto; }
 
-.pie-der { display: flex; flex-direction: column; gap: 6px; }
+.pie-der { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 .pie-der-fila { display: flex; gap: 14px; align-items: stretch; }
 .btn-cobrar {
-  flex: none; width: 230px; min-height: 92px; background: var(--cobro); border: none; color: #fff;
+  flex: none; width: 230px; min-height: 92px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  background: var(--cobro); border: 1px solid var(--cobro); border-bottom: 3px solid var(--cobro-base); color: #fff;
   border-radius: var(--radio); font-size: 28px; font-weight: 700; cursor: pointer;
 }
 .btn-cobrar:hover { background: var(--cobro-hover); }
-.btn-cobrar kbd { font-size: 14px; color: rgba(255, 255, 255, 0.75); margin-right: 10px; vertical-align: middle; }
+.btn-cobrar:active { transform: translateY(1px); border-bottom-width: 2px; }
+.btn-cobrar .ico { color: #fff; }
+.btn-cobrar kbd { font-size: 14px; background: rgba(255, 255, 255, 0.2); color: #fff; }
 .total-display { flex: 1; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; align-items: end; padding: 2px 4px; }
 .total-etiqueta { grid-column: 1 / -1; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--texto-2); }
 .total-monto { font-size: 64px; font-weight: 700; line-height: 1; text-align: right; color: var(--texto); }
 .total-moneda { font-size: 15px; color: var(--texto-2); padding: 0 0 8px 8px; }
-.pie-sec-fila { display: flex; gap: 4px; justify-content: flex-end; }
-.pie-sec { min-height: 36px; font-size: 15px; background: none; border-color: transparent; color: var(--texto-3); }
-.pie-sec:hover { background: var(--hover); color: var(--texto); }
-.pie-sec:disabled:hover { background: none; color: var(--texto-3); }
+.pie-sec-fila { display: flex; gap: 8px; }
+.pie-sec { flex: 1; min-height: 40px; font-size: 15px; }
 
-/* ---------- Modales (superficie blanca, fondo solido semitransparente, sin blur) ---------- */
+/* ---------- Modales (alabastro, fondo solido semitransparente, sin blur) ---------- */
 .modal-fondo {
   position: fixed;
   inset: 0;
@@ -337,7 +364,7 @@ fieldset.panel { min-width: 0; }
 }
 .modal {
   background: var(--superficie);
-  border: 1px solid var(--borde-fuerte);
+  border: 1px solid var(--borde-base);
   border-radius: 8px;
   width: min(760px, 94vw);
   max-height: 92vh;
