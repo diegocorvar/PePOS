@@ -64,6 +64,37 @@ export interface ResumenTurno {
   ticketsEnEspera: number;
 }
 
+/** Ultimo corte cerrado de la caja: sirve para sugerir el fondo inicial del turno siguiente. */
+export interface UltimoCorte {
+  turnoId: number;
+  cerradoEn: string;
+  usuarioCierreNombre: string | null;
+  efectivoEsperadoCentavos: number;
+  /** null en turnos historicos migrados que no guardaron el conteo */
+  efectivoContadoCentavos: number | null;
+  diferenciaCentavos: number | null;
+}
+
+/** Fila de la lista "Cortes anteriores". */
+export interface CorteListado {
+  turnoId: number;
+  abiertoEn: string;
+  cerradoEn: string;
+  usuarioAperturaNombre: string;
+  usuarioCierreNombre: string | null;
+  efectivoEsperadoCentavos: number;
+  efectivoContadoCentavos: number | null;
+  diferenciaCentavos: number | null;
+  numeroTickets: number;
+}
+
+export interface DetalleCorte {
+  resumen: ResumenTurno;
+  usuarioAperturaNombre: string;
+  usuarioCierreNombre: string | null;
+  movimientos: MovimientoCaja[];
+}
+
 export interface MovimientoCaja {
   id: number;
   tipo: 'entrada' | 'salida' | 'pago_proveedor';
@@ -502,6 +533,11 @@ export interface PosAPI {
     movimientos(): Promise<MovimientoCaja[]>;
     registrarMovimiento(tipo: TipoMovimientoCaja, montoCentavos: number, concepto: string): Promise<ResumenTurno>;
     cerrar(efectivoContadoCentavos: number): Promise<ResumenTurno>;
+    /** Ultimo turno cerrado de la caja (null si nunca se ha cerrado uno) */
+    ultimoCerrado(): Promise<UltimoCorte | null>;
+    listarCerrados(limite?: number): Promise<CorteListado[]>;
+    detalleCerrado(turnoId: number): Promise<DetalleCorte>;
+    reimprimirCorte(turnoId: number): Promise<void>;
   };
   productos: {
     buscar(texto: string): Promise<ProductoBusqueda[]>;

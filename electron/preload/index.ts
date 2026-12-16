@@ -39,6 +39,10 @@ const api: PosAPI = {
     movimientos: () => invocar(CANAL.turnoMovimientos),
     registrarMovimiento: (tipo, monto, concepto) => invocar(CANAL.turnoRegistrarMovimiento, tipo, monto, concepto),
     cerrar: (contado) => invocar(CANAL.turnoCerrar, contado),
+    ultimoCerrado: () => invocar(CANAL.turnoUltimoCerrado),
+    listarCerrados: (limite) => invocar(CANAL.turnoListarCerrados, limite),
+    detalleCerrado: (turnoId) => invocar(CANAL.turnoDetalleCerrado, turnoId),
+    reimprimirCorte: (turnoId) => invocar(CANAL.turnoReimprimirCorte, turnoId),
   },
   productos: {
     buscar: (texto) => invocar(CANAL.productoBuscar, texto),
