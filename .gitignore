@@ -5,6 +5,10 @@ release/
 data/*.db
 data/*.db-wal
 data/*.db-shm
+data/*.bak
+data/*.tmp
+data/*.reporte.txt
+etl/catalogo_normalizado.json
 *.log
 .DS_Store
 etl/__pycache__/
