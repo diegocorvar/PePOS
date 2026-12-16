@@ -254,6 +254,7 @@ export default function InventarioPage({ sesion }: Props) {
                   className={i === sel ? 'sel' : undefined}
                   onMouseDown={() => {
                     setSel(i);
+                    setInfo(null);
                     void abrir(p.id);
                   }}
                 >
