@@ -103,6 +103,16 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   `components/productos/` — sub-pestañas de F3: `CatalogosAdmin` (marcas, deptos. y proveedores) y `AnaliticaProductos` (+ `GraficaPastel`, `GraficaLinea`, `BarrasRentabilidad`, SVG nativo).
 - `src/utils/` — `atajos.ts`, `format.ts`, `ui.ts` · `src/types/pos.d.ts` — contrato IPC · `etl/` — migración desde Eleventa.
 
+## Cajón de dinero
+
+- Preferencias en la tabla `ajustes` de SQLite (viajan en los respaldos): `cajon_apertura_auto` (`manual`/`f12`/`al_cobrar`),
+  `cajon_solo_efectivo` y `cajon_atajo`. Lo propio de la PC (impresora) sigue en `config.json`. UI: `components/ajustes/CajonAjustes.tsx`.
+- La apertura física es siempre `abrirCajon()` de `electron/main/impresion.ts`. El botón y el atajo exigen `caja.abrir_cajon`;
+  la apertura automática (F12 o al cobrar) es parte de la venta y solo exige `ventas.cobrar`. Un fallo nunca detiene el cobro.
+- El atajo se normaliza y valida en `src/utils/atajoCajon.ts` (renderer y main). **Toda tecla nueva de PePOS se anota en
+  `ATAJOS_PEPOS`** (los mapas de `App` y `CajaPage` no compilan si falta). El bus la entrega como `'Cajon'`.
+- El grabador pausa el bus (`capturarTeclado`) y avisa a main (`ui:atajo-capturar`) para que `before-input-event` no intercepte.
+
 ## Permisos y convenciones útiles
 
 - **F3 Productos en sub-pestañas** (`ProductosPage`): `Catálogo` nunca se desmonta (solo `display: none`) para conservar el borrador sin guardar;
