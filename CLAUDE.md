@@ -32,8 +32,12 @@ DOM ligero; el relieve de botones se logra con bordes, no con sombras.
 
 ## Ventana, pantalla completa y resoluciones
 
-- En uso normal la ventana abre en **pantalla completa**; con `POS_BACKGROUND=1` no. `F11` nunca la alterna (es Mayoreo): se minimiza o
-  se sale desde `components/ControlesVentana.tsx`. `Salir` pregunta entre cerrar sesión o cerrar PePOS (`SalirModal`).
+- En uso normal la ventana abre en **pantalla completa**; con `POS_BACKGROUND=1` no (solo área de trabajo). `F11` nunca la alterna (es Mayoreo):
+  se minimiza o se sale desde `components/ControlesVentana.tsx`. `Salir` pregunta entre cerrar sesión o cerrar PePOS (`SalirModal`).
+- La ventana **no tiene marco** y la pantalla completa la hace `electron/main/pantalla.ts` con `setBounds` sobre el monitor.
+  **Prohibido `fullscreen`, `setFullScreen` y `kiosk`:** con render por software, `Alt+Tab` acumula tarjetas duplicadas de PePOS y regresa
+  siempre a la misma ventana (medido en Windows 11; `thickFrame: false` con `fullscreen` tampoco sirve: deja de ser pantalla completa).
+  Para probarlo: `Alt+Tab` repetido debe alternar entre PePOS y la otra ventana.
 - Referencia de diseño: **1024×819** (1280×1024 al 125 %). Sin scroll horizontal de 1024 a 1920 de ancho y desde 648 de alto.
   Los puntos de corte viven al final de `src/styles.css` (ancho 1499/1400/1300/1180/1100, alto 740). La barra superior siempre va en una fila.
 
