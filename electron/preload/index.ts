@@ -88,6 +88,8 @@ const api: PosAPI = {
     eliminarVariante: (id, forzarDesactivar) => invocar(CANAL.productoEliminarVariante, id, forzarDesactivar === true),
     eliminarFamilia: (id, forzarDesactivar) => invocar(CANAL.productoEliminarFamilia, id, forzarDesactivar === true),
     reactivar: (id) => invocar(CANAL.productoReactivar, id),
+    familiasDestino: () => invocar(CANAL.productoFamiliasDestino),
+    moverAFamilia: (input) => invocar(CANAL.productoMoverAFamilia, input),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),
@@ -125,6 +127,9 @@ const api: PosAPI = {
     crear: () => invocar(CANAL.respaldoCrear),
     listar: () => invocar(CANAL.respaldoListar),
     abrirCarpeta: () => invocar(CANAL.respaldoAbrirCarpeta),
+    elegirArchivo: () => invocar(CANAL.respaldoElegirArchivo),
+    inspeccionar: (origen) => invocar(CANAL.respaldoInspeccionar, origen),
+    restaurar: (origen) => invocar(CANAL.respaldoRestaurar, origen),
   },
   config: {
     obtener: () => invocar(CANAL.configObtener),

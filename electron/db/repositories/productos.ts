@@ -11,19 +11,23 @@ import {
   redondearCantidadPresentacion,
   unidadCanonica,
 } from '../../../src/utils/presentacion';
+import { motivoIncompatible } from '../../../src/utils/familias';
 import type {
   Catalogos,
   CodigoProducto,
+  FamiliaDestino,
   FamiliaListado,
   FiltrosFamilias,
   ListadoFamilias,
   ListadoProductos,
+  MoverAFamiliaInput,
   OpcionCatalogo,
   OrdenFamilias,
   ProductoBusqueda,
   ProductoDetalle,
   ProductoGuardarInput,
   ResultadoEliminar,
+  ResultadoMover,
   TipoVenta,
   VarianteResumen,
 } from '../../../src/types/pos';
@@ -586,7 +590,9 @@ interface PresentacionResuelta {
  * armada aqui. Sin cantidad: descripcion libre; si esa descripcion ya es "numero + unidad" ("600ml") se
  * convierte a estructurada, asi no puede colarse un formato distinto.
  */
-function resolverPresentacion(input: ProductoGuardarInput): PresentacionResuelta {
+function resolverPresentacion(
+  input: Pick<ProductoGuardarInput, 'presentacionCantidad' | 'presentacionUnidad' | 'presentacion'>,
+): PresentacionResuelta {
   if (input.presentacionCantidad !== null && input.presentacionCantidad !== undefined) {
     const cantidad = redondearCantidadPresentacion(input.presentacionCantidad);
     if (cantidad === null) {
@@ -891,6 +897,115 @@ export function reactivarProducto(productoId: number): ProductoDetalle {
     sincronizarActivoFamilia(familiaId);
   });
   return obtenerProducto(productoId);
+}
+
+// ---------------------------------------------------------------------
+// Convertir un producto en variante de otra familia
+// ---------------------------------------------------------------------
+
+/** Todas las familias (menos la del articulo comun) con sus variantes, para elegir destino en F3. */
+export function familiasDestino(): FamiliaDestino[] {
+  const familias = sql(
+    `SELECT f.id, f.nombre, m.nombre AS marca, d.nombre AS departamento, f.tipo_venta, u.clave AS unidad_clave,
+            u.permite_decimales, f.controla_inventario, f.activo
+     FROM productos_familia f
+     LEFT JOIN marcas m         ON m.id = f.marca_id
+     LEFT JOIN departamentos d  ON d.id = f.departamento_id
+     JOIN unidades_medida u     ON u.id = f.unidad_medida_id
+     WHERE f.id NOT IN (SELECT p.familia_id FROM productos p JOIN producto_codigos c ON c.producto_id = p.id
+                        WHERE c.codigo_barras = ?)
+     ORDER BY ${NOMBRE_FAMILIA} COLLATE NOCASE, f.id`,
+  ).all(CODIGO_ARTICULO_COMUN) as {
+    id: number;
+    nombre: string;
+    marca: string | null;
+    departamento: string | null;
+    tipo_venta: TipoVenta;
+    unidad_clave: string;
+    permite_decimales: number;
+    controla_inventario: number;
+    activo: number;
+  }[];
+  const variantes = sql(
+    `SELECT familia_id, presentacion, sabor, activo FROM productos
+     ORDER BY familia_id, COALESCE(presentacion_unidad, '~'), COALESCE(presentacion_cantidad, 0),
+       COALESCE(presentacion, '') COLLATE NOCASE, COALESCE(sabor, '') COLLATE NOCASE, id`,
+  ).all() as { familia_id: number; presentacion: string | null; sabor: string | null; activo: number }[];
+  const porFamilia = new Map<number, FamiliaDestino['variantes']>();
+  for (const v of variantes) {
+    const lista = porFamilia.get(v.familia_id) ?? [];
+    lista.push({ presentacion: v.presentacion, sabor: v.sabor, activo: bool(v.activo) });
+    porFamilia.set(v.familia_id, lista);
+  }
+  return familias.map((f) => ({
+    familiaId: f.id,
+    nombre: f.nombre,
+    marca: f.marca,
+    departamento: f.departamento,
+    tipoVenta: f.tipo_venta,
+    unidadClave: f.unidad_clave,
+    permiteDecimales: bool(f.permite_decimales),
+    controlaInventario: bool(f.controla_inventario),
+    activo: bool(f.activo),
+    variantes: porFamilia.get(f.id) ?? [],
+  }));
+}
+
+/**
+ * Cambia de familia una variante sin tocar su id: codigos, precios, existencia, impuestos, proveedores,
+ * tickets y kardex siguen colgando del mismo producto. La familia de origen se borra si queda vacia.
+ */
+export function moverAFamilia(input: MoverAFamiliaInput): ResultadoMover {
+  const pres = resolverPresentacion({
+    presentacionCantidad: input.presentacionCantidad,
+    presentacionUnidad: input.presentacionUnidad,
+    presentacion: input.presentacionTextoLibre,
+  });
+  const sabor = textoONulo(input.sabor);
+  const familiaOrigenEliminada = transaccion(() => {
+    const p = sql('SELECT familia_id, inventario_actual, tipo_venta FROM v_productos WHERE id = ?').get(input.productoId) as
+      | { familia_id: number; inventario_actual: number; tipo_venta: TipoVenta }
+      | undefined;
+    if (!p) throw new ErrorNegocio('El producto ya no existe');
+    if (esArticuloComun([input.productoId])) throw new ErrorNegocio('El articulo comun no se puede mover');
+    const destino = sql(
+      `SELECT f.tipo_venta, u.clave AS unidad_clave, u.permite_decimales
+       FROM productos_familia f JOIN unidades_medida u ON u.id = f.unidad_medida_id WHERE f.id = ?`,
+    ).get(input.familiaDestinoId) as { tipo_venta: TipoVenta; unidad_clave: string; permite_decimales: number } | undefined;
+    if (!destino) throw new ErrorNegocio('La familia destino ya no existe');
+    if (input.familiaDestinoId === p.familia_id) throw new ErrorNegocio('El producto ya pertenece a esa familia');
+    if (esArticuloComun(idsVariantes(input.familiaDestinoId))) throw new ErrorNegocio('Esa familia es de uso interno');
+
+    const motivo = motivoIncompatible(
+      { tipoVenta: p.tipo_venta, inventarioActual: p.inventario_actual },
+      { tipoVenta: destino.tipo_venta, unidadClave: destino.unidad_clave, permiteDecimales: bool(destino.permite_decimales) },
+    );
+    if (motivo) throw new ErrorNegocio(motivo);
+
+    const repetida = sql(
+      `SELECT v.nombre_completo FROM productos p JOIN v_productos_busqueda v ON v.producto_id = p.id
+       WHERE p.familia_id = ? AND COALESCE(lower(p.presentacion), '') = COALESCE(lower(?), '')
+         AND COALESCE(lower(p.sabor), '') = COALESCE(lower(?), '')`,
+    )
+      .pluck()
+      .get(input.familiaDestinoId, pres.texto, sabor) as string | undefined;
+    if (repetida !== undefined) {
+      throw new ErrorNegocio(`La familia destino ya tiene la variante «${repetida}». Cambia la presentación o el sabor.`);
+    }
+
+    sql(
+      `UPDATE productos SET familia_id = ?, presentacion = ?, presentacion_cantidad = ?, presentacion_unidad = ?, sabor = ?
+       WHERE id = ?`,
+    ).run(input.familiaDestinoId, pres.texto, pres.cantidad, pres.unidad, sabor, input.productoId);
+
+    // Activa la familia destino si la variante que llega esta activa
+    sincronizarActivoFamilia(input.familiaDestinoId);
+    const quedan = idsVariantes(p.familia_id).length;
+    if (quedan === 0) sql('DELETE FROM productos_familia WHERE id = ?').run(p.familia_id);
+    else sincronizarActivoFamilia(p.familia_id);
+    return quedan === 0;
+  });
+  return { productoId: input.productoId, producto: obtenerProducto(input.productoId), familiaOrigenEliminada };
 }
 
 /** Cambia costo y precio de venta de una variante (cambio rapido de precios en F4). */

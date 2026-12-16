@@ -55,6 +55,8 @@ export const CANAL = {
   productoEliminarVariante: 'productos:eliminar-variante',
   productoEliminarFamilia: 'productos:eliminar-familia',
   productoReactivar: 'productos:reactivar',
+  productoFamiliasDestino: 'productos:familias-destino',
+  productoMoverAFamilia: 'productos:moverAFamilia',
 
   ticketObtener: 'tickets:obtener',
   ticketNuevo: 'tickets:nuevo',
@@ -88,6 +90,9 @@ export const CANAL = {
   respaldoCrear: 'respaldos:crear',
   respaldoListar: 'respaldos:listar',
   respaldoAbrirCarpeta: 'respaldos:abrirCarpeta',
+  respaldoElegirArchivo: 'respaldos:elegirArchivo',
+  respaldoInspeccionar: 'respaldos:inspeccionar',
+  respaldoRestaurar: 'respaldos:restaurar',
 
   configObtener: 'config:obtener',
   configGuardar: 'config:guardar',

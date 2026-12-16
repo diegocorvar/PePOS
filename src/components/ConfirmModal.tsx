@@ -9,6 +9,11 @@ export interface OpcionesConfirmacion {
   /** Texto del boton secundario (Esc). Por defecto "Cancelar". */
   cancelar?: string;
   /**
+   * Accion destructiva: boton rojo, el foco inicia en Cancelar y Enter no confirma por si solo
+   * (un lector de codigos envia Enter).
+   */
+  peligro?: boolean;
+  /**
    * Control que recibe el foco al cerrar, tanto al confirmar (true) como al
    * cancelar (false). Se evalua en ese momento; si devuelve null o el elemento
    * ya no esta en el documento, el foco vuelve al control que lo tenia al abrir.
@@ -27,7 +32,15 @@ interface Props extends OpcionesConfirmacion {
  * inputs dejan de responder. Este vive en el DOM, entra a la pila de atajos
  * (nivel modal) y Enter confirma / Esc cancela.
  */
-export default function ConfirmModal({ titulo, mensaje, confirmar = 'Aceptar', cancelar = 'Cancelar', onConfirmar, onCancelar }: Props) {
+export default function ConfirmModal({
+  titulo,
+  mensaje,
+  confirmar = 'Aceptar',
+  cancelar = 'Cancelar',
+  peligro = false,
+  onConfirmar,
+  onCancelar,
+}: Props) {
   const alConfirmar = useRef(onConfirmar);
   alConfirmar.current = onConfirmar;
   const botonCancelar = useRef<HTMLButtonElement>(null);
@@ -36,6 +49,7 @@ export default function ConfirmModal({ titulo, mensaje, confirmar = 'Aceptar', c
   // Enter confirma aunque el foco no este en un boton (p. ej. tras hacer clic en el texto).
   // Con el foco en un boton, Enter actua sobre ese boton: asi Tab + Enter sobre "Cancelar" cancela.
   useEffect(() => {
+    if (peligro) return;
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.repeat) return;
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON') return;
@@ -45,7 +59,7 @@ export default function ConfirmModal({ titulo, mensaje, confirmar = 'Aceptar', c
     };
     window.addEventListener('keydown', alTeclear, true);
     return () => window.removeEventListener('keydown', alTeclear, true);
-  }, []);
+  }, [peligro]);
 
   // El foco no sale del dialogo con Tab: alterna entre sus dos botones
   const atraparTab = (e: ReactKeyboardEvent) => {
@@ -57,14 +71,20 @@ export default function ConfirmModal({ titulo, mensaje, confirmar = 'Aceptar', c
   return (
     <Modal titulo={titulo} angosto onCerrar={onCancelar}>
       <div className="confirmacion" onKeyDown={atraparTab}>
-        <p className="confirmacion-mensaje">{mensaje}</p>
+        <div className="confirmacion-mensaje">{mensaje}</div>
         <div className="confirmacion-botones">
-          <button ref={botonCancelar} type="button" className="btn" onClick={onCancelar}>
+          <button ref={botonCancelar} type="button" className="btn" autoFocus={peligro} onClick={onCancelar}>
             <kbd>Esc</kbd>
             {cancelar}
           </button>
-          <button ref={botonConfirmar} type="button" className="btn btn-ok" autoFocus onClick={onConfirmar}>
-            <kbd>Enter</kbd>
+          <button
+            ref={botonConfirmar}
+            type="button"
+            className={`btn ${peligro ? 'btn-eliminar' : 'btn-ok'}`}
+            autoFocus={!peligro}
+            onClick={onConfirmar}
+          >
+            {!peligro && <kbd>Enter</kbd>}
             {confirmar}
           </button>
         </div>

@@ -1,16 +1,21 @@
 // =====================================================================
 // Respaldos de la base de datos: un archivo por dia (respaldo_DDMMAA.db, con
-// la fecha LOCAL), retencion de los 7 mas recientes y respaldo al cerrar.
+// la fecha LOCAL), retencion de los 7 mas recientes, respaldo al cerrar y
+// restauracion de un respaldo (de la carpeta o de un archivo externo).
 // =====================================================================
-import { app, shell } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
+import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import { closeDatabase, getDb, hayBaseAbierta } from '../db/connection';
-import { ErrorNegocio } from '../db/repositories/comun';
-import type { ListadoRespaldos, Respaldo, RespaldoCreado } from '../../src/types/pos';
+import { closeDatabase, getDb, hayBaseAbierta, rutaBaseDatos, VERSION_ESQUEMA } from '../db/connection';
+import { CODIGO_ARTICULO_COMUN, ErrorNegocio } from '../db/repositories/comun';
+import type { ListadoRespaldos, Respaldo, RespaldoCreado, ResumenRespaldo } from '../../src/types/pos';
 
 const PATRON = /^respaldo_(\d{2})(\d{2})(\d{2})\.db$/;
 const CONSERVAR = 7;
+const TABLAS_ESENCIALES = ['usuarios', 'productos', 'productos_familia', 'tickets', 'turnos_caja'];
+/** Codigo de salida con el que scripts/dev.mjs vuelve a abrir Electron (en desarrollo app.relaunch pierde Vite). */
+const CODIGO_REINICIO = 75;
 
 function asegurarCarpeta(): string {
   const carpeta = path.join(app.getPath('userData'), 'respaldos');
@@ -123,6 +128,164 @@ export async function abrirCarpetaRespaldos(): Promise<void> {
   if (error) throw new ErrorNegocio(`No se pudo abrir la carpeta: ${error}`);
 }
 
+// ---------------------------------------------------------------------
+// Restauracion
+// ---------------------------------------------------------------------
+
+// Solo se abren rutas externas que el usuario eligio en el dialogo nativo: el renderer no manda rutas arbitrarias
+const elegidos = new Set<string>();
+/** La restauracion reinicia el programa: el respaldo de salida no debe pisar el del dia con la base recien restaurada */
+let omitirRespaldoSalida = false;
+let restaurando = false;
+
+export async function elegirArchivoRespaldo(): Promise<string | null> {
+  const opciones: Electron.OpenDialogOptions = {
+    title: 'Elegir respaldo de PePOS',
+    properties: ['openFile'],
+    filters: [{ name: 'Base de datos de PePOS', extensions: ['db'] }],
+  };
+  const ventana = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const r = ventana ? await dialog.showOpenDialog(ventana, opciones) : await dialog.showOpenDialog(opciones);
+  const ruta = r.canceled ? undefined : r.filePaths[0];
+  if (!ruta) return null;
+  elegidos.add(ruta);
+  return ruta;
+}
+
+/** Nombre de la lista (sin separadores ni '..') o ruta devuelta por elegirArchivoRespaldo. */
+function resolverOrigen(origen: string): string {
+  const esDeLaLista = path.basename(origen) === origen && fechaDeNombre(origen) !== null;
+  if (!esDeLaLista && !elegidos.has(origen)) throw new ErrorNegocio('Archivo de respaldo no válido');
+  const ruta = esDeLaLista ? path.join(asegurarCarpeta(), origen) : origen;
+  if (!fs.existsSync(ruta)) throw new ErrorNegocio('El archivo de respaldo ya no existe');
+  if (path.resolve(ruta).toLowerCase() === path.resolve(rutaBaseDatos()).toLowerCase()) {
+    throw new ErrorNegocio('Ese archivo es la base de datos en uso, no un respaldo');
+  }
+  return ruta;
+}
+
+/**
+ * Copia el candidato a `temporal` (el original, quiza en una USB, no se toca), comprueba que sea una base de
+ * PePOS integra y la deja en un solo archivo (sin -wal): lo validado es exactamente lo que se instala.
+ */
+function prepararCandidato(origen: string, temporal: string): ResumenRespaldo {
+  const ruta = resolverOrigen(origen);
+  borrar(temporal);
+  try {
+    fs.copyFileSync(ruta, temporal);
+    // Una base copiada "en caliente" puede traer ventas todavia en su -wal
+    if (fs.existsSync(`${ruta}-wal`)) fs.copyFileSync(`${ruta}-wal`, `${temporal}-wal`);
+  } catch (error) {
+    borrar(temporal); // p. ej. USB retirada a media copia
+    throw new ErrorNegocio(`No se pudo leer el archivo: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(temporal, { fileMustExist: true });
+    if (db.pragma('integrity_check', { simple: true }) !== 'ok') {
+      throw new ErrorNegocio('El archivo está dañado: no pasó la revisión de integridad');
+    }
+    const tablas = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all() as string[]);
+    const faltan = TABLAS_ESENCIALES.filter((t) => !tablas.has(t));
+    if (faltan.length > 0) throw new ErrorNegocio(`No es un respaldo de PePOS: faltan las tablas ${faltan.join(', ')}`);
+    const version = db.pragma('user_version', { simple: true }) as number;
+    if (version > VERSION_ESQUEMA) {
+      throw new ErrorNegocio('El respaldo es de una versión más nueva de PePOS. Actualiza el programa antes de restaurarlo.');
+    }
+    const contar = (consulta: string, ...args: unknown[]) => (db as Database.Database).prepare(consulta).pluck().get(...args) as number;
+    const resumen: ResumenRespaldo = {
+      nombre: path.basename(ruta),
+      tamanoBytes: fs.statSync(ruta).size,
+      productos: contar(
+        'SELECT COUNT(*) FROM productos WHERE id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)',
+        CODIGO_ARTICULO_COMUN,
+      ),
+      familias: contar(
+        `SELECT COUNT(*) FROM productos_familia WHERE id NOT IN (
+           SELECT p.familia_id FROM productos p JOIN producto_codigos c ON c.producto_id = p.id WHERE c.codigo_barras = ?)`,
+        CODIGO_ARTICULO_COMUN,
+      ),
+      tickets: contar("SELECT COUNT(*) FROM tickets WHERE estado = 'cerrado'"),
+      ultimoTicketFecha: db.prepare("SELECT MAX(cerrado_en) FROM tickets WHERE estado = 'cerrado'").pluck().get() as string | null,
+    };
+    db.pragma('journal_mode = DELETE'); // vuelca el -wal; al arrancar la app vuelve a WAL
+    db.close();
+    return resumen;
+  } catch (error) {
+    db?.close();
+    borrar(temporal);
+    if (error instanceof ErrorNegocio) throw error;
+    throw new ErrorNegocio('El archivo no es una base de datos válida de PePOS');
+  }
+}
+
+export function inspeccionarRespaldo(origen: string): ResumenRespaldo {
+  const temporal = `${rutaBaseDatos()}.inspeccion.tmp`;
+  const resumen = prepararCandidato(origen, temporal);
+  borrar(temporal);
+  return resumen;
+}
+
+/** Copia del estado actual antes de reemplazarlo. Fuera del patron diario: la rotacion de 7 dias no la toca. */
+async function respaldoDeEmergencia(): Promise<void> {
+  const carpeta = asegurarCarpeta();
+  const ahora = new Date();
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const sello = `${dos(ahora.getDate())}${dos(ahora.getMonth() + 1)}${dos(ahora.getFullYear() % 100)}_${dos(ahora.getHours())}${dos(ahora.getMinutes())}`;
+  let nombre = `previo_restauracion_${sello}.db`;
+  for (let i = 2; fs.existsSync(path.join(carpeta, nombre)); i++) nombre = `previo_restauracion_${sello}_${i}.db`;
+  const temporal = path.join(carpeta, `.${nombre}.tmp`);
+  borrar(temporal);
+  await getDb().backup(temporal);
+  if (fs.statSync(temporal).size <= 0) throw new Error('el archivo quedó vacío');
+  fs.renameSync(temporal, path.join(carpeta, nombre));
+}
+
+function reiniciar(): void {
+  if (process.env.VITE_DEV_SERVER_URL) {
+    app.exit(CODIGO_REINICIO);
+    return;
+  }
+  app.relaunch();
+  app.exit(0);
+}
+
+async function restaurar(origen: string): Promise<void> {
+  const rutaBd = rutaBaseDatos();
+  const temporal = `${rutaBd}.restauracion.tmp`;
+  prepararCandidato(origen, temporal);
+  try {
+    await respaldoDeEmergencia();
+  } catch (error) {
+    borrar(temporal);
+    registrarError('No se pudo guardar la copia previa a restaurar', error);
+    throw new ErrorNegocio('No se pudo guardar la copia de seguridad del estado actual. No se restauró nada.');
+  }
+
+  omitirRespaldoSalida = true;
+  // A partir de aqui la base queda cerrada: pase lo que pase hay que reiniciar
+  try {
+    closeDatabase();
+    // Un -wal / -shm de la base anterior corromperia la restaurada
+    for (const sufijo of ['-wal', '-shm', '-journal']) fs.rmSync(rutaBd + sufijo, { force: true });
+    fs.renameSync(temporal, rutaBd);
+  } catch (error) {
+    registrarError('No se pudo reemplazar la base al restaurar', error);
+    dialog.showErrorBox('PePOS', 'No se pudo restaurar el respaldo. PePOS se reiniciará con la base de datos anterior.');
+  }
+  reiniciar();
+}
+
+export function restaurarRespaldo(origen: string): Promise<void> {
+  if (restaurando) return Promise.reject(new ErrorNegocio('Ya hay una restauración en curso'));
+  restaurando = true;
+  // En la misma cola que los respaldos: no se cierra la base con una copia a medias
+  const siguiente = cola.then(() => restaurar(origen)).finally(() => (restaurando = false));
+  cola = siguiente.catch(() => undefined);
+  return siguiente;
+}
+
 /**
  * Al cerrar (Salir, Alt+F4 o la ventana) respalda antes de terminar. El cierre
  * se detiene hasta que acaba; un fallo se registra y no impide salir.
@@ -132,7 +295,7 @@ export function respaldarAlSalir(): void {
   let enCurso = false;
 
   app.on('before-quit', (evento) => {
-    if (respaldoSalidaListo || !hayBaseAbierta()) return;
+    if (respaldoSalidaListo || omitirRespaldoSalida || !hayBaseAbierta()) return;
     evento.preventDefault();
     if (enCurso) return;
     enCurso = true;

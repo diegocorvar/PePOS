@@ -21,6 +21,8 @@ function iniciarElectron() {
   });
   hijo.on('exit', (codigo) => {
     if (reiniciando) return;
+    // 75: PePOS pide reabrirse (p. ej. tras restaurar un respaldo)
+    if (codigo === 75) return iniciarElectron();
     void servidor.close();
     process.exit(codigo ?? 0);
   });

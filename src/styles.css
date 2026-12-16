@@ -463,6 +463,11 @@ fieldset.panel { min-width: 0; }
 .ruta { padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; user-select: text; }
 .acciones-respaldo { flex-wrap: wrap; }
 .tabla-respaldos { padding: 0; }
+.tabla-respaldos .tabla td.acciones { width: 1%; text-align: right; white-space: nowrap; }
+.tabla-respaldos .tabla .btn { min-height: 40px; padding: 0 12px; font-size: 15px; }
+.resumen-respaldo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0 0 12px; padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-size: 15px; }
+.resumen-respaldo dt { color: var(--texto-2); }
+.resumen-respaldo dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
 /* ---------- F3 Productos: familias, variantes y ficha en 4 bloques ---------- */
 .dos-columnas.catalogo { grid-template-columns: minmax(310px, 38%) minmax(0, 1fr); }
@@ -736,6 +741,25 @@ input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
 input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .campo > span.vista-previa { font-size: 13px; color: var(--texto-2); min-height: 18px; }
 .vista-previa strong { color: var(--acento); font-variant-numeric: tabular-nums; }
+
+/* Convertir en variante de otra familia: alto fijo para que el paso 1 no salte al filtrar */
+.modal.mover { width: min(720px, 94vw); height: min(640px, 92vh); }
+.modal.mover .modal-cuerpo { flex: 1 1 auto; }
+.modal.mover .modal-cuerpo > * { flex-shrink: 0; }
+.modal.mover .modal-cuerpo > .lista-familias { flex: 1 1 0; min-height: 160px; max-height: none; }
+.modal-pie .pie-izquierda { margin-right: auto; }
+.lista-familias .opcion { min-height: 52px; padding-top: 4px; padding-bottom: 4px; }
+.lista-familias .opcion-texto > .sub { display: block; }
+.lista-familias .opcion-texto > .insignia { margin-left: 8px; }
+.mover-origen { margin: 0; }
+.mover-paso { display: flex; flex-direction: column; gap: 12px; }
+.mover-destino { margin: 0; font-size: 20px; }
+.chips-existentes { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; overflow-y: auto; margin-top: 4px; }
+.chip-existente { padding: 3px 10px; background: var(--pastilla); border: 1px solid var(--borde); border-radius: var(--radio); font-size: 14px; }
+.chip-existente.inactiva { color: var(--texto-3); }
+.chip-existente.repetida { background: var(--peligro-suave); border-color: var(--peligro-borde); color: var(--peligro); font-weight: 600; }
+.mensaje ul { margin: 4px 0 0; padding-left: 20px; }
+.mover-vista { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: var(--acento-suave); border: 1px solid var(--acento-borde); border-radius: var(--radio); font-size: 19px; overflow-wrap: anywhere; }
 
 /* Dialogo de confirmacion */
 .confirmacion { display: flex; flex-direction: column; gap: 18px; }

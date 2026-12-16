@@ -381,6 +381,37 @@ export interface ProductoDetalle {
   variantes: VarianteResumen[];
 }
 
+/** Familia candidata para recibir como variante a otro producto */
+export interface FamiliaDestino {
+  familiaId: number;
+  /** Nombre del producto base, sin marca */
+  nombre: string;
+  marca: string | null;
+  departamento: string | null;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  permiteDecimales: boolean;
+  controlaInventario: boolean;
+  activo: boolean;
+  variantes: { presentacion: string | null; sabor: string | null; activo: boolean }[];
+}
+
+export interface MoverAFamiliaInput {
+  productoId: number;
+  familiaDestinoId: number;
+  presentacionCantidad: number | null;
+  presentacionUnidad: string | null;
+  presentacionTextoLibre: string | null;
+  sabor: string | null;
+}
+
+export interface ResultadoMover {
+  productoId: number;
+  /** El producto movido, ya con los datos y las variantes de la familia destino */
+  producto: ProductoDetalle;
+  familiaOrigenEliminada: boolean;
+}
+
 export interface ProductoGuardarInput {
   /** Variante a editar; sin id se crea una variante nueva */
   id?: number;
@@ -690,6 +721,18 @@ export interface RespaldoCreado extends Respaldo {
   ruta: string;
 }
 
+/** Contenido de un respaldo ya validado, para confirmar antes de restaurarlo */
+export interface ResumenRespaldo {
+  nombre: string;
+  tamanoBytes: number;
+  productos: number;
+  familias: number;
+  /** Tickets cobrados */
+  tickets: number;
+  /** 'YYYY-MM-DD HH:MM:SS' del ultimo ticket cobrado; null si no hay ventas */
+  ultimoTicketFecha: string | null;
+}
+
 export interface ListadoRespaldos {
   carpeta: string;
   /** Del mas reciente al mas antiguo */
@@ -788,6 +831,9 @@ export interface PosAPI {
     eliminarFamilia(familiaId: number, forzarDesactivar?: boolean): Promise<ResultadoEliminar>;
     /** Vuelve a activar la variante y su producto base */
     reactivar(productoId: number): Promise<ProductoDetalle>;
+    familiasDestino(): Promise<FamiliaDestino[]>;
+    /** Convierte el producto en variante de otra familia conservando id, codigos, precios e historial */
+    moverAFamilia(input: MoverAFamiliaInput): Promise<ResultadoMover>;
   };
   tickets: {
     obtener(ticketId: number): Promise<TicketVista>;
@@ -830,6 +876,12 @@ export interface PosAPI {
     crear(): Promise<RespaldoCreado>;
     listar(): Promise<ListadoRespaldos>;
     abrirCarpeta(): Promise<void>;
+    /** Dialogo nativo para un .db externo; null si se cancela */
+    elegirArchivo(): Promise<string | null>;
+    /** `origen`: nombre de la lista o ruta de elegirArchivo. Valida sin tocar la base activa */
+    inspeccionar(origen: string): Promise<ResumenRespaldo>;
+    /** Reemplaza la base activa (guardando antes una copia) y reinicia PePOS */
+    restaurar(origen: string): Promise<void>;
   };
   config: {
     obtener(): Promise<ConfigApp>;

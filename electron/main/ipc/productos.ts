@@ -9,9 +9,11 @@ import {
   crearMarca,
   eliminarFamilia,
   eliminarVariante,
+  familiasDestino,
   guardarProducto,
   listarFamilias,
   listarInventario,
+  moverAFamilia,
   obtenerProducto,
   productosAccesoRapido,
   reactivarProducto,
@@ -19,7 +21,14 @@ import {
 } from '../../db/repositories/productos';
 import { kardexProducto } from '../../db/repositories/inventario';
 import { requierePermiso, requiereUsuario } from '../session';
-import type { CodigoProducto, FiltrosFamilias, OrdenFamilias, ProductoGuardarInput, TipoVenta } from '../../../src/types/pos';
+import type {
+  CodigoProducto,
+  FiltrosFamilias,
+  MoverAFamiliaInput,
+  OrdenFamilias,
+  ProductoGuardarInput,
+  TipoVenta,
+} from '../../../src/types/pos';
 
 function validarProducto(v: unknown): ProductoGuardarInput {
   const p = objeto<Record<string, unknown>>(v, 'Producto');
@@ -66,6 +75,22 @@ function validarProducto(v: unknown): ProductoGuardarInput {
     }),
     inventarioInicial: p.inventarioInicial === undefined ? undefined : numero(p.inventarioInicial, 'Inventario inicial'),
     proveedoresDe: p.proveedoresDe === undefined || p.proveedoresDe === null ? undefined : entero(p.proveedoresDe, 'Variante de origen'),
+  };
+}
+
+function validarMover(v: unknown): MoverAFamiliaInput {
+  const p = objeto<Record<string, unknown>>(v, 'Movimiento');
+  const opcional = (x: unknown, campo: string): string | null => (x === null || x === undefined ? null : texto(x, campo, 120));
+  return {
+    productoId: entero(p.productoId, 'Producto'),
+    familiaDestinoId: entero(p.familiaDestinoId, 'Familia destino'),
+    presentacionCantidad:
+      p.presentacionCantidad === null || p.presentacionCantidad === undefined
+        ? null
+        : numero(p.presentacionCantidad, 'Cantidad de la presentacion'),
+    presentacionUnidad: opcional(p.presentacionUnidad, 'Unidad de la presentacion'),
+    presentacionTextoLibre: opcional(p.presentacionTextoLibre, 'Presentacion'),
+    sabor: opcional(p.sabor, 'Sabor'),
   };
 }
 
@@ -170,6 +195,16 @@ export function registrarProductos(): void {
   manejar(CANAL.productoReactivar, (id: unknown) => {
     requierePermiso('productos.editar');
     return reactivarProducto(entero(id, 'Producto'));
+  });
+
+  manejar(CANAL.productoFamiliasDestino, () => {
+    requierePermiso('productos.editar');
+    return familiasDestino();
+  });
+
+  manejar(CANAL.productoMoverAFamilia, (input: unknown) => {
+    requierePermiso('productos.editar');
+    return moverAFamilia(validarMover(input));
   });
 
   manejar(CANAL.productoKardex, (id: unknown) => {

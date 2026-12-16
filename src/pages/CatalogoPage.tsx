@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDollarSign,
+  GitMerge,
   Layers,
   Package,
   PackagePlus,
@@ -14,9 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
+import CampoPresentacion, { presentacionDesdeDetalle, presentacionEntrada, presentacionVista } from '../components/CampoPresentacion';
 import { usarConfirmacion } from '../components/ConfirmModal';
 import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
 import Icono from '../components/Icono';
+import MoverAFamiliaModal from '../components/MoverAFamiliaModal';
 import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
   Catalogos,
@@ -26,6 +29,7 @@ import type {
   OpcionCatalogo,
   ProductoDetalle,
   ProductoGuardarInput,
+  ResultadoMover,
   Sesion,
   TipoVenta,
   VarianteResumen,
@@ -39,12 +43,6 @@ import {
   pesosACentavos,
   textoACantidad,
 } from '../utils/format';
-import {
-  UNIDADES_PRESENTACION,
-  UNIDAD_TEXTO_LIBRE,
-  construirPresentacion,
-  parsearPresentacion,
-} from '../utils/presentacion';
 import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { calcularGanancia } from '../utils/ganancia';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
@@ -128,27 +126,6 @@ function formularioVacio(c: Catalogos): Formulario {
   };
 }
 
-function presentacionDesdeDetalle(d: ProductoDetalle): Pick<Formulario, 'presCantidad' | 'presUnidad' | 'presTexto'> {
-  const unidad = UNIDADES_PRESENTACION.find((u) => u === d.presentacionUnidad);
-  if (d.presentacionCantidad !== null && unidad) {
-    return { presCantidad: String(d.presentacionCantidad), presUnidad: unidad, presTexto: '' };
-  }
-  if (d.presentacion) return { presCantidad: '', presUnidad: UNIDAD_TEXTO_LIBRE, presTexto: d.presentacion };
-  return { presCantidad: '', presUnidad: 'pza', presTexto: '' };
-}
-
-/** Texto canonico que se guardara ("600 ml", "1.5 L", "Familiar"); null si no hay presentacion */
-function presentacionVista(f: Pick<Formulario, 'presCantidad' | 'presUnidad' | 'presTexto'>): string | null {
-  if (f.presUnidad === UNIDAD_TEXTO_LIBRE) {
-    const t = f.presTexto.trim().replace(/\s+/g, ' ');
-    if (t === '') return null;
-    const p = parsearPresentacion(t);
-    return (p && construirPresentacion(p.cantidad, p.unidad)) ?? t;
-  }
-  const n = Number(f.presCantidad);
-  return f.presCantidad.trim() === '' || !Number.isFinite(n) ? null : construirPresentacion(n, f.presUnidad);
-}
-
 function desdeDetalle(d: ProductoDetalle): Formulario {
   return {
     id: d.id,
@@ -199,11 +176,7 @@ function cantidad(texto: string, campo: string): number {
 }
 
 function aEntrada(f: Formulario): ProductoGuardarInput {
-  const estructurada = f.presUnidad !== UNIDAD_TEXTO_LIBRE && f.presCantidad.trim() !== '';
-  const cantidadPres = estructurada ? Number(f.presCantidad) : null;
-  if (estructurada && !(cantidadPres !== null && cantidadPres > 0 && construirPresentacion(cantidadPres, f.presUnidad))) {
-    throw new Error('La cantidad de la presentación debe ser un número mayor que 0');
-  }
+  const pres = presentacionEntrada(f);
   return {
     id: f.id,
     familiaId: f.familiaId,
@@ -213,9 +186,9 @@ function aEntrada(f: Formulario): ProductoGuardarInput {
     tipoVenta: f.tipoVenta,
     unidadMedidaId: f.unidadMedidaId,
     controlaInventario: f.controla,
-    presentacionCantidad: cantidadPres,
-    presentacionUnidad: estructurada ? f.presUnidad : null,
-    presentacion: f.presUnidad === UNIDAD_TEXTO_LIBRE ? f.presTexto.trim() || null : null,
+    presentacionCantidad: pres.cantidad,
+    presentacionUnidad: pres.unidad,
+    presentacion: pres.texto,
     sabor: f.sabor.trim() || null,
     precioCostoCentavos: importe(f.costo, 'Precio de costo'),
     precioVentaCentavos: importe(f.venta, 'Precio de venta', true),
@@ -292,6 +265,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [quitando, setQuitando] = useState(false);
+  /** Producto que se esta convirtiendo en variante de otra familia (modal abierto) */
+  const [moviendo, setMoviendo] = useState<ProductoDetalle | null>(null);
 
   const refBusqueda = useRef<HTMLInputElement>(null);
   const refNombre = useRef<HTMLInputElement>(null);
@@ -608,6 +583,28 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     } finally {
       setQuitando(false);
     }
+  };
+
+  /** Abre "Hacer variante de..."; los cambios sin guardar se descartan antes, con confirmacion. */
+  const abrirMover = async () => {
+    if (!detalle || !(await descartar(() => document.querySelector<HTMLElement>('.modal.mover input')))) return;
+    cargar(desdeDetalle(detalle));
+    setError(null);
+    setInfo(null);
+    setMoviendo(detalle);
+  };
+
+  const alMovido = async (r: ResultadoMover) => {
+    setMoviendo(null);
+    const d = r.producto;
+    const frescas = await listar(filtrosActuales.current);
+    // Si la busqueda o los filtros ya no la muestran, se busca por el nombre de la nueva familia
+    if (frescas && !frescas.some((f) => f.familiaId === d.familiaId)) {
+      setFiltros((f) => ({ ...sinFiltros(f), texto: [d.marca, d.nombre].filter(Boolean).join(' ') }));
+    }
+    await abrir(d.id, false);
+    setAviso(`Ahora es variante de ${[d.marca, d.nombre].filter(Boolean).join(' ')}: ${d.nombreCompleto}`);
+    window.setTimeout(() => document.querySelector('.tabla-familias tr.sel')?.scrollIntoView({ block: 'nearest' }), 400);
   };
 
   const crearMarca = async (nombre: string) => {
@@ -980,58 +977,25 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       <Icono de={Plus} tono="acento" />
                       Nueva presentación
                     </button>
+                    {form.id !== undefined && detalle?.id === form.id && (
+                      <button
+                        type="button"
+                        className="btn fijo"
+                        title="Mover este producto como variante de otra familia"
+                        onClick={() => void abrirMover()}
+                      >
+                        <Icono de={GitMerge} tono="acento" />
+                        Hacer variante de...
+                      </button>
+                    )}
                   </div>
                   <div className="rejilla-2">
-                    <div className="campo">
-                      <span>Presentación</span>
-                      <div className="grupo-union">
-                        {form.presUnidad === UNIDAD_TEXTO_LIBRE ? (
-                          <input
-                            ref={refPresentacion}
-                            list="sugerencias-presentacion"
-                            maxLength={60}
-                            placeholder="Familiar, Chico…"
-                            aria-label="Presentación (texto libre)"
-                            value={form.presTexto}
-                            onChange={(e) => fijar('presTexto', e.target.value)}
-                          />
-                        ) : (
-                          <input
-                            ref={refPresentacion}
-                            type="number"
-                            step="any"
-                            min="0"
-                            className="input-pres-cantidad"
-                            placeholder="Ej. 600"
-                            aria-label="Cantidad de la presentación"
-                            value={form.presCantidad}
-                            onChange={(e) => fijar('presCantidad', e.target.value)}
-                            onWheel={(e) => e.currentTarget.blur()}
-                          />
-                        )}
-                        <select
-                          aria-label="Unidad de la presentación"
-                          value={form.presUnidad}
-                          onChange={(e) => fijar('presUnidad', e.target.value)}
-                        >
-                          {UNIDADES_PRESENTACION.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                          <option value={UNIDAD_TEXTO_LIBRE}>Texto libre</option>
-                        </select>
-                      </div>
-                      <span className="vista-previa">
-                        {presVista ? (
-                          <>
-                            Se guardará como <strong>{presVista}</strong>
-                          </>
-                        ) : (
-                          'Sin presentación'
-                        )}
-                      </span>
-                    </div>
+                    <CampoPresentacion
+                      refEntrada={refPresentacion}
+                      sugerencias="sugerencias-presentacion"
+                      valor={form}
+                      onCambiar={fijar}
+                    />
                     <label className="campo">
                       <span>Sabor</span>
                       <input
@@ -1356,6 +1320,14 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
           </div>
         )}
       </div>
+      {moviendo && (
+        <MoverAFamiliaModal
+          producto={moviendo}
+          unidadClave={catalogos?.unidades.find((u) => u.id === moviendo.unidadMedidaId)?.clave ?? ''}
+          onMovido={(r) => void alMovido(r)}
+          onCerrar={() => setMoviendo(null)}
+        />
+      )}
       {dialogo}
     </div>
   );
