@@ -793,13 +793,13 @@ function referenciasDe(ids: number[]): Referencias {
   const json = JSON.stringify(ids);
   const ventas = sql(
     `SELECT COUNT(*) FROM (
-       SELECT ticket_id FROM ticket_detalles WHERE producto_id IN (SELECT value FROM json_each(?1))
+       SELECT ticket_id FROM ticket_detalles WHERE producto_id IN (SELECT value FROM json_each(?))
        UNION
        SELECT td.ticket_id FROM ticket_detalle_componentes c JOIN ticket_detalles td ON td.id = c.ticket_detalle_id
-       WHERE c.producto_id IN (SELECT value FROM json_each(?1)))`,
+       WHERE c.producto_id IN (SELECT value FROM json_each(?)))`,
   )
     .pluck()
-    .get(json) as number;
+    .get(json, json) as number;
   const movimientos = sql('SELECT COUNT(*) FROM historial_inventario WHERE producto_id IN (SELECT value FROM json_each(?))')
     .pluck()
     .get(json) as number;
@@ -813,9 +813,9 @@ function referenciasDe(ids: number[]): Referencias {
 function sincronizarActivoFamilia(familiaId: number): void {
   sql(
     `UPDATE productos_familia
-     SET activo = EXISTS (SELECT 1 FROM productos WHERE familia_id = ?1 AND activo = 1)
-     WHERE id = ?1`,
-  ).run(familiaId);
+     SET activo = EXISTS (SELECT 1 FROM productos WHERE familia_id = ? AND activo = 1)
+     WHERE id = ?`,
+  ).run(familiaId, familiaId);
 }
 
 function idsVariantes(familiaId: number): number[] {
@@ -827,10 +827,10 @@ const SIN_ARTICULO_COMUN = 'El articulo comun no se puede eliminar';
 function esArticuloComun(productoIds: number[]): boolean {
   return (
     sql(
-      `SELECT 1 FROM producto_codigos WHERE codigo_barras = ?2 AND producto_id IN (SELECT value FROM json_each(?1))`,
+      `SELECT 1 FROM producto_codigos WHERE codigo_barras = ? AND producto_id IN (SELECT value FROM json_each(?))`,
     )
       .pluck()
-      .get(JSON.stringify(productoIds), CODIGO_ARTICULO_COMUN) !== undefined
+      .get(CODIGO_ARTICULO_COMUN, JSON.stringify(productoIds)) !== undefined
   );
 }
 
