@@ -94,6 +94,14 @@ export default function BarraFiltrosProductos({ filtros, catalogos, onFijar }: P
           <Icono de={filtros.descendente ? ArrowDown : ArrowUp} tono="acento" />
         </button>
       </div>
+      <label className="check filtro-inactivos" title="Incluye los productos desactivados (no se venden en caja)">
+        <input
+          type="checkbox"
+          checked={filtros.mostrarInactivos}
+          onChange={(e) => onFijar('mostrarInactivos', e.target.checked)}
+        />
+        Mostrar inactivos
+      </label>
     </div>
   );
 }

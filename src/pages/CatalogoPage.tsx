@@ -8,7 +8,9 @@ import {
   Package,
   PackagePlus,
   Plus,
+  RotateCcw,
   Save,
+  Trash2,
   X,
 } from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
@@ -256,6 +258,11 @@ function distintos(valores: (string | null)[]): string[] {
   return [...vistos.values()].sort(compararTexto);
 }
 
+/** "14 ventas", "14 ventas y 16 movimientos", "1 venta, 2 movimientos y 3 combos" */
+function enumerar(partes: string[]): string {
+  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+}
+
 function insertarOrdenado(lista: OpcionCatalogo[], nueva: OpcionCatalogo): OpcionCatalogo[] {
   if (lista.some((o) => o.id === nueva.id)) return lista;
   return [...lista, nueva].sort((a, b) => compararTexto(a.nombre, b.nombre));
@@ -283,6 +290,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [quitando, setQuitando] = useState(false);
 
   const refBusqueda = useRef<HTMLInputElement>(null);
   const refNombre = useRef<HTMLInputElement>(null);
@@ -295,21 +304,30 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const filtrosActuales = useRef(filtros);
   filtrosActuales.current = filtros;
 
-  const listar = useCallback(async (f: FiltrosFamilias, desplegar = true) => {
+  const listar = useCallback(async (f: FiltrosFamilias, desplegar = true): Promise<FamiliaListado[] | null> => {
     const id = ++consulta.current;
     try {
       const r = await window.posAPI.productos.listarFamilias(f);
-      if (id !== consulta.current) return; // llego tarde: ya hay una busqueda mas nueva
+      if (id !== consulta.current) return null; // llego tarde: ya hay una busqueda mas nueva
       setFamilias(r.familias);
       setConteo({ coinciden: r.coinciden, total: r.total });
       // Al buscar ("mango") se despliegan las familias para ver la variante que coincide
       if (desplegar && f.texto.trim() !== '') {
         setExpandidas(new Set(r.familias.filter((x) => x.variantes.length > 1).slice(0, 12).map((x) => x.familiaId)));
       }
+      return r.familias;
     } catch (e) {
       setError(mensajeError(e));
+      return null;
     }
   }, []);
+
+  // El aviso de eliminar / desactivar / reactivar es un toast temporal
+  useEffect(() => {
+    if (!aviso) return;
+    const t = window.setTimeout(() => setAviso(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [aviso]);
 
   useEffect(() => {
     window.posAPI.productos.catalogos().then(setCatalogos).catch((e) => setError(mensajeError(e)));
@@ -484,6 +502,114 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     }
   };
 
+  /** Deja el editor vacio (ya no queda ningun producto que mostrar) */
+  const limpiarEditor = () => {
+    setForm(null);
+    setBase('');
+    setDetalle(null);
+    setVariantes([]);
+    setKardex([]);
+  };
+
+  /**
+   * Elimina la variante o el producto completo. Sin historial se borra; si el backend responde
+   * `requiere_desactivar` (ventas, kardex o combos) se explica el motivo y se ofrece desactivar.
+   */
+  const quitar = async (alcance: 'variante' | 'familia') => {
+    if (!detalle || quitando) return;
+    const ultima = variantes.length <= 1;
+    const productoBase = [detalle.marca, detalle.nombre].filter(Boolean).join(' ');
+    const completo = alcance === 'familia';
+    const sujeto = completo
+      ? `el producto completo «${productoBase}» con sus ${variantes.length} variantes`
+      : ultima
+        ? `el producto «${detalle.nombreCompleto}»`
+        : `la variante «${detalle.nombreCompleto}»`;
+    const llamar = (forzar: boolean) =>
+      completo
+        ? window.posAPI.productos.eliminarFamilia(detalle.familiaId, forzar)
+        : window.posAPI.productos.eliminarVariante(detalle.id, forzar);
+
+    // Orden de la lista antes de borrar: de ahi sale el siguiente producto a mostrar
+    const orden = familias.flatMap((f) => f.variantes.map((v) => v.id));
+    const posicion = orden.indexOf(detalle.id);
+    const quitados = new Set(completo ? variantes.map((v) => v.id) : [detalle.id]);
+    const idxVariante = variantes.findIndex((v) => v.id === detalle.id);
+    const hermanos = completo ? [] : [...variantes.slice(idxVariante + 1), ...variantes.slice(0, idxVariante).reverse()].map((v) => v.id);
+
+    setError(null);
+    setInfo(null);
+    setAviso(null);
+    if (
+      !(await confirmar({
+        titulo: completo ? 'Eliminar producto completo' : ultima ? 'Eliminar producto' : 'Eliminar variante',
+        mensaje: `¿Eliminar ${sujeto}? Esta acción no se puede deshacer.`,
+        confirmar: 'Eliminar',
+      }))
+    ) {
+      return;
+    }
+
+    setQuitando(true);
+    try {
+      let r = await llamar(false);
+      if (r.resultado === 'requiere_desactivar') {
+        const motivo = enumerar(
+          [
+            r.ventas > 0 && `${r.ventas} ${r.ventas === 1 ? 'venta' : 'ventas'}`,
+            r.movimientos > 0 && `${r.movimientos} ${r.movimientos === 1 ? 'movimiento' : 'movimientos'} en kardex`,
+            r.combos > 0 && `${r.combos} ${r.combos === 1 ? 'combo' : 'combos'}`,
+          ].filter((x): x is string => typeof x === 'string'),
+        );
+        const ok = await confirmar({
+          titulo: 'No se puede eliminar',
+          mensaje: `${completo || ultima ? 'Este producto' : 'Esta variante'} ya tiene ${motivo}, por lo que no puede borrarse del historial. ¿Deseas desactivarlo para ocultarlo de ventas?`,
+          confirmar: 'Desactivar producto',
+        });
+        if (!ok) return;
+        r = await llamar(true);
+      }
+
+      const frescas = await listar(filtrosActuales.current, false);
+      const vivos = new Set((frescas ?? []).flatMap((f) => f.variantes.map((v) => v.id)));
+      const candidatos = [...hermanos, ...orden.slice(posicion + 1), ...orden.slice(0, Math.max(posicion, 0)).reverse()];
+      const siguiente = candidatos.find((id) => !quitados.has(id) && vivos.has(id));
+      if (siguiente !== undefined) await abrir(siguiente, false);
+      else limpiarEditor();
+
+      setAviso(
+        r.resultado === 'desactivado'
+          ? `Producto desactivado: ${completo ? productoBase : detalle.nombreCompleto}`
+          : completo
+            ? `Producto eliminado: ${productoBase}`
+            : r.resultado === 'eliminado' && r.familiaEliminada
+              ? `Producto eliminado: ${detalle.nombreCompleto}`
+              : `Variante eliminada: ${detalle.nombreCompleto}`,
+      );
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setQuitando(false);
+    }
+  };
+
+  const reactivar = async () => {
+    if (!detalle || quitando || !(await descartar())) return;
+    setError(null);
+    setInfo(null);
+    setQuitando(true);
+    try {
+      const d = await window.posAPI.productos.reactivar(detalle.id);
+      await abrir(d.id, false);
+      void listar(filtrosActuales.current, false);
+      setAviso(`Producto reactivado: ${d.nombreCompleto}`);
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setQuitando(false);
+    }
+  };
+
   const crearMarca = async (nombre: string) => {
     const m = await window.posAPI.productos.crearMarca(nombre);
     setCatalogos((c) => (c ? { ...c, marcas: insertarOrdenado(c.marcas, m) } : c));
@@ -620,7 +746,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                           <span className="hueco-ico" />
                           <div>
                             {v.nombreCompleto}
-                            {!v.activo && <span className="insignia">inactivo</span>}
+                            {!v.activo && <span className="insignia inactivo">Inactivo</span>}
                             <div className="sub">{v.codigoPrincipal ?? 'sin código'}</div>
                           </div>
                         </div>
@@ -670,7 +796,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                         >
                           <td className={v.activo ? undefined : 'tenue'}>
                             {etiquetaVariante(v.presentacion, v.sabor)}
-                            {!v.activo && <span className="insignia">inactiva</span>}
+                            {!v.activo && <span className="insignia inactivo">Inactivo</span>}
                             <div className="sub">{v.codigoPrincipal ?? 'sin código'}</div>
                           </td>
                           <td className="num">{precioCelda(v.precioVentaCentavos, f.tipoVenta, f.unidadClave)}</td>
@@ -699,6 +825,9 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
               <div className="ficha-cabecera">
                 <div className="ficha-tipo">
                   {tituloFicha}
+                  {detalle !== null && form.id === detalle.id && !detalle.activo && (
+                    <span className="insignia inactivo">Inactivo</span>
+                  )}
                   {sucio && (
                     <span className="borrador" title="Cambios sin guardar">
                       <span className="punto-borrador" aria-hidden="true" />
@@ -1132,6 +1261,38 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     {guardando ? 'Guardando…' : 'Guardar producto'}
                   </button>
                   {sucio && <span className="insignia pendiente">Cambios sin guardar</span>}
+                  {form.id !== undefined && detalle?.id === form.id && (
+                    <div className="acciones-eliminar">
+                      {!detalle.activo && (
+                        <button className="btn btn-ok" disabled={quitando} onClick={() => void reactivar()}>
+                          <Icono de={RotateCcw} />
+                          Reactivar producto
+                        </button>
+                      )}
+                      {variantes.length >= 2 ? (
+                        <>
+                          <button className="btn btn-eliminar" disabled={quitando} onClick={() => void quitar('variante')}>
+                            <Icono de={Trash2} />
+                            Eliminar esta variante
+                          </button>
+                          <button
+                            className="btn btn-eliminar"
+                            disabled={quitando}
+                            title={`Elimina el producto con sus ${variantes.length} variantes`}
+                            onClick={() => void quitar('familia')}
+                          >
+                            <Icono de={Trash2} />
+                            Eliminar producto completo
+                          </button>
+                        </>
+                      ) : (
+                        <button className="btn btn-eliminar" disabled={quitando} onClick={() => void quitar('variante')}>
+                          <Icono de={Trash2} />
+                          Eliminar producto
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1188,6 +1349,13 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
           </>
         )}
       </section>
+      <div className="toast-zona" role="status" aria-live="polite">
+        {aviso && (
+          <div className="toast" onMouseDown={(e) => e.preventDefault()} onClick={() => setAviso(null)}>
+            {aviso}
+          </div>
+        )}
+      </div>
       {dialogo}
     </div>
   );

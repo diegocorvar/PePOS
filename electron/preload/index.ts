@@ -79,6 +79,9 @@ const api: PosAPI = {
     catalogos: () => invocar(CANAL.productoCatalogos),
     entradaCompra: (id, cantidad, costo, nota) => invocar(CANAL.productoEntradaCompra, id, cantidad, costo, nota),
     cambiarPrecios: (id, costo, venta) => invocar(CANAL.productoCambiarPrecios, id, costo, venta),
+    eliminarVariante: (id, forzarDesactivar) => invocar(CANAL.productoEliminarVariante, id, forzarDesactivar === true),
+    eliminarFamilia: (id, forzarDesactivar) => invocar(CANAL.productoEliminarFamilia, id, forzarDesactivar === true),
+    reactivar: (id) => invocar(CANAL.productoReactivar, id),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),

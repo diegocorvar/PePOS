@@ -329,7 +329,15 @@ export interface FiltrosFamilias {
   tipoVenta: TipoVenta | null;
   orden: OrdenFamilias;
   descendente: boolean;
+  /** false (por defecto) oculta las variantes desactivadas */
+  mostrarInactivos: boolean;
 }
+
+/** Resultado de eliminar una variante o un producto base (sin historial se borra; con historial solo se desactiva) */
+export type ResultadoEliminar =
+  | { resultado: 'eliminado'; familiaEliminada: boolean }
+  | { resultado: 'requiere_desactivar'; ventas: number; movimientos: number; combos: number }
+  | { resultado: 'desactivado' };
 
 export interface ListadoFamilias {
   familias: FamiliaListado[];
@@ -742,6 +750,15 @@ export interface PosAPI {
     cambiarPrecios(productoId: number, costoCentavos: number, ventaCentavos: number): Promise<ProductoDetalle>;
     kardex(productoId: number): Promise<MovimientoKardex[]>;
     catalogos(): Promise<Catalogos>;
+    /**
+     * Borra la variante si no tiene ventas, kardex ni combos (y su producto base si era la ultima). Con historial
+     * responde `requiere_desactivar`; solo con `forzarDesactivar` la desactiva.
+     */
+    eliminarVariante(productoId: number, forzarDesactivar?: boolean): Promise<ResultadoEliminar>;
+    /** Igual que eliminarVariante pero para el producto base con todas sus variantes */
+    eliminarFamilia(familiaId: number, forzarDesactivar?: boolean): Promise<ResultadoEliminar>;
+    /** Vuelve a activar la variante y su producto base */
+    reactivar(productoId: number): Promise<ProductoDetalle>;
   };
   tickets: {
     obtener(ticketId: number): Promise<TicketVista>;

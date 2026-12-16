@@ -37,6 +37,7 @@
   --peligro: #b91c1c;
   --peligro-suave: #fef2f2;
   --peligro-borde: #fecaca;
+  --peligro-base: #f87171;
   --aviso: #b45309;
   --aviso-suave: #fffbeb;
   --aviso-borde: #fde68a;
@@ -148,6 +149,11 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--acento);
 .btn-peligro { color: var(--peligro); }
 .btn-peligro:hover { background: var(--peligro-suave); }
 .btn-grande { min-height: 60px; font-size: 19px; }
+/* Accion destructiva tactil: borde rojo claro con base mas gruesa en lugar de sombra */
+.btn-eliminar { background: var(--control); color: var(--peligro); border-color: var(--peligro-borde); border-bottom: 2px solid var(--peligro-base); font-weight: 600; }
+.btn-eliminar .ico { color: var(--peligro); }
+.btn-eliminar:hover { background: var(--peligro-suave); }
+.btn-eliminar:disabled, .btn-eliminar:disabled:hover { background: var(--deshabilitado); color: var(--texto-3); border-color: var(--borde); }
 
 .campo { display: flex; flex-direction: column; gap: 4px; }
 .campo > span { font-size: 13px; color: var(--texto-2); }
@@ -497,6 +503,7 @@ fieldset.panel { min-width: 0; }
 .grupo-orden { display: flex; gap: 6px; min-width: 0; }
 .grupo-orden select { flex: 1; }
 .grupo-orden .btn { flex: 0 0 44px; min-height: 36px; padding: 0; }
+.filtro-inactivos { grid-column: 1 / -1; min-height: 28px; font-size: 14px; color: var(--texto-2); }
 .estado-filtros { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--texto-2); }
 .estado-filtros .btn { min-height: 30px; padding: 0 10px; font-size: 13px; }
 .insignia.variantes { background: var(--acento-suave); color: var(--acento); }
@@ -684,7 +691,10 @@ fieldset.panel { min-width: 0; }
   background: var(--superficie);
   border-top: 1px solid var(--borde);
 }
+.barra-guardar { flex-wrap: wrap; }
 .barra-guardar .btn-grande { flex: 0 1 360px; }
+.acciones-eliminar { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.insignia.inactivo { background: var(--peligro-suave); color: var(--peligro); font-size: 12px; padding: 3px 8px; }
 .plegable { padding: 10px 14px; }
 .plegable > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; cursor: pointer; list-style: none; }
 .plegable > summary::-webkit-details-marker { display: none; }

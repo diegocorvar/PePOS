@@ -85,6 +85,11 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
   `Gráficas y análisis` usa `analitica.*` (`repositories/analitica.ts`) sobre tickets cerrados + `v_detalle_totales`; exige `caja.corte` o `reportes.ver`.
   Ingresos = `total_centavos` de la línea; margen = ganancia ÷ ingresos; el artículo común no entra en los rankings.
 
+- **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
+  sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se borra físicamente (y la familia si queda vacía);
+  con historial responde `requiere_desactivar` y solo desactiva con `forzarDesactivar`. El producto base queda activo solo si le queda una variante activa
+  (`sincronizarActivoFamilia`, también al guardar). Las listas F3/F4 y `RapidoComun` ocultan inactivos salvo `FiltrosFamilias.mostrarInactivos`.
+  Con `sql()`, no repetir `?1` con un solo valor: better-sqlite3 exige un valor por cada marcador.
 - Permisos por rol (`ventas.cobrar`, `ventas.cancelar`, `inventario.ajustar`, `caja.movimientos`, …); devoluciones reutilizan `ventas.cancelar`.
 - `cantidad_mayoreo = 0` significa mayoreo solo manual (F11). El artículo común usa un producto interno oculto (`__ARTICULO_COMUN__`).
 - Después de tocar la UI, verificar en la app real (`electron . --remote-debugging-port=9333` con `POS_DB_PATH` temporal), no solo con typecheck.

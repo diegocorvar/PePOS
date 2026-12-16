@@ -48,6 +48,9 @@ export const CANAL = {
   productoCatalogos: 'productos:catalogos',
   productoEntradaCompra: 'productos:entrada-compra',
   productoCambiarPrecios: 'productos:cambiar-precios',
+  productoEliminarVariante: 'productos:eliminar-variante',
+  productoEliminarFamilia: 'productos:eliminar-familia',
+  productoReactivar: 'productos:reactivar',
 
   ticketObtener: 'tickets:obtener',
   ticketNuevo: 'tickets:nuevo',
