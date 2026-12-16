@@ -121,6 +121,11 @@ const api: PosAPI = {
     abrirCajon: () => invocar(CANAL.cajaAbrirCajon),
     imprimirPrueba: () => invocar(CANAL.cajaImprimirPrueba),
   },
+  respaldos: {
+    crear: () => invocar(CANAL.respaldoCrear),
+    listar: () => invocar(CANAL.respaldoListar),
+    abrirCarpeta: () => invocar(CANAL.respaldoAbrirCarpeta),
+  },
   config: {
     obtener: () => invocar(CANAL.configObtener),
     guardar: (config) => invocar(CANAL.configGuardar, config),

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Respaldos from '../components/ajustes/Respaldos';
 import type { ConfigApp, InfoApp, Sesion, TipoImpresora } from '../types/pos';
 import { mensajeError } from '../utils/ui';
 
@@ -13,7 +14,15 @@ const AYUDA_DESTINO: Record<TipoImpresora, string> = {
   archivo: 'Ruta de un archivo donde se guardan los bytes (pruebas sin impresora)',
 };
 
+type Pestana = 'general' | 'respaldos';
+
+const PESTANAS: { id: Pestana; etiqueta: string }[] = [
+  { id: 'general', etiqueta: 'General' },
+  { id: 'respaldos', etiqueta: 'Respaldos' },
+];
+
 export default function AjustesPage({ sesion }: Props) {
+  const [pestana, setPestana] = useState<Pestana>('general');
   const puedeConfig = sesion.permisos.includes('config.editar');
   const [config, setConfig] = useState<ConfigApp | null>(null);
   const [info, setInfo] = useState<InfoApp | null>(null);
@@ -60,9 +69,9 @@ export default function AjustesPage({ sesion }: Props) {
   const fijarNegocio = (c: Partial<ConfigApp['negocio']>) => setConfig({ ...config, negocio: { ...neg, ...c } });
   const fijarImpresora = (c: Partial<ConfigApp['impresora']>) => setConfig({ ...config, impresora: { ...imp, ...c } });
 
-  return (
+  const general = (
     <div className="pagina-scroll">
-      <div className="seccion" style={{ maxWidth: 900 }}>
+      <div className="seccion ancho-ajustes">
         {mensaje && <div className={`mensaje ${mensaje.tipo}`}>{mensaje.texto}</div>}
 
         {puedeConfig && (
@@ -195,6 +204,28 @@ export default function AjustesPage({ sesion }: Props) {
           </p>
         )}
       </div>
+    </div>
+  );
+
+  // Los respaldos exigen config.editar: sin el permiso solo existe la vista general (cambiar contrasena)
+  if (!puedeConfig) return general;
+
+  return (
+    <div className="corte-pagina">
+      <div className="subtabs" role="tablist" aria-label="Secciones de configuración">
+        {PESTANAS.map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            aria-selected={pestana === p.id}
+            className={`subtab${pestana === p.id ? ' activa' : ''}`}
+            onClick={() => setPestana(p.id)}
+          >
+            {p.etiqueta}
+          </button>
+        ))}
+      </div>
+      <div className="corte-contenido">{pestana === 'respaldos' ? <Respaldos /> : general}</div>
     </div>
   );
 }

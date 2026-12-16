@@ -85,6 +85,10 @@ export const CANAL = {
   cajaAbrirCajon: 'caja:abrir-cajon',
   cajaImprimirPrueba: 'caja:imprimir-prueba',
 
+  respaldoCrear: 'respaldos:crear',
+  respaldoListar: 'respaldos:listar',
+  respaldoAbrirCarpeta: 'respaldos:abrirCarpeta',
+
   configObtener: 'config:obtener',
   configGuardar: 'config:guardar',
 } as const;

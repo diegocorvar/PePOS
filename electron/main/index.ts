@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, initDatabase } from '../db/connection';
 import { CANAL } from '../canales';
+import { respaldarAlSalir } from './backups';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
 
@@ -35,6 +36,7 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
 
+  respaldarAlSalir();
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => closeDatabase());
 }

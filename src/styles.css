@@ -447,6 +447,12 @@ fieldset.panel { min-width: 0; }
 .resumen-turno { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .seccion { display: flex; flex-direction: column; gap: 10px; }
 
+/* ---------- Configuracion y respaldos ---------- */
+.ancho-ajustes { max-width: 900px; }
+.ruta { padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; user-select: text; }
+.acciones-respaldo { flex-wrap: wrap; }
+.tabla-respaldos { padding: 0; }
+
 /* ---------- F3 Productos: familias, variantes y ficha en 4 bloques ---------- */
 .dos-columnas.catalogo { grid-template-columns: minmax(340px, 0.85fr) minmax(600px, 1.3fr); }
 .sub { font-size: 13px; color: var(--texto-2); }
