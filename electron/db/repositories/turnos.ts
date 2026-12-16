@@ -4,6 +4,7 @@ import { ErrorNegocio, textoONulo } from './comun';
 import type {
   CorteListado,
   DetalleCorte,
+  FiltroCortes,
   MovimientoCaja,
   ResumenTurno,
   TipoMovimientoCaja,
@@ -119,36 +120,63 @@ export function resumenTurno(turnoId: number): ResumenTurno {
 
 export function movimientosTurno(turnoId: number): MovimientoCaja[] {
   const filas = sql(
-    'SELECT id, tipo, monto_centavos, concepto, creado_en FROM movimientos_caja WHERE turno_id = ? ORDER BY id',
-  ).all(turnoId) as { id: number; tipo: MovimientoCaja['tipo']; monto_centavos: number; concepto: string; creado_en: string }[];
-  return filas.map((f) => ({ id: f.id, tipo: f.tipo, montoCentavos: f.monto_centavos, concepto: f.concepto, creadoEn: f.creado_en }));
+    `SELECT m.id, m.tipo, m.monto_centavos, m.concepto, m.creado_en, m.proveedor_id, p.nombre AS proveedor_nombre
+     FROM movimientos_caja m
+     LEFT JOIN proveedores p ON p.id = m.proveedor_id
+     WHERE m.turno_id = ? ORDER BY m.id`,
+  ).all(turnoId) as {
+    id: number;
+    tipo: MovimientoCaja['tipo'];
+    monto_centavos: number;
+    concepto: string;
+    creado_en: string;
+    proveedor_id: number | null;
+    proveedor_nombre: string | null;
+  }[];
+  return filas.map((f) => ({
+    id: f.id,
+    tipo: f.tipo,
+    montoCentavos: f.monto_centavos,
+    concepto: f.concepto,
+    creadoEn: f.creado_en,
+    proveedorId: f.proveedor_id,
+    proveedorNombre: f.proveedor_nombre,
+  }));
 }
 
+/**
+ * Entrada, salida o pago a proveedor del turno. El pago a proveedor exige un proveedor activo
+ * (CHECK de movimientos_caja) y su concepto es opcional: sin texto queda "Pago a proveedor".
+ */
 export function registrarMovimientoCaja(
   turnoId: number,
   usuarioId: number,
   tipo: TipoMovimientoCaja,
   montoCentavos: number,
   concepto: string,
+  proveedorId: number | null = null,
 ): void {
   if (tipo !== 'entrada' && tipo !== 'salida' && tipo !== 'pago_proveedor') throw new ErrorNegocio('Tipo de movimiento invalido');
   if (!Number.isSafeInteger(montoCentavos) || montoCentavos <= 0) throw new ErrorNegocio('Monto invalido');
-  const texto = textoONulo(concepto);
+  const pago = tipo === 'pago_proveedor';
+  const texto = textoONulo(concepto) ?? (pago ? 'Pago a proveedor' : null);
   if (!texto) throw new ErrorNegocio('Escribe el concepto del movimiento');
+  if (pago && proveedorId === null) throw new ErrorNegocio('Elige el proveedor al que se le paga');
   transaccion(() => {
+    if (pago) {
+      const activo = sql('SELECT activo FROM proveedores WHERE id = ?').pluck().get(proveedorId) as number | undefined;
+      if (activo === undefined) throw new ErrorNegocio('Proveedor no encontrado');
+      if (activo !== 1) throw new ErrorNegocio('El proveedor esta inactivo');
+    }
     if (tipo !== 'entrada') {
       const { efectivoEsperadoCentavos } = resumenTurno(turnoId);
       if (montoCentavos > efectivoEsperadoCentavos) {
         throw new ErrorNegocio('La salida excede el efectivo disponible en caja');
       }
     }
-    sql('INSERT INTO movimientos_caja (turno_id, usuario_id, tipo, monto_centavos, concepto) VALUES (?, ?, ?, ?, ?)').run(
-      turnoId,
-      usuarioId,
-      tipo,
-      montoCentavos,
-      texto,
-    );
+    sql(
+      'INSERT INTO movimientos_caja (turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(turnoId, usuarioId, tipo, pago ? proveedorId : null, montoCentavos, texto);
   });
 }
 
@@ -208,21 +236,64 @@ export function ultimoCorteCerrado(cajaId: number): UltimoCorte | null {
   };
 }
 
-/** Turnos cerrados mas recientes de la caja, con usuarios de apertura/cierre y tickets cobrados. */
-export function listarCortesCerrados(cajaId: number, limite = 50): CorteListado[] {
-  const tope = Number.isSafeInteger(limite) ? Math.min(Math.max(limite, 1), 200) : 50;
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Valida una fecha 'YYYY-MM-DD' recibida del renderer (null/vacio = sin limite). */
+export function fechaFiltro(valor: string | null | undefined, campo: string): string | null {
+  if (valor === null || valor === undefined || valor === '') return null;
+  if (!FECHA_ISO.test(valor)) throw new ErrorNegocio(`${campo}: fecha invalida`);
+  return valor;
+}
+
+const TOTAL_VENTAS_SQL =
+  '(r.ventas_efectivo_centavos + r.ventas_tarjeta_centavos + r.ventas_transferencia_centavos + r.ventas_vales_centavos + r.ventas_credito_centavos)';
+
+const ORDEN_CORTES: Record<NonNullable<FiltroCortes['orden']>, string> = {
+  reciente: 't.cerrado_en DESC, t.id DESC',
+  antiguo: 't.cerrado_en ASC, t.id ASC',
+  ventas: `${TOTAL_VENTAS_SQL} DESC, t.id DESC`,
+  diferencia: 'ABS(r.diferencia_centavos) DESC, t.cerrado_en DESC, t.id DESC',
+};
+
+/**
+ * Turnos cerrados de la caja con usuarios de apertura/cierre, tickets cobrados y ventas.
+ * Filtra por fecha de cierre (rango inclusivo) y ordena; el orden 'diferencia' solo deja
+ * los cortes con faltante o sobrante.
+ */
+export function listarCortesCerrados(cajaId: number, filtro: FiltroCortes = {}): CorteListado[] {
+  const limite = filtro.limite ?? 50;
+  const tope = Number.isSafeInteger(limite) ? Math.min(Math.max(limite, 1), 1000) : 50;
+  const desde = fechaFiltro(filtro.desde, 'Desde');
+  const hasta = fechaFiltro(filtro.hasta, 'Hasta');
+  const orden = filtro.orden ?? 'reciente';
+  if (!(orden in ORDEN_CORTES)) throw new ErrorNegocio('Orden invalido');
+
+  const condiciones = ["t.caja_id = ?", "t.estado = 'cerrado'"];
+  const args: (string | number)[] = [cajaId];
+  if (desde) {
+    condiciones.push('date(t.cerrado_en) >= ?');
+    args.push(desde);
+  }
+  if (hasta) {
+    condiciones.push('date(t.cerrado_en) <= ?');
+    args.push(hasta);
+  }
+  if (orden === 'diferencia') condiciones.push('r.diferencia_centavos IS NOT NULL AND r.diferencia_centavos <> 0');
+  args.push(tope);
+
   const filas = sql(
     `SELECT r.turno_id, r.abierto_en, r.cerrado_en,
             ua.nombre_completo AS usuario_apertura_nombre, uc.nombre_completo AS usuario_cierre_nombre,
             r.efectivo_esperado_centavos, r.efectivo_contado_centavos, r.diferencia_centavos,
+            ${TOTAL_VENTAS_SQL} AS total_ventas_centavos,
             (SELECT COUNT(*) FROM tickets k WHERE k.turno_id = t.id AND k.estado = 'cerrado') AS numero_tickets
      FROM turnos_caja t
      JOIN v_turno_resumen r ON r.turno_id = t.id
      JOIN usuarios ua ON ua.id = t.usuario_apertura_id
      LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
-     WHERE t.caja_id = ? AND t.estado = 'cerrado'
-     ORDER BY t.cerrado_en DESC, t.id DESC LIMIT ?`,
-  ).all(cajaId, tope) as {
+     WHERE ${condiciones.join(' AND ')}
+     ORDER BY ${ORDEN_CORTES[orden]} LIMIT ?`,
+  ).all(...args) as {
     turno_id: number;
     abierto_en: string;
     cerrado_en: string;
@@ -231,6 +302,7 @@ export function listarCortesCerrados(cajaId: number, limite = 50): CorteListado[
     efectivo_esperado_centavos: number;
     efectivo_contado_centavos: number | null;
     diferencia_centavos: number | null;
+    total_ventas_centavos: number;
     numero_tickets: number;
   }[];
   return filas.map((f) => ({
@@ -243,6 +315,7 @@ export function listarCortesCerrados(cajaId: number, limite = 50): CorteListado[
     efectivoContadoCentavos: f.efectivo_contado_centavos,
     diferenciaCentavos: f.diferencia_centavos,
     numeroTickets: f.numero_tickets,
+    totalVentasCentavos: f.total_ventas_centavos,
   }));
 }
 

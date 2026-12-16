@@ -86,6 +86,19 @@ export interface CorteListado {
   efectivoContadoCentavos: number | null;
   diferenciaCentavos: number | null;
   numeroTickets: number;
+  /** Suma de todos los metodos de pago cobrados en el turno */
+  totalVentasCentavos: number;
+}
+
+export type OrdenCortes = 'reciente' | 'antiguo' | 'ventas' | 'diferencia';
+
+/** Filtros del historial de cortes. Fechas 'YYYY-MM-DD' (por fecha de cierre, ambas incluidas). */
+export interface FiltroCortes {
+  desde?: string | null;
+  hasta?: string | null;
+  /** 'diferencia' deja solo los cortes con faltante o sobrante, de mayor a menor */
+  orden?: OrdenCortes;
+  limite?: number;
 }
 
 export interface DetalleCorte {
@@ -101,6 +114,74 @@ export interface MovimientoCaja {
   montoCentavos: number;
   concepto: string;
   creadoEn: string;
+  /** Solo en tipo 'pago_proveedor' */
+  proveedorId: number | null;
+  proveedorNombre: string | null;
+}
+
+export interface Proveedor {
+  id: number;
+  nombre: string;
+  telefono: string | null;
+  direccion: string | null;
+  activo: boolean;
+  /** Suma historica de los pagos hechos desde caja */
+  totalPagadoCentavos: number;
+  numeroPagos: number;
+}
+
+export interface ProveedorInput {
+  id?: number;
+  nombre: string;
+  telefono: string;
+  direccion: string;
+  activo: boolean;
+}
+
+export interface FiltroPagosProveedor {
+  /** null = todos los proveedores */
+  proveedorId: number | null;
+  desde: string | null;
+  hasta: string | null;
+}
+
+export interface PagoProveedor {
+  id: number;
+  creadoEn: string;
+  turnoId: number;
+  proveedorId: number | null;
+  proveedorNombre: string | null;
+  concepto: string;
+  usuarioNombre: string;
+  montoCentavos: number;
+}
+
+export interface ListadoPagosProveedor {
+  filas: PagoProveedor[];
+  /** Suma de TODOS los pagos del filtro (aunque `filas` se recorte) */
+  totalCentavos: number;
+  numeroPagos: number;
+}
+
+export type GranularidadReporte = 'hora' | 'dia' | 'mes';
+
+/** Un punto del intervalo: clave 'HH' (hora), 'YYYY-MM-DD' (dia) o 'YYYY-MM' (mes). */
+export interface PuntoReporte {
+  clave: string;
+  ventasCentavos: number;
+  gananciaCentavos: number;
+  /** Ventas cobradas (sin fiado) + abonos de clientes */
+  ingresosCentavos: number;
+  proveedoresCentavos: number;
+  gastosCentavos: number;
+  tickets: number;
+}
+
+export interface ReporteFinanzas {
+  granularidad: GranularidadReporte;
+  puntos: PuntoReporte[];
+  totales: Omit<PuntoReporte, 'clave'>;
+  metodos: { efectivo: number; tarjeta: number; transferencia: number; vales: number; credito: number };
 }
 
 // ---------------------------------------------------------------------
@@ -531,13 +612,28 @@ export interface PosAPI {
     abrir(fondoInicialCentavos: number): Promise<Sesion>;
     resumen(): Promise<ResumenTurno | null>;
     movimientos(): Promise<MovimientoCaja[]>;
-    registrarMovimiento(tipo: TipoMovimientoCaja, montoCentavos: number, concepto: string): Promise<ResumenTurno>;
+    /** `proveedorId` es obligatorio en 'pago_proveedor' y se ignora en los demas tipos */
+    registrarMovimiento(tipo: TipoMovimientoCaja, montoCentavos: number, concepto: string, proveedorId?: number | null): Promise<ResumenTurno>;
     cerrar(efectivoContadoCentavos: number): Promise<ResumenTurno>;
     /** Ultimo turno cerrado de la caja (null si nunca se ha cerrado uno) */
     ultimoCerrado(): Promise<UltimoCorte | null>;
-    listarCerrados(limite?: number): Promise<CorteListado[]>;
+    listarCerrados(filtro?: FiltroCortes): Promise<CorteListado[]>;
     detalleCerrado(turnoId: number): Promise<DetalleCorte>;
     reimprimirCorte(turnoId: number): Promise<void>;
+  };
+  proveedores: {
+    /** Proveedores activos, para el buscador modal */
+    opciones(): Promise<OpcionCatalogo[]>;
+    /** Alta rapida por nombre (devuelve el existente si ya hay uno igual) */
+    crearRapido(nombre: string): Promise<OpcionCatalogo>;
+    /** Catalogo completo (activos e inactivos) con el total pagado desde caja */
+    listar(): Promise<Proveedor[]>;
+    guardar(input: ProveedorInput): Promise<Proveedor>;
+    pagos(filtro: FiltroPagosProveedor): Promise<ListadoPagosProveedor>;
+  };
+  reportes: {
+    /** Series y totales de ventas, ganancia, pagos a proveedores y salidas en el intervalo (fechas 'YYYY-MM-DD') */
+    finanzas(desde: string, hasta: string, granularidad: GranularidadReporte): Promise<ReporteFinanzas>;
   };
   productos: {
     buscar(texto: string): Promise<ProductoBusqueda[]>;

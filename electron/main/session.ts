@@ -44,6 +44,10 @@ export function requiereUsuario(): Usuario {
   return usuario;
 }
 
+export function tienePermiso(clave: string): boolean {
+  return permisos.has(clave);
+}
+
 export function requierePermiso(clave: string): Usuario {
   const u = requiereUsuario();
   if (!permisos.has(clave)) throw new ErrorNegocio('No tienes permiso para esta operacion');

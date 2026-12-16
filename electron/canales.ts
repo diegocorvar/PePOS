@@ -19,6 +19,14 @@ export const CANAL = {
   turnoDetalleCerrado: 'turnos:detalle-cerrado',
   turnoReimprimirCorte: 'turnos:reimprimir-corte',
 
+  proveedorOpciones: 'proveedores:opciones',
+  proveedorCrearRapido: 'proveedores:crear-rapido',
+  proveedorListar: 'proveedores:listar',
+  proveedorGuardar: 'proveedores:guardar',
+  proveedorPagos: 'proveedores:pagos',
+
+  reporteFinanzas: 'reportes:finanzas',
+
   productoBuscar: 'productos:buscar',
   productoAccesoRapido: 'productos:acceso-rapido',
   productoListar: 'productos:listar',

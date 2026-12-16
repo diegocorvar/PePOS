@@ -22,7 +22,7 @@ export default function CortesAnteriores({ recarga = 0 }: Props) {
 
   const cargar = useCallback(async () => {
     try {
-      setCortes(await window.posAPI.turnos.listarCerrados(50));
+      setCortes(await window.posAPI.turnos.listarCerrados({ limite: 50 }));
       setError(null);
     } catch (e) {
       setError(mensajeError(e));
