@@ -164,7 +164,7 @@ export default function ProveedoresPagos() {
                 onClick={() => setSeleccionId(seleccionId === p.id ? null : p.id)}
               >
                 <div className="proveedor-datos">
-                  <span className="proveedor-nombre">
+                  <span className="proveedor-nombre" title={p.nombre}>
                     {p.nombre}
                     {!p.activo && <span className="etiqueta-inactivo">inactivo</span>}
                   </span>

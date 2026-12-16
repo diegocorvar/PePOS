@@ -31,12 +31,12 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
     <div className="tabla-ticket scroll">
       <table className="tabla tabla-fija">
         <colgroup>
-          <col style={{ width: 150 }} />
+          <col className="col-codigo" />
           <col />
-          <col style={{ width: 130 }} />
-          <col style={{ width: 120 }} />
-          <col style={{ width: 150 }} />
-          <col style={{ width: 120 }} />
+          <col className="col-precio" />
+          <col className="col-cantidad" />
+          <col className="col-total" />
+          <col className="col-existencia" />
         </colgroup>
         <thead>
           <tr>
@@ -57,7 +57,7 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
               onMouseDown={() => onSeleccionar(i)}
             >
               <td className="tenue codigo">{l.codigo ?? '—'}</td>
-              <td className="descripcion">
+              <td className="descripcion" title={l.descripcion}>
                 {l.descripcion}
                 {l.presentacion && <span className="insignia">{l.presentacion}</span>}
                 {l.tipoPrecio === 'promocion' && <span className="insignia promo">PROMO</span>}

@@ -61,6 +61,7 @@ function AccesoRapido({ onElegir }: Props) {
         <button
           key={p.productoId}
           className="rapido"
+          title={p.nombreCompleto}
           tabIndex={-1}
           onMouseDown={(e) => e.preventDefault() /* conserva el foco en el escaner */}
           onClick={() => onElegir(p)}

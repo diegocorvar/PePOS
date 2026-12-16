@@ -53,7 +53,7 @@ export default function GraficaLinea({ puntos, descripcion, granel }: Props) {
 
   return (
     <div className="grafica" onMouseLeave={() => setActivo(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={descripcion} className="grafica-svg">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={descripcion} className="grafica-svg ancha">
         {marcas.map((m) => (
           <g key={m}>
             <line x1={MARGEN.izq} x2={W - MARGEN.der} y1={y(m)} y2={y(m)} className="grafica-linea" />

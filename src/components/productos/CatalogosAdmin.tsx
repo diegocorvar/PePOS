@@ -221,7 +221,10 @@ function Columna({ def, puedeEditar }: { def: Definicion; puedeEditar: boolean }
                 <span className="cat-nombre" title={e.nombre}>
                   {e.nombre}
                 </span>
-                <span className="cat-meta tenue">
+                <span
+                  className="cat-meta tenue"
+                  title={`${textoProductos(e.productosActivos)}${def.tipo === 'proveedor' ? ` · ${e.telefono ?? 'Sin teléfono'}` : ''} · ${e.activo ? 'Activo' : 'Inactivo'}`}
+                >
                   {textoProductos(e.productosActivos)}
                   {def.tipo === 'proveedor' && ` · ${e.telefono ?? 'Sin teléfono'}`}
                   <span className={`cat-estado ${e.activo ? 'activo' : 'inactivo'}`}>{e.activo ? 'Activo' : 'Inactivo'}</span>
@@ -244,7 +247,7 @@ function Columna({ def, puedeEditar }: { def: Definicion; puedeEditar: boolean }
                     onClick={() => void alternar(e)}
                   >
                     <Icono de={Power} tono={e.activo ? undefined : 'acento'} />
-                    {e.activo ? 'Desactivar' : 'Activar'}
+                    <span className="texto-accion">{e.activo ? 'Desactivar' : 'Activar'}</span>
                   </button>
                   <button
                     className="btn btn-icono"

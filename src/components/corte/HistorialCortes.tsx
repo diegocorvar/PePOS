@@ -147,7 +147,7 @@ export default function HistorialCortes({ recarga = 0 }: { recarga?: number }) {
 
       {error && <div className="mensaje error">{error}</div>}
 
-      <div className="panel tabla-historial">
+      <div className="panel tabla-historial tabla-ancha">
         <table className="tabla">
           <thead>
             <tr>
