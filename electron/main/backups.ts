@@ -176,6 +176,7 @@ function prepararCandidato(origen: string, temporal: string): ResumenRespaldo {
     // Una base copiada "en caliente" puede traer ventas todavia en su -wal
     if (fs.existsSync(`${ruta}-wal`)) fs.copyFileSync(`${ruta}-wal`, `${temporal}-wal`);
   } catch (error) {
+    borrar(temporal); // p. ej. USB retirada a media copia
     throw new ErrorNegocio(`No se pudo leer el archivo: ${error instanceof Error ? error.message : String(error)}`);
   }
 
