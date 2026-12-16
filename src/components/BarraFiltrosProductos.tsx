@@ -14,8 +14,8 @@ interface Props {
 const idONulo = (v: string): number | null => (v === '' ? null : Number(v));
 
 /**
- * Filtros combinables y orden de las listas de producto (F3 y F4): Marca y Proveedor con buscador modal de
- * solo consulta, Departamento, Unidad, Tipo de venta y Ordenar por con boton de direccion.
+ * Filtros combinables y orden de las listas de producto (F3 y F4): Marca, Departamento y Proveedor con buscador
+ * modal de solo consulta, Unidad, Tipo de venta y Ordenar por con boton de direccion.
  */
 export default function BarraFiltrosProductos({ filtros, catalogos, onFijar }: Props) {
   return (
@@ -28,20 +28,14 @@ export default function BarraFiltrosProductos({ filtros, catalogos, onFijar }: P
         valorId={filtros.marcaId}
         onCambiar={(id) => onFijar('marcaId', id)}
       />
-      <select
-        aria-label="Departamento"
-        title="Filtrar por departamento"
-        className={filtros.departamentoId !== null ? 'activo' : undefined}
-        value={filtros.departamentoId ?? ''}
-        onChange={(e) => onFijar('departamentoId', idONulo(e.target.value))}
-      >
-        <option value="">Departamento: todos</option>
-        {catalogos?.departamentos.map((d) => (
-          <option key={d.id} value={d.id}>
-            Departamento: {d.nombre}
-          </option>
-        ))}
-      </select>
+      <FiltroCatalogo
+        etiqueta="Departamento"
+        vacio="todos"
+        textoTodas="Todos los departamentos"
+        opciones={catalogos?.departamentos ?? []}
+        valorId={filtros.departamentoId}
+        onCambiar={(id) => onFijar('departamentoId', id)}
+      />
       <FiltroCatalogo
         etiqueta="Proveedor"
         vacio="todos"
