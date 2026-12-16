@@ -44,7 +44,7 @@ export default function MovimientoEfectivoModal({ tipo, onRegistrado, onCerrar }
 
   return (
     <Modal
-      titulo={entrada ? 'Entrada de efectivo' : 'Salida de efectivo'}
+      titulo={entrada ? 'Entrada de efectivo' : esPago ? 'Pago a proveedor' : 'Salida de efectivo'}
       ayuda="Enter siguiente · Esc cancelar"
       angosto
       onCerrar={onCerrar}
@@ -54,7 +54,7 @@ export default function MovimientoEfectivoModal({ tipo, onRegistrado, onCerrar }
             Cancelar
           </button>
           <button className={`btn ${entrada ? 'btn-ok' : 'btn-peligro'}`} disabled={ocupado} onClick={() => void registrar()}>
-            Registrar {entrada ? 'entrada' : 'salida'}
+            Registrar {entrada ? 'entrada' : esPago ? 'pago a proveedor' : 'salida'}
           </button>
         </>
       }
