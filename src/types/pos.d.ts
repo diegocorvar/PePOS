@@ -553,12 +553,29 @@ export interface UltimaVenta {
 
 export interface VentaDia {
   ticketId: number;
-  folio: number;
-  cerradoEn: string;
+  /** null en tickets cancelados antes de cobrarse */
+  folio: number | null;
+  estado: 'cerrado' | 'cancelado';
+  /** Cobro (o cancelacion), hora local */
+  fecha: string;
   totalCentavos: number;
   cliente: string | null;
   metodos: MetodoPago[];
+  articulos: number;
+  devolucion: 'ninguna' | 'parcial' | 'total';
   devueltoCentavos: number;
+  /** Para el buscador: descripciones sin acentos ni mayusculas */
+  descripciones: string;
+  /** Codigos de barras de los productos vendidos, separados por espacio */
+  codigos: string;
+}
+
+export type VentasFiltro = { alcance: 'hoy' | 'turno' } | { alcance: 'fecha'; fecha: string };
+
+export interface ListaVentas {
+  ventas: VentaDia[];
+  /** Hay mas ventas que las devueltas */
+  recortada: boolean;
 }
 
 export interface LineaDevolvible {
@@ -980,7 +997,7 @@ export interface PosAPI {
     /** Alterna el precio de mayoreo de la linea (F11) */
     alternarMayoreo(lineaId: number): Promise<TicketVista>;
     agregarComun(input: ArticuloComunInput): Promise<ResultadoAgregar>;
-    ventasDelDia(): Promise<VentaDia[]>;
+    ventasDelDia(filtro: VentasFiltro): Promise<ListaVentas>;
     detalleVenta(ticketId: number): Promise<DetalleVenta>;
     lineasDevolvibles(ticketId: number): Promise<LineaDevolvible[]>;
     devolver(input: DevolucionInput): Promise<DevolucionResultado>;

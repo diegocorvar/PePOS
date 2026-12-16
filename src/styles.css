@@ -221,6 +221,9 @@ fieldset.panel { min-width: 0; }
 }
 .insignia.promo { background: #fef3c7; color: #92400e; }
 .insignia.mayoreo { background: #dbeafe; color: var(--acento-hover); }
+.insignia.parcial { background: var(--aviso-suave); color: var(--aviso); }
+.insignia.devuelto { background: var(--peligro-suave); color: var(--peligro); }
+.insignia.cancelado { background: var(--deshabilitado); color: var(--texto-2); }
 
 /* ---------- Estructura general ---------- */
 .app { display: grid; grid-template-rows: 48px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); height: 100%; }
@@ -791,6 +794,57 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .chip-existente.repetida { background: var(--peligro-suave); border-color: var(--peligro-borde); color: var(--peligro); font-weight: 600; }
 .mensaje ul { margin: 4px 0 0; padding-left: 20px; }
 .mover-vista { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: var(--acento-suave); border: 1px solid var(--acento-borde); border-radius: var(--radio); font-size: 19px; overflow-wrap: anywhere; }
+
+/* Ventas del Dia / Reembolsos: lista a la izquierda y ticket a la derecha; cada panel se desplaza solo */
+.modal.ventas { width: min(96vw, 1080px); height: min(780px, 92vh); }
+.modal.ventas .modal-cuerpo { flex: 1 1 auto; display: grid; grid-template-columns: minmax(280px, 38%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.modal.ventas .modal-pie { align-items: center; }
+.modal.ventas .pie-izquierda { flex: 1 1 0; min-width: 170px; }
+.ventas-lista { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--borde); }
+.ventas-barra { display: flex; flex-direction: column; flex: none; gap: 6px; padding: 10px; border-bottom: 1px solid var(--borde); background: var(--lienzo); }
+.ventas-barra input[type='text'], .ventas-barra input[type='date'] { height: 36px; font-size: 14px; padding: 0 8px; }
+.ventas-barra .btn { min-height: 36px; padding: 0 10px; font-size: 14px; }
+.ventas-barra .btn.activa { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.ventas-barra input.activo { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.ventas-segmento { display: flex; align-items: center; gap: 6px; }
+.ventas-segmento input[type='date'] { flex: 1; min-width: 0; }
+.ventas-conteo { margin-left: auto; font-size: 13px; color: var(--texto-2); white-space: nowrap; }
+.ventas-filas { flex: 1; min-height: 0; overflow-y: auto; outline: none; }
+.venta-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 10px 8px 7px; border-bottom: 1px solid var(--divisor); border-left: 3px solid transparent; cursor: pointer; }
+.venta-fila:hover { background: var(--hover); }
+.venta-fila.sel { background: var(--acento-suave); border-left-color: var(--acento); }
+.venta-titulo { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.venta-titulo strong { margin-right: 8px; }
+.venta-total { font-weight: 600; }
+.venta-fila.cancelada .venta-total { color: var(--texto-3); text-decoration: line-through; }
+.venta-datos { grid-column: 1 / -1; font-size: 13px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ventas-detalle { min-height: 0; min-width: 0; overflow-y: auto; padding: 12px; }
+.ticket-ficha { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--control); border: 1px solid var(--borde); border-radius: var(--radio); user-select: text; }
+.ficha-venta-cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ficha-venta-cabecera h3 { font-size: 24px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.ficha-venta-cabecera .insignia { margin-left: 0; font-size: 12px; padding: 3px 8px; }
+.ficha-venta-fecha { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--texto-2); }
+.ficha-venta-datos { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; font-size: 14px; }
+.ficha-venta-datos div { display: flex; gap: 5px; }
+.ficha-venta-datos dt { color: var(--texto-2); }
+.ficha-venta-datos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ticket-ficha .tabla th { padding: 6px 6px; font-size: 11px; }
+.ticket-ficha .tabla td { padding: 6px 6px; vertical-align: top; font-size: 15px; }
+.ticket-ficha .tabla td:first-child { overflow-wrap: anywhere; }
+.ticket-ficha .sub { color: var(--texto-2); }
+.ticket-ficha .sub .insignia { margin: 0 6px 0 0; }
+.linea-devuelta { display: block; font-size: 13px; font-weight: 600; color: var(--aviso); }
+.ticket-totales { display: flex; flex-direction: column; gap: 2px; align-self: flex-end; width: min(320px, 100%); font-variant-numeric: tabular-nums; }
+.ticket-totales > div { display: flex; justify-content: space-between; gap: 12px; }
+.ticket-totales .total { margin: 4px 0; padding: 4px 0; border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde); font-size: 24px; font-weight: 700; }
+.ticket-totales .menor { font-size: 13px; color: var(--texto-2); }
+.ticket-devoluciones { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.ticket-devoluciones h4 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--texto-2); }
+.devolucion { padding: 8px 10px; border: 1px solid var(--aviso-borde); border-radius: var(--radio); background: var(--aviso-suave); font-size: 14px; }
+.devolucion > div, .devolucion li { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.devolucion ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.devolucion .menor { font-size: 13px; color: var(--texto-2); }
 
 /* Dialogo de confirmacion */
 .confirmacion { display: flex; flex-direction: column; gap: 18px; }

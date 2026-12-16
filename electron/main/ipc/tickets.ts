@@ -17,10 +17,9 @@ import {
   ultimaVenta,
   nuevoTicket,
   ultimoTicketCerrado,
-  ventasDelDia,
 } from '../../db/repositories/tickets';
 import { lineasDevolvibles, registrarDevolucion } from '../../db/repositories/devoluciones';
-import { detalleVenta, exigirCobrado } from '../../db/repositories/ventas';
+import { detalleVenta, exigirCobrado, listarVentas } from '../../db/repositories/ventas';
 import { contextoVenta, requierePermiso, requiereTurno, requiereUsuario } from '../session';
 import { abrirCajon, imprimirTicket } from '../impresion';
 import { ajustesCajon } from '../cajon';
@@ -142,9 +141,14 @@ export function registrarTickets(): void {
     );
   });
 
-  manejar(CANAL.ticketVentasDia, () => {
+  manejar(CANAL.ticketVentasDia, (input: unknown) => {
     requierePermiso('ventas.cobrar');
-    return ventasDelDia();
+    const i = objeto<Record<string, unknown>>(input, 'Filtro');
+    if (i.alcance === 'turno') return listarVentas({ turnoId: requiereTurno().id });
+    if (i.alcance === 'hoy') return listarVentas({ fecha: null });
+    const fecha = texto(i.fecha, 'Fecha', 10);
+    if (i.alcance !== 'fecha' || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Filtro de ventas invalido');
+    return listarVentas({ fecha });
   });
 
   manejar(CANAL.ticketDetalleVenta, (ticketId: unknown) => {
