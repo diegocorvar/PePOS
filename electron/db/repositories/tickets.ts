@@ -618,7 +618,7 @@ export function cancelarTicket(ticketId: number, motivo: string, ctx: ContextoCa
 const METODOS: MetodoPago[] = ['efectivo', 'tarjeta', 'transferencia', 'credito'];
 
 export function cobrarTicket(
-  input: CobroInput,
+  input: Omit<CobroInput, 'imprimir'>,
   ctx: ContextoCaja,
 ): { ticketId: number; folio: number; totalCentavos: number; cambioCentavos: number } {
   // Validacion de forma (antes de abrir la transaccion)

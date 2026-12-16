@@ -627,6 +627,8 @@ export interface CobroInput {
   ticketId: number;
   pagos: PagoInput[];
   clienteId: number | null;
+  /** F1: imprimir el ticket despues de registrar la venta */
+  imprimir: boolean;
 }
 
 export interface CobroResultado {

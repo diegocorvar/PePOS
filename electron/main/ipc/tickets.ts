@@ -103,8 +103,13 @@ export function registrarTickets(): void {
       const conEfectivo = pagos.some((p) => p.metodo === 'efectivo' && p.montoCentavos > 0);
       const conPulso = cajon.aperturaAuto === 'al_cobrar' && (conEfectivo || !cajon.soloEfectivo);
       // Si se imprime, el pulso viaja en el mismo documento que el ticket
-      if (impresora.tipo !== 'ninguna' && impresora.imprimirAutomatico) await imprimirTicket(r.ticketId, conPulso);
-      else if (conPulso) await abrirCajon();
+      if (i.imprimir === true) {
+        if (impresora.tipo === 'ninguna') {
+          if (conPulso) await abrirCajon();
+          throw new Error('no hay impresora configurada');
+        }
+        await imprimirTicket(r.ticketId, conPulso);
+      } else if (conPulso) await abrirCajon();
     } catch (error) {
       avisoImpresion = `Venta registrada, pero falló la impresora o el cajón: ${error instanceof Error ? error.message : String(error)}`;
     }

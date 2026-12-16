@@ -135,10 +135,10 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     return tarea;
   }, []);
 
-  // Los avisos son toasts temporales: se van solos (los errores duran mas para poder leerse)
+  // Los avisos son toasts temporales: se van solos (errores y avisos duran mas para poder leerse)
   useEffect(() => {
     if (!mensaje) return;
-    const t = window.setTimeout(() => setMensaje(null), mensaje.tipo === 'error' ? 8000 : 4000);
+    const t = window.setTimeout(() => setMensaje(null), mensaje.tipo === 'info' ? 4000 : 8000);
     return () => window.clearTimeout(t);
   }, [mensaje]);
 
