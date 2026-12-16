@@ -98,12 +98,25 @@ export function capturarTeclado(fn: (e: KeyboardEvent) => void): () => void {
   };
 }
 
+// Cierre en curso: sin vuelta atras, ninguna tecla vuelve a llegar a la interfaz
+let bloqueado = false;
+
+export function bloquearEntrada(): void {
+  bloqueado = true;
+}
+
 /**
  * Instala el listener global del DOM y la suscripcion a los atajos que
  * reenvia el proceso main. Devuelve la funcion de limpieza.
  */
 export function instalarAtajos(): () => void {
   const alTeclear = (e: KeyboardEvent) => {
+    if (bloqueado) {
+      // Este listener es el primero: corta tambien los de dialogos y pantallas
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (captura) {
       e.preventDefault();
       e.stopPropagation();
@@ -127,12 +140,12 @@ export function instalarAtajos(): () => void {
   };
   // Espacio activa un boton al soltarlo: tambien se frena mientras se graba
   const alSoltar = (e: KeyboardEvent) => {
-    if (captura) e.preventDefault();
+    if (captura || bloqueado) e.preventDefault();
   };
   window.addEventListener('keydown', alTeclear, true);
   window.addEventListener('keyup', alSoltar, true);
   const desuscribir = window.posAPI?.atajos.suscribir((nombre) => {
-    if (!captura) despachar(nombre, null);
+    if (!captura && !bloqueado) despachar(nombre, null);
   });
   return () => {
     window.removeEventListener('keydown', alTeclear, true);

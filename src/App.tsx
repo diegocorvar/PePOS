@@ -11,6 +11,7 @@ import AjustesPage from './pages/AjustesPage';
 import Reloj from './components/Reloj';
 import ControlesVentana from './components/ControlesVentana';
 import SalirModal from './components/SalirModal';
+import RespaldoCierreOverlay from './components/RespaldoCierreOverlay';
 import { fijarAtajoCajon, usarAtajos, type Manejador } from './utils/atajos';
 import type { TeclaPePOS } from './utils/atajoCajon';
 import { abrirCajonManual, type AvisoCajon } from './utils/cajon';
@@ -37,6 +38,16 @@ const MODULOS: Modulo[] = [
 ];
 
 export default function App() {
+  return (
+    <>
+      <Aplicacion />
+      {/* Fuera de la aplicacion: cubre tambien el Login y cualquier modal */}
+      <RespaldoCierreOverlay />
+    </>
+  );
+}
+
+function Aplicacion() {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [cargando, setCargando] = useState(true);
   const [pagina, setPagina] = useState<Pagina>('caja');
