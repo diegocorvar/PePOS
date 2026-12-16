@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
 import { usarConfirmacion } from '../components/ConfirmModal';
+import FiltroCatalogo from '../components/FiltroCatalogo';
 import Icono from '../components/Icono';
 import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
@@ -579,20 +580,14 @@ export default function CatalogoPage({ sesion }: Props) {
           )}
         </div>
         <div className="filtros-lista">
-          <select
-            aria-label="Marca"
-            title="Filtrar por marca"
-            className={filtros.marcaId !== null ? 'activo' : undefined}
-            value={filtros.marcaId ?? ''}
-            onChange={(e) => fijarFiltro('marcaId', idONulo(e.target.value))}
-          >
-            <option value="">Marca: todas</option>
-            {catalogos?.marcas.map((m) => (
-              <option key={m.id} value={m.id}>
-                Marca: {m.nombre}
-              </option>
-            ))}
-          </select>
+          <FiltroCatalogo
+            etiqueta="Marca"
+            vacio="todas"
+            textoTodas="Todas las marcas"
+            opciones={catalogos?.marcas ?? []}
+            valorId={filtros.marcaId}
+            onCambiar={(id) => fijarFiltro('marcaId', id)}
+          />
           <select
             aria-label="Departamento"
             title="Filtrar por departamento"
@@ -607,20 +602,14 @@ export default function CatalogoPage({ sesion }: Props) {
               </option>
             ))}
           </select>
-          <select
-            aria-label="Proveedor"
-            title="Filtrar por proveedor"
-            className={filtros.proveedorId !== null ? 'activo' : undefined}
-            value={filtros.proveedorId ?? ''}
-            onChange={(e) => fijarFiltro('proveedorId', idONulo(e.target.value))}
-          >
-            <option value="">Proveedor: todos</option>
-            {catalogos?.proveedores.map((p) => (
-              <option key={p.id} value={p.id}>
-                Proveedor: {p.nombre}
-              </option>
-            ))}
-          </select>
+          <FiltroCatalogo
+            etiqueta="Proveedor"
+            vacio="todos"
+            textoTodas="Todos los proveedores"
+            opciones={catalogos?.proveedores ?? []}
+            valorId={filtros.proveedorId}
+            onCambiar={(id) => fijarFiltro('proveedorId', id)}
+          />
           <select
             aria-label="Unidad"
             title="Filtrar por unidad de medida"

@@ -439,6 +439,50 @@ fieldset.panel { min-width: 0; }
 .filtros-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .filtros-lista select { height: 36px; font-size: 14px; padding: 0 8px; min-width: 0; text-overflow: ellipsis; }
 .filtros-lista select.activo { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.filtro-selector { position: relative; display: flex; min-width: 0; }
+.filtro-campo {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 14px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-bottom: 2px solid var(--borde-base);
+  border-radius: var(--radio);
+  text-align: left;
+  cursor: pointer;
+}
+.filtro-campo:hover { background: var(--pastilla); }
+.filtro-campo.activo {
+  padding-right: 34px;
+  border-color: var(--acento);
+  background: var(--acento-suave);
+  color: var(--acento);
+  font-weight: 600;
+}
+.filtro-valor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtro-limpiar {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: var(--radio);
+  color: var(--acento);
+  cursor: pointer;
+}
+.filtro-limpiar:hover { background: var(--hover); }
+.opcion-todas { font-weight: 600; background: var(--pastilla); }
+.opcion-todas.sel { background: var(--acento-suave); }
 .grupo-orden { display: flex; gap: 6px; min-width: 0; }
 .grupo-orden select { flex: 1; }
 .grupo-orden .btn { flex: 0 0 44px; min-height: 36px; padding: 0; }
