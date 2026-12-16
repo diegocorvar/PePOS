@@ -24,6 +24,24 @@ export interface OpcionesConexion {
   carpetaSql: string;
   /** Cargar productos de prueba si la base es nueva */
   cargarDemo: boolean;
+  /**
+   * Base semilla (empaquetado): si `rutaBd` aun no existe y este archivo si, se copia
+   * como base inicial. Nunca se sobrescribe una base existente.
+   */
+  rutaSemilla?: string;
+}
+
+/**
+ * Copia la base semilla a `rutaBd` solo si esta no existe. La copia va a un archivo
+ * temporal y se renombra al terminar: un corte a medias nunca deja un pos.db truncado.
+ * Devuelve true si se copio. Los triggers e indices viajan dentro del archivo .db.
+ */
+function instalarSemilla(rutaBd: string, rutaSemilla?: string): boolean {
+  if (!rutaSemilla || fs.existsSync(rutaBd) || !fs.existsSync(rutaSemilla)) return false;
+  const temporal = `${rutaBd}.semilla.tmp`;
+  fs.copyFileSync(rutaSemilla, temporal);
+  fs.renameSync(temporal, rutaBd);
+  return true;
 }
 
 export function getDb(): DB {
@@ -122,6 +140,7 @@ export function initDatabase(opciones: OpcionesConexion): DB {
   if (instancia) return instancia;
 
   fs.mkdirSync(path.dirname(opciones.rutaBd), { recursive: true });
+  instalarSemilla(opciones.rutaBd, opciones.rutaSemilla);
   const db = new Database(opciones.rutaBd);
   try {
     aplicarPragmas(db);
