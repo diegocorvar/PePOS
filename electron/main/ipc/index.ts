@@ -8,6 +8,7 @@ import { registrarCaja } from './caja';
 import { registrarProveedores } from './proveedores';
 import { registrarCatalogos } from './catalogos';
 import { registrarAnalitica } from './analitica';
+import { registrarVentana } from './ventana';
 
 export function registrarIpc(origenPermitido: (url: string) => boolean): void {
   configurarOrigen(origenPermitido);
@@ -20,4 +21,5 @@ export function registrarIpc(origenPermitido: (url: string) => boolean): void {
   registrarProveedores();
   registrarCatalogos();
   registrarAnalitica();
+  registrarVentana();
 }

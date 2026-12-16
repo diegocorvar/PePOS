@@ -255,6 +255,10 @@ fieldset.panel { min-width: 0; }
 .btn-barra.activa .ico { color: var(--acento); }
 .estado-caja { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .estado-caja .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); }
+.cajero { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cajero strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.controles-ventana { display: inline-flex; gap: 4px; }
+.btn-ventana { padding: 0; width: 34px; }
 .estado-caja.abierta .punto { background: var(--acento); }
 .reloj { color: var(--texto); min-width: 124px; }
 /* A 1366 px la barra completa no cabe en una linea: se omite el rotulo "Le atiende:" (el nombre sigue visible) */
@@ -433,6 +437,8 @@ fieldset.panel { min-width: 0; }
 
 /* ---------- Login ---------- */
 .login { height: 100%; display: flex; align-items: center; justify-content: center; }
+.login-ventana { position: fixed; top: 10px; right: 10px; display: flex; gap: 8px; }
+.salir-botones { flex-wrap: wrap; }
 .login .panel { width: 380px; display: flex; flex-direction: column; gap: 14px; padding: 24px; }
 
 /* ---------- Paginas de administracion ---------- */

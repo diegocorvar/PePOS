@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Boxes, Calculator, LogOut, Package, Settings, ShoppingCart, Users, type LucideIcon } from 'lucide-react';
+import { Boxes, Calculator, LogOut, Package, Settings, ShoppingCart, User, Users, type LucideIcon } from 'lucide-react';
 import Icono from './components/Icono';
 import LoginPage from './pages/LoginPage';
 import CajaPage from './pages/CajaPage';
@@ -9,6 +9,8 @@ import ClientesPage from './pages/ClientesPage';
 import InventarioPage from './pages/InventarioPage';
 import AjustesPage from './pages/AjustesPage';
 import Reloj from './components/Reloj';
+import ControlesVentana from './components/ControlesVentana';
+import SalirModal from './components/SalirModal';
 import { usarAtajos } from './utils/atajos';
 import type { Sesion } from './types/pos';
 
@@ -39,6 +41,7 @@ export default function App() {
   // Productos se monta la primera vez que se visita y luego permanece montada (conserva el borrador)
   const [catalogoVisitado, setCatalogoVisitado] = useState(false);
   const [borradorCatalogo, setBorradorCatalogo] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
 
   const entrar = useCallback((s: Sesion) => {
     setSesion(s);
@@ -78,6 +81,7 @@ export default function App() {
 
   const salir = async () => {
     await window.posAPI.auth.logout();
+    setSaliendo(false);
     setSesion(null);
     setCatalogoVisitado(false);
     setBorradorCatalogo(false);
@@ -108,25 +112,41 @@ export default function App() {
         </nav>
         <div className="barra-der">
           <button
-            className={`btn btn-barra${pagina === 'ajustes' ? ' activa' : ''}`}
+            className={`btn btn-barra btn-config${pagina === 'ajustes' ? ' activa' : ''}`}
             tabIndex={-1}
+            title="Configuración"
+            aria-label="Configuración"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setPagina('ajustes')}
           >
             <Icono de={Settings} />
-            Configuración
+            <span className="texto-config">Configuración</span>
           </button>
-          <span className="cajero">
-            <span className="tenue etiqueta-cajero">Le atiende:</span> <strong>{sesion.usuario.nombreCompleto}</strong>
+          <span className="cajero" title={`Le atiende: ${sesion.usuario.nombreCompleto}`}>
+            <Icono de={User} />
+            <span className="tenue etiqueta-cajero">Le atiende:</span>
+            <strong>{sesion.usuario.nombreCompleto}</strong>
           </span>
-          <span className={`estado-caja ${sesion.turno ? 'abierta' : 'cerrada'}`} title="Base de datos local lista">
+          <span
+            className={`estado-caja ${sesion.turno ? 'abierta' : 'cerrada'}`}
+            title={`${sesion.caja.nombre} · ${sesion.turno ? `Turno ${sesion.turno.id}` : 'Sin turno'}`}
+          >
             <span className="punto" aria-hidden="true" />
-            {sesion.caja.nombre} · {sesion.turno ? `Turno ${sesion.turno.id}` : 'Sin turno'}
+            <span className="nombre-caja">{sesion.caja.nombre} ·</span>
+            {sesion.turno ? `Turno ${sesion.turno.id}` : 'Sin turno'}
           </span>
           <Reloj />
-          <button className="btn btn-barra" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => void salir()}>
+          <ControlesVentana />
+          <button
+            className="btn btn-barra"
+            tabIndex={-1}
+            title="Salir"
+            aria-label="Salir"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setSaliendo(true)}
+          >
             <Icono de={LogOut} />
-            Salir
+            <span className="texto-salir">Salir</span>
           </button>
         </div>
       </header>
@@ -151,6 +171,7 @@ export default function App() {
         {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
         {pagina === 'ajustes' && <AjustesPage sesion={sesion} />}
       </main>
+      {saliendo && <SalirModal onCerrarSesion={() => void salir()} onCancelar={() => setSaliendo(false)} />}
     </div>
   );
 }

@@ -679,6 +679,14 @@ export interface PosAPI {
   app: {
     info(): Promise<InfoApp>;
   };
+  ventana: {
+    minimizar(): Promise<void>;
+    /** Sale de pantalla completa (queda maximizada) o regresa a ella. Devuelve el nuevo estado. */
+    alternarPantallaCompleta(): Promise<boolean>;
+    esPantallaCompleta(): Promise<boolean>;
+    /** Cierra el programa (respalda la base antes de salir) */
+    cerrar(): Promise<void>;
+  };
   atajos: {
     /** Atajos que main intercepta (F5, F11, F12, Ctrl+P) y reenvia. Devuelve la funcion de baja. */
     suscribir(callback: (atajo: string) => void): () => void;
