@@ -656,6 +656,7 @@ fieldset.panel { min-width: 0; }
   font-variant-numeric: tabular-nums;
 }
 .ganancia-pct { font-size: 14px; font-weight: 600; }
+.ganancia.compacta { flex: 1; min-height: 44px; font-size: 1.05rem; }
 .ganancia.perdida { background: var(--peligro-suave); color: var(--peligro); }
 .ganancia.neutra { background: var(--pastilla); color: var(--texto-2); font-size: 14px; font-weight: 400; }
 
@@ -711,6 +712,9 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .rapido-campos .campo-precio input, .rapido-campos .campo input.input-cantidad { height: 64px; font-size: 1.6rem; }
 .rapido-campos .campo-precio .prefijo { font-size: 1.4rem; }
 .rapido-campos .campo-precio input.venta { height: 64px; font-size: 1.6rem; }
+/* Tarjeta en linea "Actualizar precios" de la ficha de F4 */
+.precios-linea .campo { flex: 1; min-width: 0; }
+.precios-linea .campo-precio input, .precios-linea .campo-precio input.venta { height: 44px; font-size: 1.15rem; }
 .historial-rapido .etiqueta { font-size: 13px; color: var(--texto-2); margin-bottom: 4px; }
 .historial-rapido ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
 .historial-rapido li { padding: 6px 12px; font-size: 14px; border-bottom: 1px solid var(--divisor); font-variant-numeric: tabular-nums; }
