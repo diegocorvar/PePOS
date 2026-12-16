@@ -764,6 +764,8 @@ export interface PosAPI {
     cerrar(): Promise<void>;
   };
   atajos: {
+    /** Mientras esta activa, main no intercepta teclas: todas llegan al grabador */
+    capturar(activo: boolean): Promise<void>;
     /** Atajos que main intercepta (F5, F11, F12, Ctrl+P) y reenvia. Devuelve la funcion de baja. */
     suscribir(callback: (atajo: string) => void): () => void;
   };
@@ -882,6 +884,10 @@ export interface PosAPI {
   caja: {
     abrirCajon(): Promise<void>;
     imprimirPrueba(): Promise<void>;
+    /** Apertura del modo 'f12'; en los demas modos no hace nada */
+    abrirCajonAlCobrar(ticketId: number): Promise<void>;
+    ajustesCajon(): Promise<AjustesCajon>;
+    guardarAjustesCajon(ajustes: AjustesCajon): Promise<AjustesCajon>;
   };
   respaldos: {
     /** Crea o actualiza el respaldo de hoy y conserva los 7 mas recientes */

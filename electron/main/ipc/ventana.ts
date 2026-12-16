@@ -2,7 +2,9 @@
 // salir de pantalla completa y cerrar se hacen desde la propia app.
 import { app, BrowserWindow } from 'electron';
 import { CANAL } from '../../canales';
+import { fijarCaptura } from '../captura';
 import { esPantallaCompleta, fijarPantallaCompleta } from '../pantalla';
+import { requierePermiso } from '../session';
 import { manejar } from './registro';
 
 function ventanaPrincipal(): BrowserWindow | undefined {
@@ -21,6 +23,11 @@ export function registrarVentana(): void {
   });
 
   manejar(CANAL.ventanaEsPantallaCompleta, () => esPantallaCompleta());
+
+  manejar(CANAL.atajoCapturar, (activo: unknown) => {
+    requierePermiso('config.editar');
+    fijarCaptura(activo === true);
+  });
 
   manejar(CANAL.ventanaCerrar, () => {
     app.quit();
