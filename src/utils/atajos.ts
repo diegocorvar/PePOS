@@ -41,6 +41,7 @@ export function nombreAtajo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' 
     case 'Escape':
     case 'ArrowUp':
     case 'ArrowDown':
+    case 'Enter':
     case '+':
     case '-':
       return e.key;

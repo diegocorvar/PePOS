@@ -14,6 +14,8 @@ interface Props {
   opciones: OpcionCatalogo[];
   valorId: number | null;
   onCambiar: (id: number | null) => void;
+  /** Destino del foco al cerrar el buscador; por defecto regresa al propio boton */
+  onCerrado?: () => void;
 }
 
 /**
@@ -23,13 +25,13 @@ interface Props {
  * Teclado: Enter/Espacio abre, una letra abre el buscador ya filtrado,
  * Supr/Retroceso quita el filtro.
  */
-export default function FiltroCatalogo({ etiqueta, vacio, textoTodas, opciones, valorId, onCambiar }: Props) {
+export default function FiltroCatalogo({ etiqueta, vacio, textoTodas, opciones, valorId, onCambiar, onCerrado }: Props) {
   const [abierto, setAbierto] = useState<string | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const valor = opciones.find((o) => o.id === valorId) ?? null;
   const cerrar = () => {
     setAbierto(null);
-    window.setTimeout(() => boton.current?.focus(), 0);
+    window.setTimeout(() => (onCerrado ? onCerrado() : boton.current?.focus()), 0);
   };
 
   return (

@@ -531,6 +531,20 @@ fieldset.panel { min-width: 0; }
 .filtro-limpiar:hover { background: var(--hover); }
 .opcion-todas { font-weight: 600; background: var(--pastilla); }
 .opcion-todas.sel { background: var(--acento-suave); }
+/* F10: cabecera y pie fijos, solo la tabla se desplaza */
+.modal.buscador { width: min(900px, 94vw); height: min(720px, 92vh); }
+.modal.buscador .modal-cuerpo { flex: 1 1 auto; overflow: hidden; }
+.modal.buscador .modal-cuerpo > * { flex-shrink: 0; }
+.modal.buscador .modal-cuerpo > .lista-opciones { flex: 1 1 0; min-height: 120px; max-height: none; }
+.modal.buscador td:first-child { overflow-wrap: anywhere; }
+.modal.buscador td.num { white-space: nowrap; }
+.buscador-filtros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.segmentado { display: grid; grid-column: span 2; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.segmentado .btn { min-height: 36px; padding: 0 6px; font-size: 14px; }
+.segmentado .btn.activa { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.buscador-estado { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 13px; color: var(--texto-2); }
+.buscador-estado .btn { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.modal.buscador .modal-pie { align-items: center; justify-content: space-between; padding-top: 8px; padding-bottom: 8px; font-size: 13px; }
 .grupo-orden { display: flex; grid-column: span 2; gap: 6px; min-width: 0; }
 .grupo-orden select { flex: 1; }
 .grupo-orden .btn { flex: 0 0 44px; min-height: 36px; padding: 0; }

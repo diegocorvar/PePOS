@@ -30,6 +30,8 @@ function iniciarElectron() {
 
 function reiniciarElectron() {
   if (!hijo) return iniciarElectron();
+  // main y preload se recompilan a la vez: un segundo aviso no debe abrir otro Electron
+  if (reiniciando) return;
   reiniciando = true;
   hijo.once('exit', () => {
     reiniciando = false;

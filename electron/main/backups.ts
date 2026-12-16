@@ -247,6 +247,8 @@ function reiniciar(): void {
     app.exit(CODIGO_REINICIO);
     return;
   }
+  // Se suelta el candado antes de relanzar para que la instancia nueva no se tome por duplicada
+  app.releaseSingleInstanceLock();
   app.relaunch();
   app.exit(0);
 }
