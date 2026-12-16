@@ -17,6 +17,14 @@ const fmtMoneda = new Intl.NumberFormat(LOCALE, {
   maximumFractionDigits: 2,
 });
 
+const fmtMonedaEntera = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: MONEDA,
+  currencyDisplay: 'narrowSymbol',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
 const fmtNumero2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtCantidad = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: 3 });
 const fmtCantidadGranel = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -35,6 +43,11 @@ const fmtHora = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-di
 /** 123456 -> "$1,234.56" */
 export function formatoMoneda(centavos: number): string {
   return fmtMoneda.format(centavos / 100);
+}
+
+/** 123456 -> "$1,235" (sin centavos, para los ejes de las graficas) */
+export function formatoMonedaEntera(centavos: number): string {
+  return fmtMonedaEntera.format(centavos / 100);
 }
 
 /** 123456 -> "1,234.56" (sin simbolo, para columnas de ticket) */
