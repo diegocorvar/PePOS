@@ -36,6 +36,12 @@ import {
   pesosACentavos,
   textoACantidad,
 } from '../utils/format';
+import {
+  UNIDADES_PRESENTACION,
+  UNIDAD_TEXTO_LIBRE,
+  construirPresentacion,
+  parsearPresentacion,
+} from '../utils/presentacion';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
 
 interface Props {
@@ -66,7 +72,10 @@ interface Formulario {
   departamento: OpcionCatalogo | null;
   tipoVenta: TipoVenta;
   unidadMedidaId: number;
-  presentacion: string;
+  /** Presentacion: cantidad numerica + unidad estandarizada, o descripcion libre (unidad = UNIDAD_TEXTO_LIBRE) */
+  presCantidad: string;
+  presUnidad: string;
+  presTexto: string;
   sabor: string;
   costo: string;
   venta: string;
@@ -92,7 +101,9 @@ function formularioVacio(c: Catalogos): Formulario {
     departamento: null,
     tipoVenta: 'unidad',
     unidadMedidaId: c.unidades[0]?.id ?? 1,
-    presentacion: '',
+    presCantidad: '',
+    presUnidad: 'pza',
+    presTexto: '',
     sabor: '',
     costo: '',
     venta: '',
@@ -108,6 +119,27 @@ function formularioVacio(c: Catalogos): Formulario {
   };
 }
 
+function presentacionDesdeDetalle(d: ProductoDetalle): Pick<Formulario, 'presCantidad' | 'presUnidad' | 'presTexto'> {
+  const unidad = UNIDADES_PRESENTACION.find((u) => u === d.presentacionUnidad);
+  if (d.presentacionCantidad !== null && unidad) {
+    return { presCantidad: String(d.presentacionCantidad), presUnidad: unidad, presTexto: '' };
+  }
+  if (d.presentacion) return { presCantidad: '', presUnidad: UNIDAD_TEXTO_LIBRE, presTexto: d.presentacion };
+  return { presCantidad: '', presUnidad: 'pza', presTexto: '' };
+}
+
+/** Texto canonico que se guardara ("600 ml", "1.5 L", "Familiar"); null si no hay presentacion */
+function presentacionVista(f: Pick<Formulario, 'presCantidad' | 'presUnidad' | 'presTexto'>): string | null {
+  if (f.presUnidad === UNIDAD_TEXTO_LIBRE) {
+    const t = f.presTexto.trim().replace(/\s+/g, ' ');
+    if (t === '') return null;
+    const p = parsearPresentacion(t);
+    return (p && construirPresentacion(p.cantidad, p.unidad)) ?? t;
+  }
+  const n = Number(f.presCantidad);
+  return f.presCantidad.trim() === '' || !Number.isFinite(n) ? null : construirPresentacion(n, f.presUnidad);
+}
+
 function desdeDetalle(d: ProductoDetalle): Formulario {
   return {
     id: d.id,
@@ -117,7 +149,7 @@ function desdeDetalle(d: ProductoDetalle): Formulario {
     departamento: d.departamentoId !== null ? { id: d.departamentoId, nombre: d.departamento ?? '' } : null,
     tipoVenta: d.tipoVenta,
     unidadMedidaId: d.unidadMedidaId,
-    presentacion: d.presentacion ?? '',
+    ...presentacionDesdeDetalle(d),
     sabor: d.sabor ?? '',
     costo: centavosATexto(d.precioCostoCentavos),
     venta: centavosATexto(d.precioVentaCentavos),
@@ -158,6 +190,11 @@ function cantidad(texto: string, campo: string): number {
 }
 
 function aEntrada(f: Formulario): ProductoGuardarInput {
+  const estructurada = f.presUnidad !== UNIDAD_TEXTO_LIBRE && f.presCantidad.trim() !== '';
+  const cantidadPres = estructurada ? Number(f.presCantidad) : null;
+  if (estructurada && !(cantidadPres !== null && cantidadPres > 0 && construirPresentacion(cantidadPres, f.presUnidad))) {
+    throw new Error('La cantidad de la presentación debe ser un número mayor que 0');
+  }
   return {
     id: f.id,
     familiaId: f.familiaId,
@@ -167,7 +204,9 @@ function aEntrada(f: Formulario): ProductoGuardarInput {
     tipoVenta: f.tipoVenta,
     unidadMedidaId: f.unidadMedidaId,
     controlaInventario: f.controla,
-    presentacion: f.presentacion.trim() || null,
+    presentacionCantidad: cantidadPres,
+    presentacionUnidad: estructurada ? f.presUnidad : null,
+    presentacion: f.presUnidad === UNIDAD_TEXTO_LIBRE ? f.presTexto.trim() || null : null,
     sabor: f.sabor.trim() || null,
     precioCostoCentavos: importe(f.costo, 'Precio de costo'),
     precioVentaCentavos: importe(f.venta, 'Precio de venta', true),
@@ -345,7 +384,7 @@ export default function CatalogoPage({ sesion }: Props) {
     cargar(
       tipo === 'sabor'
         ? { ...comun, sabor: '', proveedoresDe: detalle.id }
-        : { ...comun, presentacion: '', costo: '', venta: '', mayoreo: '', cantidadMayoreo: '', proveedoresDe: undefined },
+        : { ...comun, presCantidad: '', presTexto: '', costo: '', venta: '', mayoreo: '', cantidadMayoreo: '', proveedoresDe: undefined },
     );
     setError(null);
     setInfo(null);
@@ -450,8 +489,9 @@ export default function CatalogoPage({ sesion }: Props) {
     };
   }, [form]);
 
+  const presVista = form ? presentacionVista(form) : null;
   const nombreVista = form
-    ? `${[form.marca?.nombre, form.nombre.trim(), form.presentacion.trim()].filter(Boolean).join(' ')}${
+    ? `${[form.marca?.nombre, form.nombre.trim(), presVista].filter(Boolean).join(' ')}${
         form.sabor.trim() ? ` · ${form.sabor.trim()}` : ''
       }`
     : '';
@@ -633,7 +673,7 @@ export default function CatalogoPage({ sesion }: Props) {
                     <SelectorCatalogo
                       etiqueta="Departamento"
                       entidad="departamento"
-                      vacio="Sin departamento"
+                      vacio="Sin depto."
                       opciones={catalogos.departamentos}
                       valor={form.departamento}
                       onCambiar={(v) => fijar('departamento', v)}
@@ -709,7 +749,7 @@ export default function CatalogoPage({ sesion }: Props) {
                     ))}
                     {!form.id && (
                       <span className="chip-variante nueva activa" aria-current="true">
-                        <span className="chip-nombre">{etiquetaVariante(form.presentacion.trim() || null, form.sabor.trim() || null)}</span>
+                        <span className="chip-nombre">{etiquetaVariante(presVista, form.sabor.trim() || null)}</span>
                         <span className="chip-datos">sin guardar</span>
                       </span>
                     )}
@@ -743,17 +783,56 @@ export default function CatalogoPage({ sesion }: Props) {
                     </button>
                   </div>
                   <div className="rejilla-2">
-                    <label className="campo">
+                    <div className="campo">
                       <span>Presentación</span>
-                      <input
-                        ref={refPresentacion}
-                        list="sugerencias-presentacion"
-                        maxLength={120}
-                        placeholder="250 ml, 1 kg, Caja 12…"
-                        value={form.presentacion}
-                        onChange={(e) => fijar('presentacion', e.target.value)}
-                      />
-                    </label>
+                      <div className="grupo-union">
+                        {form.presUnidad === UNIDAD_TEXTO_LIBRE ? (
+                          <input
+                            ref={refPresentacion}
+                            list="sugerencias-presentacion"
+                            maxLength={60}
+                            placeholder="Familiar, Chico…"
+                            aria-label="Presentación (texto libre)"
+                            value={form.presTexto}
+                            onChange={(e) => fijar('presTexto', e.target.value)}
+                          />
+                        ) : (
+                          <input
+                            ref={refPresentacion}
+                            type="number"
+                            step="any"
+                            min="0"
+                            className="input-pres-cantidad"
+                            placeholder="Ej. 600"
+                            aria-label="Cantidad de la presentación"
+                            value={form.presCantidad}
+                            onChange={(e) => fijar('presCantidad', e.target.value)}
+                            onWheel={(e) => e.currentTarget.blur()}
+                          />
+                        )}
+                        <select
+                          aria-label="Unidad de la presentación"
+                          value={form.presUnidad}
+                          onChange={(e) => fijar('presUnidad', e.target.value)}
+                        >
+                          {UNIDADES_PRESENTACION.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                          <option value={UNIDAD_TEXTO_LIBRE}>Texto libre</option>
+                        </select>
+                      </div>
+                      <span className="vista-previa">
+                        {presVista ? (
+                          <>
+                            Se guardará como <strong>{presVista}</strong>
+                          </>
+                        ) : (
+                          'Sin presentación'
+                        )}
+                      </span>
+                    </div>
                     <label className="campo">
                       <span>Sabor</span>
                       <input

@@ -29,6 +29,11 @@ function validarProducto(v: unknown): ProductoGuardarInput {
     nombre: texto(p.nombre, 'Nombre', 160),
     marcaId: idOpcional(p.marcaId, 'Marca'),
     departamentoId: idOpcional(p.departamentoId, 'Departamento'),
+    presentacionCantidad:
+      p.presentacionCantidad === null || p.presentacionCantidad === undefined
+        ? null
+        : numero(p.presentacionCantidad, 'Cantidad de la presentacion'),
+    presentacionUnidad: opcional(p.presentacionUnidad, 'Unidad de la presentacion'),
     presentacion: opcional(p.presentacion, 'Presentacion'),
     sabor: opcional(p.sabor, 'Sabor'),
     tipoVenta: texto(p.tipoVenta, 'Tipo de venta', 10) as TipoVenta,

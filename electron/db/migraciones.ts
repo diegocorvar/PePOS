@@ -114,15 +114,15 @@ LEFT JOIN marcas m ON m.id = f.marca_id;
 `;
 
 /** Copia consistente del archivo antes de migrar (VACUUM INTO no puede ir dentro de una transaccion). */
-function respaldar(db: DB, rutaBd: string): string {
+function respaldar(db: DB, rutaBd: string, version: number): string {
   const sello = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  const destino = `${rutaBd}.antes-v2-${sello}.bak`;
+  const destino = `${rutaBd}.antes-v${version}-${sello}.bak`;
   db.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
   return destino;
 }
 
 export function migrarAFamilias(db: DB, rutaBd: string): void {
-  respaldar(db, rutaBd);
+  respaldar(db, rutaBd, 2);
   db.pragma('foreign_keys = OFF');
   try {
     db.transaction(() => {
@@ -135,4 +135,71 @@ export function migrarAFamilias(db: DB, rutaBd: string): void {
   } finally {
     db.pragma('foreign_keys = ON');
   }
+}
+
+// ---------------------------------------------------------------------
+// v2 -> v3: presentacion estructurada (cantidad numerica + unidad)
+// ---------------------------------------------------------------------
+// Foto congelada del analizador: NO importa src/utils/presentacion.ts para que
+// esta migracion no cambie si ese archivo evoluciona.
+const UNIDADES_V3: Record<string, string> = {
+  g: 'g', gr: 'g', grs: 'g', gramo: 'g', gramos: 'g',
+  kg: 'kg', kgs: 'kg', kilo: 'kg', kilos: 'kg',
+  ml: 'ml', mililitro: 'ml', mililitros: 'ml',
+  l: 'L', lt: 'L', lts: 'L', litro: 'L', litros: 'L',
+  pza: 'pza', pzas: 'pza', pz: 'pza', pieza: 'pza', piezas: 'pza',
+  paq: 'paq', paquete: 'paq', paquetes: 'paq',
+  sobre: 'sobre', sobres: 'sobre',
+  lata: 'lata', latas: 'lata',
+  botella: 'botella', botellas: 'botella',
+  rollo: 'rollo', rollos: 'rollo',
+};
+
+function parsearV3(texto: string): { cantidad: number; unidad: string; canonico: string } | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*([A-Za-z]+)\s*$/.exec(texto);
+  if (!m) return null;
+  const unidad = UNIDADES_V3[m[2].toLowerCase()];
+  const cantidad = Math.round(Number(m[1].replace(',', '.')) * 1000) / 1000;
+  if (!unidad || !(cantidad > 0) || cantidad > 100000) return null;
+  return { cantidad, unidad, canonico: `${cantidad} ${unidad}` };
+}
+
+/**
+ * Agrega presentacion_cantidad / presentacion_unidad y rellena las existentes
+ * cuando `presentacion` es "numero + unidad" ("250 ml" -> 250 + 'ml'; "1 lt" -> 1 + 'L').
+ * El texto se reescribe a su forma canonica ("600ML" -> "600 ml") salvo que choque con otra
+ * variante de la misma familia (indice unico): en ese caso solo se conserva tal cual.
+ * Lo que no cumple el patron ("Familiar", "2 bolillos + leche 1 L") queda como texto libre.
+ */
+export function migrarPresentacionEstructurada(db: DB, rutaBd: string): void {
+  respaldar(db, rutaBd, 3);
+  db.transaction(() => {
+    db.exec(`
+      ALTER TABLE productos ADD COLUMN presentacion_cantidad REAL
+          CHECK (presentacion_cantidad IS NULL OR presentacion_cantidad > 0);
+      ALTER TABLE productos ADD COLUMN presentacion_unidad TEXT;
+    `);
+    const filas = db
+      .prepare('SELECT id, familia_id, presentacion, sabor FROM productos WHERE presentacion IS NOT NULL ORDER BY id')
+      .all() as { id: number; familia_id: number; presentacion: string; sabor: string | null }[];
+    const clave = (familia: number, pres: string, sabor: string | null) =>
+      `${familia}|${pres.toLowerCase()}|${(sabor ?? '').toLowerCase()}`;
+    const usadas = new Set(filas.map((f) => clave(f.familia_id, f.presentacion, f.sabor)));
+    const poner = db.prepare('UPDATE productos SET presentacion_cantidad = ?, presentacion_unidad = ?, presentacion = ? WHERE id = ?');
+    for (const f of filas) {
+      const p = parsearV3(f.presentacion);
+      if (!p) continue;
+      let texto = f.presentacion;
+      if (p.canonico !== f.presentacion) {
+        const nueva = clave(f.familia_id, p.canonico, f.sabor);
+        const actual = clave(f.familia_id, f.presentacion, f.sabor);
+        if (nueva === actual || !usadas.has(nueva)) {
+          usadas.delete(actual);
+          usadas.add(nueva);
+          texto = p.canonico;
+        }
+      }
+      poner.run(p.cantidad, p.unidad, texto, f.id);
+    }
+  })();
 }

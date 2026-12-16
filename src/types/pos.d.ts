@@ -138,7 +138,10 @@ export interface ProductoDetalle {
   marca: string | null;
   departamentoId: number | null;
   departamento: string | null;
+  /** Texto canonico ("600 ml", "1.5 L") o descripcion libre */
   presentacion: string | null;
+  presentacionCantidad: number | null;
+  presentacionUnidad: string | null;
   sabor: string | null;
   tipoVenta: TipoVenta;
   unidadMedidaId: number;
@@ -170,6 +173,10 @@ export interface ProductoGuardarInput {
   unidadMedidaId: number;
   controlaInventario: boolean;
   /** Atributos de la variante */
+  /** Presentacion estructurada: cantidad > 0 + unidad estandarizada; el texto canonico ("600 ml") lo arma el repositorio */
+  presentacionCantidad: number | null;
+  presentacionUnidad: string | null;
+  /** Descripcion libre ("Familiar"); solo se usa cuando no hay cantidad */
   presentacion: string | null;
   sabor: string | null;
   precioCostoCentavos: number;
