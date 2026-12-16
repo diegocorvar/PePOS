@@ -44,8 +44,13 @@ DOM ligero; el relieve de botones se logra con bordes, no con sombras.
 ## Respaldos
 
 `electron/main/backups.ts`: `userData/respaldos/respaldo_DDMMAA.db` (fecha **local**), escritura atómica con `db.backup()`, se conservan
-los 7 más recientes por fecha real. Se respalda en `before-quit`, que también cierra la base (no volver a cerrarla antes). Un fallo no
-impide salir y queda en `respaldos/errores.log`. UI en Configuración → `Respaldos` (permiso `config.editar`).
+los 7 más recientes por fecha real. Un fallo no impide salir y queda en `respaldos/errores.log`. UI en Configuración → `Respaldos`
+(permiso `config.editar`).
+
+**Cierre** (`electron/main/cierre.ts`): toda salida normal (`Cerrar PePOS`, `Alt+F4`, `close` de la ventana, `app.quit()`) pasa por
+`iniciarCierreConRespaldo()`, que respalda una sola vez, muestra `RespaldoCierreOverlay` al menos 3 s (nada de espera si la ventana
+está minimizada), cierra SQLite (no cerrarla antes) y sale. Mientras tanto se ignoran nuevos cierres y teclas. No usar `app.exit` para
+salir normal: se salta el respaldo (solo lo usa restaurar).
 
 **Restaurar** (misma pestaña, `config.editar`): `respaldos:inspeccionar` valida una copia temporal del candidato (integridad,
 tablas esenciales, versión); `respaldos:restaurar` guarda antes `previo_restauracion_DDMMAA_HHMM.db` (fuera de la rotación),
