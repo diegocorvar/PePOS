@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
+import { usarConfirmacion } from '../components/ConfirmModal';
 import Icono from '../components/Icono';
 import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
@@ -240,6 +241,8 @@ export default function CatalogoPage({ sesion }: Props) {
   const refPresentacion = useRef<HTMLInputElement>(null);
   const refSabor = useRef<HTMLInputElement>(null);
   const consulta = useRef(0);
+  const ultimoCampo = useRef<HTMLElement | null>(null);
+  const { confirmar, dialogo } = usarConfirmacion();
 
   const listar = useCallback(async (texto: string) => {
     const id = ++consulta.current;
@@ -274,7 +277,19 @@ export default function CatalogoPage({ sesion }: Props) {
   }, [enfocar]);
 
   const sucio = form !== null && JSON.stringify(form) !== base;
-  const descartar = () => !sucio || window.confirm('Hay cambios sin guardar en este producto. ¿Descartarlos?');
+  /**
+   * Pide confirmacion si hay cambios sin guardar. Al cerrar el dialogo el foco vuelve a un campo de texto:
+   * al cancelar, al ultimo que se estaba editando; al descartar, a `destino` (o al mismo campo, que sigue
+   * montado con los datos nuevos).
+   */
+  const descartar = async (destino?: () => HTMLElement | null) =>
+    !sucio ||
+    confirmar({
+      titulo: 'Cambios sin guardar',
+      mensaje: 'Hay cambios sin guardar en este producto. ¿Descartarlos?',
+      confirmar: 'Descartar cambios',
+      foco: (ok) => (ok ? destino?.() ?? ultimoCampo.current : ultimoCampo.current),
+    });
 
   const cargar = (f: Formulario) => {
     setForm(f);
@@ -283,7 +298,7 @@ export default function CatalogoPage({ sesion }: Props) {
 
   const abrir = async (id: number, preguntar = true) => {
     if (preguntar && form?.id === id) return;
-    if (preguntar && !descartar()) return;
+    if (preguntar && !(await descartar())) return;
     setError(null);
     setInfo(null);
     try {
@@ -299,8 +314,8 @@ export default function CatalogoPage({ sesion }: Props) {
     }
   };
 
-  const nuevo = () => {
-    if (!catalogos || !descartar()) return;
+  const nuevo = async () => {
+    if (!catalogos || !(await descartar(() => refNombre.current))) return;
     setDetalle(null);
     setVariantes([]);
     setKardex([]);
@@ -315,8 +330,8 @@ export default function CatalogoPage({ sesion }: Props) {
    *  - Sabor: misma presentacion, costos, precios, mayoreo, impuestos y proveedores.
    *  - Presentacion: mismo sabor e impuestos; precios y codigo en blanco.
    */
-  const nuevaVariante = (tipo: 'sabor' | 'presentacion') => {
-    if (!detalle || !descartar()) return;
+  const nuevaVariante = async (tipo: 'sabor' | 'presentacion') => {
+    if (!detalle || !(await descartar(() => (tipo === 'sabor' ? refSabor : refPresentacion).current))) return;
     const origen = desdeDetalle(detalle);
     const comun: Formulario = {
       ...origen,
@@ -448,7 +463,13 @@ export default function CatalogoPage({ sesion }: Props) {
     `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;
 
   return (
-    <div className="dos-columnas catalogo">
+    <div
+      className="dos-columnas catalogo"
+      onFocusCapture={(e) => {
+        const t = e.target;
+        if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement) ultimoCampo.current = t;
+      }}
+    >
       {/* ---------------- Lista agrupada por producto base ---------------- */}
       <section className="columna">
         <div className="fila">
@@ -459,7 +480,7 @@ export default function CatalogoPage({ sesion }: Props) {
             onChange={(e) => setBusqueda(e.target.value)}
           />
           {puedeEditar && (
-            <button className="btn btn-ok fijo" onClick={nuevo}>
+            <button className="btn btn-ok fijo" onClick={() => void nuevo()}>
               <Icono de={PackagePlus} />
               Nuevo producto
             </button>
@@ -705,7 +726,7 @@ export default function CatalogoPage({ sesion }: Props) {
                       className="btn fijo"
                       disabled={!detalle}
                       title="Misma presentación y precios; cambia el sabor"
-                      onClick={() => nuevaVariante('sabor')}
+                      onClick={() => void nuevaVariante('sabor')}
                     >
                       <Icono de={Plus} tono="acento" />
                       Nuevo sabor
@@ -715,7 +736,7 @@ export default function CatalogoPage({ sesion }: Props) {
                       className="btn fijo"
                       disabled={!detalle}
                       title="Mismo sabor; nueva presentación con sus propios precios"
-                      onClick={() => nuevaVariante('presentacion')}
+                      onClick={() => void nuevaVariante('presentacion')}
                     >
                       <Icono de={Plus} tono="acento" />
                       Nueva presentación
@@ -1018,6 +1039,7 @@ export default function CatalogoPage({ sesion }: Props) {
           </>
         )}
       </section>
+      {dialogo}
     </div>
   );
 }
