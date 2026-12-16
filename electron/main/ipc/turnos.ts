@@ -1,5 +1,5 @@
 import { CANAL } from '../../canales';
-import { entero, enteroONulo, manejar, texto } from './registro';
+import { entero, enteroONulo, manejar, objeto, texto } from './registro';
 import {
   abrirTurno,
   cerrarTurno,
@@ -13,7 +13,7 @@ import {
 } from '../../db/repositories/turnos';
 import { requiereCaja, requierePermiso, requiereTurno, sesionActual } from '../session';
 import { impresoraConfigurada, imprimirCorte } from '../impresion';
-import type { Sesion, TipoMovimientoCaja } from '../../../src/types/pos';
+import type { OrdenCortes, Sesion, TipoMovimientoCaja } from '../../../src/types/pos';
 
 export function registrarTurnos(): void {
   manejar(CANAL.turnoAbrir, (fondo: unknown): Sesion => {
@@ -29,7 +29,7 @@ export function registrarTurnos(): void {
 
   manejar(CANAL.turnoMovimientos, () => movimientosTurno(requiereTurno().id));
 
-  manejar(CANAL.turnoRegistrarMovimiento, (tipo: unknown, monto: unknown, concepto: unknown) => {
+  manejar(CANAL.turnoRegistrarMovimiento, (tipo: unknown, monto: unknown, concepto: unknown, proveedorId: unknown) => {
     const u = requierePermiso('caja.movimientos');
     const turno = requiereTurno();
     registrarMovimientoCaja(
@@ -38,6 +38,7 @@ export function registrarTurnos(): void {
       texto(tipo, 'Tipo', 20) as TipoMovimientoCaja,
       entero(monto, 'Monto'),
       texto(concepto, 'Concepto', 200),
+      enteroONulo(proveedorId, 'Proveedor'),
     );
     return resumenTurno(turno.id);
   });
@@ -59,9 +60,16 @@ export function registrarTurnos(): void {
     return ultimoCorteCerrado(requiereCaja().id);
   });
 
-  manejar(CANAL.turnoListarCerrados, (limite: unknown) => {
+  manejar(CANAL.turnoListarCerrados, (filtro: unknown) => {
     requierePermiso('caja.corte');
-    return listarCortesCerrados(requiereCaja().id, enteroONulo(limite, 'Limite') ?? 50);
+    const f = objeto<Record<string, unknown>>(filtro ?? {}, 'Filtro');
+    const orden = f.orden === undefined ? undefined : (texto(f.orden, 'Orden', 20) as OrdenCortes);
+    return listarCortesCerrados(requiereCaja().id, {
+      desde: f.desde === undefined || f.desde === null ? null : texto(f.desde, 'Desde', 10),
+      hasta: f.hasta === undefined || f.hasta === null ? null : texto(f.hasta, 'Hasta', 10),
+      orden,
+      limite: enteroONulo(f.limite ?? null, 'Limite') ?? undefined,
+    });
   });
 
   manejar(CANAL.turnoDetalleCerrado, (turnoId: unknown) => {

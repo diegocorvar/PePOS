@@ -5,6 +5,7 @@ import { registrarProductos } from './productos';
 import { registrarTickets } from './tickets';
 import { registrarClientes } from './clientes';
 import { registrarCaja } from './caja';
+import { registrarProveedores } from './proveedores';
 
 export function registrarIpc(origenPermitido: (url: string) => boolean): void {
   configurarOrigen(origenPermitido);
@@ -14,4 +15,5 @@ export function registrarIpc(origenPermitido: (url: string) => boolean): void {
   registrarTickets();
   registrarClientes();
   registrarCaja();
+  registrarProveedores();
 }

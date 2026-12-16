@@ -37,12 +37,23 @@ const api: PosAPI = {
     abrir: (fondo) => invocar(CANAL.turnoAbrir, fondo),
     resumen: () => invocar(CANAL.turnoResumen),
     movimientos: () => invocar(CANAL.turnoMovimientos),
-    registrarMovimiento: (tipo, monto, concepto) => invocar(CANAL.turnoRegistrarMovimiento, tipo, monto, concepto),
+    registrarMovimiento: (tipo, monto, concepto, proveedorId) =>
+      invocar(CANAL.turnoRegistrarMovimiento, tipo, monto, concepto, proveedorId ?? null),
     cerrar: (contado) => invocar(CANAL.turnoCerrar, contado),
     ultimoCerrado: () => invocar(CANAL.turnoUltimoCerrado),
-    listarCerrados: (limite) => invocar(CANAL.turnoListarCerrados, limite),
+    listarCerrados: (filtro) => invocar(CANAL.turnoListarCerrados, filtro ?? {}),
     detalleCerrado: (turnoId) => invocar(CANAL.turnoDetalleCerrado, turnoId),
     reimprimirCorte: (turnoId) => invocar(CANAL.turnoReimprimirCorte, turnoId),
+  },
+  proveedores: {
+    opciones: () => invocar(CANAL.proveedorOpciones),
+    crearRapido: (nombre) => invocar(CANAL.proveedorCrearRapido, nombre),
+    listar: () => invocar(CANAL.proveedorListar),
+    guardar: (input) => invocar(CANAL.proveedorGuardar, input),
+    pagos: (filtro) => invocar(CANAL.proveedorPagos, filtro),
+  },
+  reportes: {
+    finanzas: (desde, hasta, granularidad) => invocar(CANAL.reporteFinanzas, desde, hasta, granularidad),
   },
   productos: {
     buscar: (texto) => invocar(CANAL.productoBuscar, texto),

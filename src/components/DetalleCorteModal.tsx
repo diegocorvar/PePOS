@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DetalleCorte } from '../types/pos';
 import { formatoFechaHora, formatoHora, formatoMoneda } from '../utils/format';
 import { mensajeError } from '../utils/ui';
+import ConceptoMovimiento from './ConceptoMovimiento';
 import Modal from './Modal';
 
 interface Props {
@@ -132,7 +133,9 @@ export default function DetalleCorteModal({ turnoId, onCerrar }: Props) {
                   <tr key={m.id}>
                     <td>{formatoHora(m.creadoEn)}</td>
                     <td>{ETIQUETA_MOV[m.tipo]}</td>
-                    <td>{m.concepto}</td>
+                    <td>
+                      <ConceptoMovimiento movimiento={m} />
+                    </td>
                     <td className={`num ${m.tipo === 'entrada' ? 'ok-texto' : 'error-texto'}`}>
                       {formatoMoneda(m.tipo === 'entrada' ? m.montoCentavos : -m.montoCentavos)}
                     </td>
