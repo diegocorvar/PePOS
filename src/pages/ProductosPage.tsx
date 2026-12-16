@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import AnaliticaProductos from '../components/productos/AnaliticaProductos';
 import CatalogosAdmin from '../components/productos/CatalogosAdmin';
 import type { Sesion } from '../types/pos';
 import CatalogoPage from './CatalogoPage';
@@ -11,23 +12,26 @@ interface Props {
   onBorrador: (hayBorrador: boolean) => void;
 }
 
-type SubPestana = 'catalogo' | 'catalogos';
+type SubPestana = 'catalogo' | 'catalogos' | 'graficas';
 
 const SUBPESTANAS: { id: SubPestana; etiqueta: string }[] = [
   { id: 'catalogo', etiqueta: 'Catálogo' },
   { id: 'catalogos', etiqueta: 'Marcas, Deptos. y Proveedores' },
+  { id: 'graficas', etiqueta: 'Gráficas y análisis' },
 ];
 
 /**
  * F3 Productos en tres sub-pestanas (mismo patron que Corte). `Catalogo` nunca se desmonta: al cambiar de
  * sub-pestana solo se oculta con display:none, asi un borrador de producto o variante sin guardar sobrevive.
- * La otra se monta al abrirla. Al volver a `Catalogo`, su efecto de reactivacion recarga marcas,
+ * Las otras dos se montan al abrirlas. Al volver a `Catalogo`, su efecto de reactivacion recarga marcas,
  * departamentos y proveedores sin tocar los campos en edicion.
  */
 export default function ProductosPage({ sesion, activa, onBorrador }: Props) {
   const [sub, setSub] = useState<SubPestana>('catalogo');
-  const pestanas = SUBPESTANAS;
-  const actual = sub;
+  // Las graficas incluyen costos y ganancia: mismo criterio de acceso que las de Corte
+  const verAnalitica = sesion.permisos.includes('caja.corte') || sesion.permisos.includes('reportes.ver');
+  const pestanas = SUBPESTANAS.filter((p) => p.id !== 'graficas' || verAnalitica);
+  const actual = pestanas.some((p) => p.id === sub) ? sub : 'catalogo';
   const alBorrador = useCallback((b: boolean) => onBorrador(b), [onBorrador]);
 
   return (
@@ -50,6 +54,7 @@ export default function ProductosPage({ sesion, activa, onBorrador }: Props) {
           <CatalogoPage sesion={sesion} activa={activa && actual === 'catalogo'} onBorrador={alBorrador} />
         </div>
         {actual === 'catalogos' && <CatalogosAdmin sesion={sesion} />}
+        {actual === 'graficas' && <AnaliticaProductos />}
       </div>
     </div>
   );

@@ -66,6 +66,12 @@ export function formatoPorcentaje(valor: number): string {
   return `${fmtPorcentaje.format(valor)}%`;
 }
 
+/** 12.34 -> "12.3" (velocidades y promedios con un decimal, sin simbolo) */
+const fmtDecimal1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export function formatoDecimal1(valor: number): string {
+  return fmtDecimal1.format(valor);
+}
+
 /** Orden alfabetico es-MX (ignora mayusculas y acentos; "2 l" antes que "10 l"). */
 const colador = new Intl.Collator(LOCALE, { sensitivity: 'base', numeric: true });
 export function compararTexto(a: string, b: string): number {

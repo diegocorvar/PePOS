@@ -6,12 +6,15 @@ import { mensajeError } from '../utils/ui';
 
 interface Props {
   textoInicial?: string;
+  /** Titulo y ayuda del modal (por defecto los de F10 en caja) */
+  titulo?: string;
+  ayuda?: string;
   onElegir: (producto: ProductoBusqueda) => void;
   onCerrar: () => void;
 }
 
 /** F2: busqueda instantanea sobre v_productos_busqueda (marca + descripcion + presentacion). */
-export default function BuscadorModal({ textoInicial = '', onElegir, onCerrar }: Props) {
+export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar producto', ayuda = '↑↓ elegir · Enter agregar · Esc cerrar', onElegir, onCerrar }: Props) {
   const [texto, setTexto] = useState(textoInicial);
   const [resultados, setResultados] = useState<ProductoBusqueda[]>([]);
   const [sel, setSel] = useState(0);
@@ -45,7 +48,7 @@ export default function BuscadorModal({ textoInicial = '', onElegir, onCerrar }:
   }, [sel]);
 
   return (
-    <Modal titulo="Buscar producto" ayuda="↑↓ elegir · Enter agregar · Esc cerrar" onCerrar={onCerrar}>
+    <Modal titulo={titulo} ayuda={ayuda} onCerrar={onCerrar}>
       <input
         autoFocus
         placeholder="Marca, descripción, presentación o código…"

@@ -41,6 +41,13 @@
   --aviso-suave: #fffbeb;
   --aviso-borde: #fde68a;
   --violeta: #6d28d9;
+  --serie-1: #1d4ed8;
+  --serie-2: #047857;
+  --serie-3: #b45309;
+  --serie-4: #6d28d9;
+  --serie-5: #0e7490;
+  --serie-6: #be185d;
+  --serie-otros: #94a3b8;
   --radio: 6px;
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
   color-scheme: light;
@@ -835,3 +842,43 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .cat-acciones { display: flex; gap: 4px; flex: none; }
 .cat-acciones .btn-icono { gap: 6px; padding: 0 8px; }
 .cat-acciones .btn-icono:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- F3 Productos: graficas y analisis ---------- */
+.campo-depto { width: 240px; }
+.kpi-texto { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi-detalle { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpis .caja-dato { min-width: 0; }
+.bloque-analitica { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.bloque-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bloque-cabecera h2 { margin: 0; font-size: 18px; }
+.bloque-doble { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.pastel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pastel-grafica { display: flex; justify-content: center; }
+.pastel-svg { width: 230px; height: 230px; display: block; }
+.pastel-rebanada { stroke: var(--superficie); stroke-width: 2; cursor: pointer; }
+.pastel-vacio { fill: none; stroke: var(--lienzo); stroke-width: 40; }
+.pastel-centro-valor { font-size: 20px; font-weight: 700; fill: var(--texto); font-family: inherit; }
+.pastel-centro-texto { font-size: 12px; fill: var(--texto-2); font-family: inherit; }
+.pastel-leyenda { display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.pastel-item { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: none; border: none; border-bottom: 1px solid var(--divisor); text-align: left; cursor: pointer; min-height: 34px; }
+.pastel-item:last-child { border-bottom: none; }
+.pastel-item.activa, .pastel-item:hover { background: var(--acento-suave); }
+.pastel-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pastel-valor { font-weight: 600; }
+.pastel-pct { width: 56px; }
+.pastel-detalle { min-height: 40px; display: flex; flex-direction: column; font-size: 14px; }
+.ranking { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ranking-tabla { max-height: 400px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.ranking-tabla .tabla th { position: sticky; top: 0; }
+.ranking-tabla .tabla td { padding: 6px 8px; font-size: 15px; }
+.ranking-nombre { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-tabla tr.estancado td { background: var(--aviso-suave); }
+.selector-producto { max-width: 520px; min-width: 260px; justify-content: flex-start; }
+.selector-producto-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mini-metricas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.mini-metricas .caja-dato { padding: 8px 14px; min-width: 0; }
+.mini-metricas .valor { font-size: 21px; }
+.linea-serie { fill: none; stroke: var(--acento); stroke-width: 2; stroke-linejoin: round; }
+.linea-punto { fill: var(--acento); stroke: var(--superficie); stroke-width: 1.5; }
+.linea-punto.cero { fill: var(--borde-base); }
+.linea-punto.activo { stroke: var(--acento-base); stroke-width: 2; }
