@@ -733,3 +733,9 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .corte-movimientos { max-height: 150px; border: 1px solid var(--borde); border-radius: var(--radio); }
 .corte-previo { display: flex; flex-direction: column; gap: 8px; }
 .corte-previo .monto { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cortes-tabla th.num, .corte-movimientos th.num { text-align: right; }
+/* Resumen del turno abierto: compacto para que "Cortes anteriores" quepa a 1366x768 */
+.resumen-turno.compacto { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.resumen-turno.compacto .caja-dato { padding: 6px 10px; }
+.resumen-turno.compacto .caja-dato .valor { font-size: 21px; }
+.btn.corte-cerrar { min-height: 48px; }

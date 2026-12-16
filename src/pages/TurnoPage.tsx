@@ -208,7 +208,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
           </h2>
           {resumen && (
             <>
-              <div className="resumen-turno">
+              <div className="resumen-turno compacto">
                 <Dato etiqueta="Fondo inicial" valor={resumen.fondoInicialCentavos} />
                 <Dato etiqueta="Ventas efectivo" valor={resumen.ventasEfectivoCentavos} />
                 <Dato etiqueta="Ventas tarjeta" valor={resumen.ventasTarjetaCentavos} />
@@ -217,11 +217,10 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                 <Dato etiqueta="Abonos en efectivo" valor={resumen.abonosEfectivoCentavos} />
                 <Dato etiqueta="Entradas" valor={resumen.entradasCentavos} />
                 <Dato etiqueta="Salidas" valor={resumen.salidasCentavos} />
-                <Dato etiqueta="Total ventas" valor={resumen.totalVentasCentavos} />
                 <Dato etiqueta="Efectivo esperado" valor={resumen.efectivoEsperadoCentavos} clase="ok-texto" />
               </div>
               <p className="tenue">
-                {resumen.numeroTickets} ticket(s) cobrados
+                {resumen.numeroTickets} ticket(s) cobrados · Total ventas {formatoMoneda(resumen.totalVentasCentavos)}
                 {resumen.ticketsEnEspera > 0 && ` · ${resumen.ticketsEnEspera} en espera`}
               </p>
             </>
@@ -240,7 +239,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                 Diferencia: {formatoMoneda(diferencia)} {diferencia > 0 ? '(sobrante)' : diferencia < 0 ? '(faltante)' : '(cuadra)'}
               </div>
             )}
-            <button className="btn btn-peligro btn-grande" onClick={() => void cerrar()}>
+            <button className="btn btn-peligro btn-grande corte-cerrar" onClick={() => void cerrar()}>
               Cerrar turno
             </button>
           </div>
