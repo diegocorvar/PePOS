@@ -73,7 +73,7 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
 - `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — servicios auxiliares.
 - `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `CatalogoPage` (Productos), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage`, `LoginPage`.
 - `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`, y los de captura rápida de F4: `RapidPriceModal` y `RapidStockEntryModal`, que comparten `RapidoComun`),
-  `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`.
+  `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`; `components/corte/` — sub-pestañas de Corte (`HistorialCortes`, `ProveedoresPagos`, `GraficasCorte` con SVG nativo).
 - `src/utils/` — `atajos.ts`, `format.ts`, `ui.ts` · `src/types/pos.d.ts` — contrato IPC · `etl/` — migración desde Eleventa.
 
 ## Permisos y convenciones útiles

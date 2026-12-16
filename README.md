@@ -61,7 +61,7 @@ Mapa de teclas idéntico al de Eleventa (Abarrotes PDV), para conservar la memor
 | `Ctrl+P` | Artículo común: descripción libre y precio |
 | `F10` | Buscar producto (marca, descripción, presentación o código) |
 | `F11` | Alterna precio de mayoreo en la línea seleccionada |
-| `F7` / `F8` | Entrada / salida de efectivo (la salida puede marcarse como pago a proveedor) |
+| `F7` / `F8` | Entrada / salida de efectivo (la salida puede marcarse como pago a proveedor y exige elegir el proveedor) |
 | `Supr` | Quita la línea seleccionada |
 | `↑` / `↓` | Selecciona línea |
 | `+` / `-` | Cambia la cantidad de la línea seleccionada (en granel abre la captura de peso) |
