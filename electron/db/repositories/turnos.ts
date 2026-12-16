@@ -1,7 +1,15 @@
 // Turnos de caja, movimientos de efectivo y corte (vista v_turno_resumen).
 import { sql, transaccion } from '../connection';
 import { ErrorNegocio, textoONulo } from './comun';
-import type { MovimientoCaja, ResumenTurno, TipoMovimientoCaja, Turno } from '../../../src/types/pos';
+import type {
+  CorteListado,
+  DetalleCorte,
+  MovimientoCaja,
+  ResumenTurno,
+  TipoMovimientoCaja,
+  Turno,
+  UltimoCorte,
+} from '../../../src/types/pos';
 
 interface FilaTurno {
   id: number;
@@ -167,4 +175,91 @@ export function cerrarTurno(turnoId: number, usuarioId: number, efectivoContadoC
     if (r.changes === 0) throw new ErrorNegocio('El turno ya estaba cerrado');
   });
   return resumenTurno(turnoId);
+}
+
+/** Ultimo corte cerrado de la caja (null si es el primer turno de su historia). */
+export function ultimoCorteCerrado(cajaId: number): UltimoCorte | null {
+  const f = sql(
+    `SELECT r.turno_id, r.cerrado_en, uc.nombre_completo AS usuario_cierre_nombre,
+            r.efectivo_esperado_centavos, r.efectivo_contado_centavos, r.diferencia_centavos
+     FROM turnos_caja t
+     JOIN v_turno_resumen r ON r.turno_id = t.id
+     LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
+     WHERE t.caja_id = ? AND t.estado = 'cerrado'
+     ORDER BY t.cerrado_en DESC, t.id DESC LIMIT 1`,
+  ).get(cajaId) as
+    | {
+        turno_id: number;
+        cerrado_en: string;
+        usuario_cierre_nombre: string | null;
+        efectivo_esperado_centavos: number;
+        efectivo_contado_centavos: number | null;
+        diferencia_centavos: number | null;
+      }
+    | undefined;
+  if (!f) return null;
+  return {
+    turnoId: f.turno_id,
+    cerradoEn: f.cerrado_en,
+    usuarioCierreNombre: f.usuario_cierre_nombre,
+    efectivoEsperadoCentavos: f.efectivo_esperado_centavos,
+    efectivoContadoCentavos: f.efectivo_contado_centavos,
+    diferenciaCentavos: f.diferencia_centavos,
+  };
+}
+
+/** Turnos cerrados mas recientes de la caja, con usuarios de apertura/cierre y tickets cobrados. */
+export function listarCortesCerrados(cajaId: number, limite = 50): CorteListado[] {
+  const tope = Number.isSafeInteger(limite) ? Math.min(Math.max(limite, 1), 200) : 50;
+  const filas = sql(
+    `SELECT r.turno_id, r.abierto_en, r.cerrado_en,
+            ua.nombre_completo AS usuario_apertura_nombre, uc.nombre_completo AS usuario_cierre_nombre,
+            r.efectivo_esperado_centavos, r.efectivo_contado_centavos, r.diferencia_centavos,
+            (SELECT COUNT(*) FROM tickets k WHERE k.turno_id = t.id AND k.estado = 'cerrado') AS numero_tickets
+     FROM turnos_caja t
+     JOIN v_turno_resumen r ON r.turno_id = t.id
+     JOIN usuarios ua ON ua.id = t.usuario_apertura_id
+     LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
+     WHERE t.caja_id = ? AND t.estado = 'cerrado'
+     ORDER BY t.cerrado_en DESC, t.id DESC LIMIT ?`,
+  ).all(cajaId, tope) as {
+    turno_id: number;
+    abierto_en: string;
+    cerrado_en: string;
+    usuario_apertura_nombre: string;
+    usuario_cierre_nombre: string | null;
+    efectivo_esperado_centavos: number;
+    efectivo_contado_centavos: number | null;
+    diferencia_centavos: number | null;
+    numero_tickets: number;
+  }[];
+  return filas.map((f) => ({
+    turnoId: f.turno_id,
+    abiertoEn: f.abierto_en,
+    cerradoEn: f.cerrado_en,
+    usuarioAperturaNombre: f.usuario_apertura_nombre,
+    usuarioCierreNombre: f.usuario_cierre_nombre,
+    efectivoEsperadoCentavos: f.efectivo_esperado_centavos,
+    efectivoContadoCentavos: f.efectivo_contado_centavos,
+    diferenciaCentavos: f.diferencia_centavos,
+    numeroTickets: f.numero_tickets,
+  }));
+}
+
+/** Detalle de un turno cerrado de la caja: resumen completo y movimientos de efectivo. */
+export function detalleCorteCerrado(cajaId: number, turnoId: number): DetalleCorte {
+  const f = sql(
+    `SELECT ua.nombre_completo AS apertura, uc.nombre_completo AS cierre
+     FROM turnos_caja t
+     JOIN usuarios ua ON ua.id = t.usuario_apertura_id
+     LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
+     WHERE t.id = ? AND t.caja_id = ? AND t.estado = 'cerrado'`,
+  ).get(turnoId, cajaId) as { apertura: string; cierre: string | null } | undefined;
+  if (!f) throw new ErrorNegocio('Corte no encontrado');
+  return {
+    resumen: resumenTurno(turnoId),
+    usuarioAperturaNombre: f.apertura,
+    usuarioCierreNombre: f.cierre,
+    movimientos: movimientosTurno(turnoId),
+  };
 }

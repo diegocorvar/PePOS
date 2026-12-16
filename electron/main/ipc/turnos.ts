@@ -1,15 +1,18 @@
 import { CANAL } from '../../canales';
-import { entero, manejar, texto } from './registro';
+import { entero, enteroONulo, manejar, texto } from './registro';
 import {
   abrirTurno,
   cerrarTurno,
+  detalleCorteCerrado,
+  listarCortesCerrados,
   movimientosTurno,
   registrarMovimientoCaja,
   resumenTurno,
   turnoAbierto,
+  ultimoCorteCerrado,
 } from '../../db/repositories/turnos';
 import { requiereCaja, requierePermiso, requiereTurno, sesionActual } from '../session';
-import { imprimirCorte } from '../impresion';
+import { impresoraConfigurada, imprimirCorte } from '../impresion';
 import type { Sesion, TipoMovimientoCaja } from '../../../src/types/pos';
 
 export function registrarTurnos(): void {
@@ -49,5 +52,28 @@ export function registrarTurnos(): void {
       console.error('[corte] impresion fallida', error);
     }
     return resumen;
+  });
+
+  manejar(CANAL.turnoUltimoCerrado, () => {
+    requierePermiso('caja.turno');
+    return ultimoCorteCerrado(requiereCaja().id);
+  });
+
+  manejar(CANAL.turnoListarCerrados, (limite: unknown) => {
+    requierePermiso('caja.corte');
+    return listarCortesCerrados(requiereCaja().id, enteroONulo(limite, 'Limite') ?? 50);
+  });
+
+  manejar(CANAL.turnoDetalleCerrado, (turnoId: unknown) => {
+    requierePermiso('caja.corte');
+    return detalleCorteCerrado(requiereCaja().id, entero(turnoId, 'Turno'));
+  });
+
+  manejar(CANAL.turnoReimprimirCorte, async (turnoId: unknown) => {
+    requierePermiso('caja.corte');
+    if (!impresoraConfigurada()) throw new Error('No hay impresora configurada (Ajustes)');
+    const id = entero(turnoId, 'Turno');
+    detalleCorteCerrado(requiereCaja().id, id); // valida que sea un corte cerrado de esta caja
+    await imprimirCorte(id);
   });
 }

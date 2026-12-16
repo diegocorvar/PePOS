@@ -14,6 +14,10 @@ export const CANAL = {
   turnoMovimientos: 'turnos:movimientos',
   turnoRegistrarMovimiento: 'turnos:registrar-movimiento',
   turnoCerrar: 'turnos:cerrar',
+  turnoUltimoCerrado: 'turnos:ultimo-cerrado',
+  turnoListarCerrados: 'turnos:listar-cerrados',
+  turnoDetalleCerrado: 'turnos:detalle-cerrado',
+  turnoReimprimirCorte: 'turnos:reimprimir-corte',
 
   productoBuscar: 'productos:buscar',
   productoAccesoRapido: 'productos:acceso-rapido',
