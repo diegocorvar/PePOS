@@ -375,7 +375,7 @@ export default function AnaliticaProductos() {
         {datos && datos.masRentables.length === 0 ? <p className="tenue">Sin ventas en este periodo</p> : <BarrasRentabilidad filas={(datos?.masRentables ?? []).slice(0, TOP_RENTABLES)} />}
       </div>
 
-      {buscando && <BuscadorModal titulo="Elegir producto" ayuda="↑↓ elegir · Enter seleccionar · Esc cerrar" onElegir={elegir} onCerrar={() => setBuscando(false)} />}
+      {buscando && <BuscadorModal titulo="Elegir producto" verbo="seleccionar" onElegir={elegir} onCerrar={() => setBuscando(false)} />}
     </div>
   );
 }
