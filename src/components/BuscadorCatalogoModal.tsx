@@ -13,14 +13,22 @@ interface Props {
   textoInicial?: string;
   seleccionadoId: number | null;
   onElegir: (opcion: OpcionCatalogo) => void;
-  onCrear: (nombre: string) => Promise<OpcionCatalogo>;
+  /** Solo se usa si allowCreate es true */
+  onCrear?: (nombre: string) => Promise<OpcionCatalogo>;
+  /** false = modo solo consulta (filtros): no ofrece dar de alta registros. Por defecto true. */
+  allowCreate?: boolean;
+  /** Primera opcion fija ("Todas las marcas") que quita el filtro; requiere onElegirTodas */
+  textoTodas?: string;
+  onElegirTodas?: () => void;
   onCerrar: () => void;
 }
 
 /**
  * Buscador de un catalogo corto (marcas, departamentos). Filtra en memoria
  * sin acentos ni mayusculas; si el texto no existe ofrece crearlo al final de
- * la lista. ↑/↓ + Enter o clic; el alta se guarda en SQLite y se elige sola.
+ * la lista (salvo allowCreate=false, modo solo consulta). ↑/↓ + Enter o clic;
+ * el alta se guarda en SQLite y se elige sola. Con textoTodas la primera fila
+ * es fija y sirve para quitar un filtro.
  */
 export default function BuscadorCatalogoModal({
   titulo,
@@ -30,12 +38,20 @@ export default function BuscadorCatalogoModal({
   seleccionadoId,
   onElegir,
   onCrear,
+  allowCreate = true,
+  textoTodas,
+  onElegirTodas,
   onCerrar,
 }: Props) {
+  const conTodas = textoTodas !== undefined && onElegirTodas !== undefined;
+  // Las filas son: [Todas] + opciones filtradas + [Crear]. `sel` indexa esa lista completa.
+  const desfase = conTodas ? 1 : 0;
   const [texto, setTexto] = useState(textoInicial);
-  const [sel, setSel] = useState(() =>
-    textoInicial === '' ? Math.max(0, opciones.findIndex((o) => o.id === seleccionadoId)) : 0,
-  );
+  const [sel, setSel] = useState(() => {
+    if (textoInicial !== '') return 0;
+    const i = opciones.findIndex((o) => o.id === seleccionadoId);
+    return i >= 0 ? i + desfase : 0;
+  });
   const [creando, setCreando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const filaSel = useRef<HTMLDivElement>(null);
@@ -46,19 +62,25 @@ export default function BuscadorCatalogoModal({
     () => (clave === '' ? opciones : opciones.filter((o) => normalizarBusqueda(o.nombre).includes(clave))),
     [opciones, clave],
   );
-  const puedeCrear = clave !== '' && !opciones.some((o) => normalizarBusqueda(o.nombre) === clave);
-  const total = filtradas.length + (puedeCrear ? 1 : 0);
+  const puedeCrear =
+    allowCreate && onCrear !== undefined && clave !== '' && !opciones.some((o) => normalizarBusqueda(o.nombre) === clave);
+  const total = desfase + filtradas.length + (puedeCrear ? 1 : 0);
+  const indiceCrear = desfase + filtradas.length;
 
   useEffect(() => {
     filaSel.current?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
   const elegir = async (i: number) => {
-    if (i < filtradas.length) {
-      onElegir(filtradas[i]);
+    if (conTodas && i === 0) {
+      onElegirTodas();
       return;
     }
-    if (!puedeCrear || creando) return;
+    if (i < indiceCrear) {
+      onElegir(filtradas[i - desfase]);
+      return;
+    }
+    if (!puedeCrear || creando || !onCrear) return;
     setCreando(true);
     setError(null);
     try {
@@ -73,13 +95,14 @@ export default function BuscadorCatalogoModal({
     <Modal titulo={titulo} ayuda="↑↓ elegir · Enter aceptar · Esc cerrar" angosto onCerrar={onCerrar}>
       <input
         autoFocus
-        placeholder="Buscar, o escribir un nombre nuevo…"
+        placeholder={allowCreate ? 'Buscar, o escribir un nombre nuevo…' : 'Buscar…'}
         maxLength={60}
         value={texto}
         disabled={creando}
         onChange={(e) => {
           setTexto(e.target.value);
-          setSel(0);
+          // Al escribir, la seleccion salta a la primera coincidencia (no a "Todas")
+          setSel(e.target.value.trim() === '' ? 0 : desfase);
         }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
@@ -96,31 +119,49 @@ export default function BuscadorCatalogoModal({
       />
       {error && <div className="mensaje error">{error}</div>}
       <div className="lista-opciones lista-catalogo scroll" role="listbox" aria-label={titulo}>
-        {filtradas.map((o, i) => (
+        {conTodas && (
           <div
-            key={o.id}
-            ref={i === sel ? filaSel : undefined}
+            ref={sel === 0 ? filaSel : undefined}
             role="option"
-            aria-selected={i === sel}
-            className={`opcion${i === sel ? ' sel' : ''}`}
+            aria-selected={sel === 0}
+            className={`opcion opcion-todas${sel === 0 ? ' sel' : ''}`}
             onMouseDown={(e) => {
               e.preventDefault();
-              void elegir(i);
+              void elegir(0);
             }}
           >
-            <span className="opcion-texto">{o.nombre}</span>
-            {o.id === seleccionadoId && <Icono de={Check} tono="acento" />}
+            <span className="opcion-texto">{textoTodas}</span>
+            {seleccionadoId === null && <Icono de={Check} tono="acento" />}
           </div>
-        ))}
+        )}
+        {filtradas.map((o, j) => {
+          const i = j + desfase;
+          return (
+            <div
+              key={o.id}
+              ref={i === sel ? filaSel : undefined}
+              role="option"
+              aria-selected={i === sel}
+              className={`opcion${i === sel ? ' sel' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                void elegir(i);
+              }}
+            >
+              <span className="opcion-texto">{o.nombre}</span>
+              {o.id === seleccionadoId && <Icono de={Check} tono="acento" />}
+            </div>
+          );
+        })}
         {puedeCrear && (
           <div
-            ref={sel === filtradas.length ? filaSel : undefined}
+            ref={sel === indiceCrear ? filaSel : undefined}
             role="option"
-            aria-selected={sel === filtradas.length}
-            className={`opcion crear${sel === filtradas.length ? ' sel' : ''}`}
+            aria-selected={sel === indiceCrear}
+            className={`opcion crear${sel === indiceCrear ? ' sel' : ''}`}
             onMouseDown={(e) => {
               e.preventDefault();
-              void elegir(filtradas.length);
+              void elegir(indiceCrear);
             }}
           >
             <Icono de={Plus} tono="acento" />
@@ -129,7 +170,11 @@ export default function BuscadorCatalogoModal({
             </span>
           </div>
         )}
-        {total === 0 && <div className="vacio">Escribe un nombre para darlo de alta.</div>}
+        {filtradas.length === 0 && !puedeCrear && (
+          <div className="vacio">
+            {allowCreate ? 'Escribe un nombre para darlo de alta.' : 'Sin coincidencias.'}
+          </div>
+        )}
       </div>
     </Modal>
   );
