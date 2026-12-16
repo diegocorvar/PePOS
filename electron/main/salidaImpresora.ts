@@ -26,11 +26,21 @@ function enviarRed(destino: string, datos: Buffer): Promise<void> {
   });
 }
 
+/** Los errores de Node llegan en ingles: al cajero se le dice en espanol que fallo y donde. */
+async function escribir(destino: string, operacion: Promise<void>): Promise<void> {
+  try {
+    await operacion;
+  } catch (error) {
+    console.error('[impresora]', error);
+    throw new Error(`No se pudo escribir en ${destino} (revisa que exista y esté disponible)`);
+  }
+}
+
 export async function enviarBytes(tipo: TipoImpresora, destino: string, datos: Buffer): Promise<void> {
   if (tipo === 'ninguna' || !destino) throw new Error('No hay impresora configurada (Configuración → Impresora y cajón)');
   if (tipo === 'red') await enviarRed(destino, datos);
-  else if (tipo === 'archivo') await fs.appendFile(destino, datos);
+  else if (tipo === 'archivo') await escribir(destino, fs.appendFile(destino, datos));
   // Recurso compartido (configuraciones anteriores): se sigue escribiendo directo
-  else if (destino.startsWith('\\\\')) await fs.writeFile(destino, datos, { signal: AbortSignal.timeout(8000) });
+  else if (destino.startsWith('\\\\')) await escribir(destino, fs.writeFile(destino, datos, { signal: AbortSignal.timeout(8000) }));
   else await enviarRawImpresora(destino, datos);
 }
