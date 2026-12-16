@@ -1,7 +1,8 @@
-// Controles de la ventana: en pantalla completa no hay marco de Windows, asi que
-// minimizar, salir de pantalla completa y cerrar se hacen desde la propia app.
+// Controles de la ventana: no tiene marco de Windows, asi que minimizar,
+// salir de pantalla completa y cerrar se hacen desde la propia app.
 import { app, BrowserWindow } from 'electron';
 import { CANAL } from '../../canales';
+import { esPantallaCompleta, fijarPantallaCompleta } from '../pantalla';
 import { manejar } from './registro';
 
 function ventanaPrincipal(): BrowserWindow | undefined {
@@ -16,13 +17,10 @@ export function registrarVentana(): void {
   manejar(CANAL.ventanaAlternarPantalla, () => {
     const v = ventanaPrincipal();
     if (!v) return false;
-    const completa = !v.isFullScreen();
-    v.setFullScreen(completa);
-    if (!completa) v.maximize();
-    return completa;
+    return fijarPantallaCompleta(v, !esPantallaCompleta());
   });
 
-  manejar(CANAL.ventanaEsPantallaCompleta, () => ventanaPrincipal()?.isFullScreen() ?? false);
+  manejar(CANAL.ventanaEsPantallaCompleta, () => esPantallaCompleta());
 
   manejar(CANAL.ventanaCerrar, () => {
     app.quit();

@@ -10,6 +10,7 @@ import { CANAL } from '../canales';
 import { respaldarAlSalir } from './backups';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
+import { fijarPantallaCompleta, seguirCambiosDePantalla } from './pantalla';
 
 const URL_DESARROLLO = process.env.VITE_DEV_SERVER_URL;
 const esDesarrollo = !app.isPackaged;
@@ -113,13 +114,13 @@ function crearVentana(): void {
     // Fuera de pantalla completa debe caber en un monitor de 1024 de ancho
     minWidth: 960,
     minHeight: 600,
-    // Uso normal: pantalla completa. En segundo plano (pruebas) no, para no tapar ni robar el foco.
-    // F11 no la alterna: es Mayoreo; se sale con los controles de la barra superior.
-    ...(segundoPlano ? {} : { fullscreen: true }),
+    // Sin marco: la pantalla completa se hace en pantalla.ts (nunca con fullscreen, duplica Alt+Tab).
+    // thickFrame: false quita borde, sombra y animaciones de ventana.
+    frame: false,
+    thickFrame: false,
     show: false,
     title: 'PePOS',
     backgroundColor: '#F4F5F7',
-    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -132,14 +133,14 @@ function crearVentana(): void {
   });
 
   ventana.once('ready-to-show', () => {
-    // En segundo plano (pruebas visuales) la ventana se muestra maximizada sin robar el foco
-    if (segundoPlano) {
-      ventana?.maximize();
-      ventana?.showInactive();
-    } else {
-      ventana?.show();
-    }
+    if (!ventana) return;
+    // Uso normal: pantalla completa (F11 no la alterna, es Mayoreo; se sale con los controles de la barra).
+    // En segundo plano (pruebas y capturas) solo el área de trabajo, sin robar el foco.
+    fijarPantallaCompleta(ventana, !segundoPlano);
+    if (segundoPlano) ventana.showInactive();
+    else ventana.show();
   });
+  seguirCambiosDePantalla(ventana);
 
   const wc = ventana.webContents;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
