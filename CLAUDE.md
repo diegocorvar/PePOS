@@ -30,6 +30,19 @@ HP Compaq dc7900 · Windows 10 Enterprise LTSC x64 · Intel Core 2 Duo E8400 @ 3
 **Prohibido:** `backdrop-filter` (blur), `box-shadow`, transiciones o animaciones CSS complejas, fuentes web.
 DOM ligero; el relieve de botones se logra con bordes, no con sombras.
 
+## Ventana, pantalla completa y resoluciones
+
+- En uso normal la ventana abre en **pantalla completa**; con `POS_BACKGROUND=1` no. `F11` nunca la alterna (es Mayoreo): se minimiza o
+  se sale desde `components/ControlesVentana.tsx`. `Salir` pregunta entre cerrar sesión o cerrar PePOS (`SalirModal`).
+- Referencia de diseño: **1024×819** (1280×1024 al 125 %). Sin scroll horizontal de 1024 a 1920 de ancho y desde 648 de alto.
+  Los puntos de corte viven al final de `src/styles.css` (ancho 1499/1400/1300/1180/1100, alto 740). La barra superior siempre va en una fila.
+
+## Respaldos
+
+`electron/main/backups.ts`: `userData/respaldos/respaldo_DDMMAA.db` (fecha **local**), escritura atómica con `db.backup()`, se conservan
+los 7 más recientes por fecha real. Se respalda en `before-quit`, que también cierra la base (no volver a cerrarla antes). Un fallo no
+impide salir y queda en `respaldos/errores.log`. UI en Configuración → `Respaldos` (permiso `config.editar`).
+
 ## Regla de locale
 
 El equipo destino tiene configuración regional de España. **Siempre** forzar `'es-MX'` y `'MXN'` explícitamente en `Intl.NumberFormat`
@@ -71,7 +84,7 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
 - `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
 - `electron/db/` — `schema.sql`, `seed.sql`, `demo.sql`, `connection.ts` y `repositories/*.ts` (tickets, productos, inventario, clientes, turnos, devoluciones…).
 - `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — servicios auxiliares.
-- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage`, `LoginPage`.
+- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage` (sub-pestañas General y Respaldos), `LoginPage`.
 - `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`, y los de captura rápida de F4: `RapidPriceModal` y `RapidStockEntryModal`, que comparten `RapidoComun`),
   `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`; `components/corte/` — sub-pestañas de Corte (`HistorialCortes`, `ProveedoresPagos`, `GraficasCorte` con SVG nativo).
   `components/productos/` — sub-pestañas de F3: `CatalogosAdmin` (marcas, deptos. y proveedores) y `AnaliticaProductos` (+ `GraficaPastel`, `GraficaLinea`, `BarrasRentabilidad`, SVG nativo).
