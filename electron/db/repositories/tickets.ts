@@ -25,7 +25,6 @@ import type {
   TipoVenta,
   TotalesTicket,
   UltimaVenta,
-  VentaDia,
 } from '../../../src/types/pos';
 
 export interface ContextoCaja {
@@ -267,38 +266,6 @@ export function ultimaVenta(turnoId: number): UltimaVenta | null {
     pagoConCentavos: pagos.reduce((s, p) => s + (p.monto_recibido_centavos ?? p.monto_centavos), 0),
     cambioCentavos: pagos.reduce((s, p) => s + p.cambio_centavos, 0),
   };
-}
-
-/** Tickets cobrados hoy (hora local) para consulta, reimpresion y devoluciones. */
-export function ventasDelDia(): VentaDia[] {
-  const filas = sql(
-    `SELECT t.id, t.folio, t.cerrado_en, c.nombre AS cliente, vt.total_centavos,
-            (SELECT group_concat(DISTINCT p.metodo) FROM ticket_pagos p WHERE p.ticket_id = t.id) AS metodos,
-            (SELECT COALESCE(SUM(dd.monto_reembolso_centavos), 0) FROM devoluciones dv
-               JOIN devolucion_detalles dd ON dd.devolucion_id = dv.id WHERE dv.ticket_id = t.id) AS devuelto
-     FROM tickets t
-     JOIN v_tickets_totales vt ON vt.ticket_id = t.id
-     LEFT JOIN clientes c ON c.id = t.cliente_id
-     WHERE t.estado = 'cerrado' AND date(t.cerrado_en) = date('now', 'localtime')
-     ORDER BY t.id DESC LIMIT 300`,
-  ).all() as {
-    id: number;
-    folio: number;
-    cerrado_en: string;
-    cliente: string | null;
-    total_centavos: number;
-    metodos: string | null;
-    devuelto: number;
-  }[];
-  return filas.map((f) => ({
-    ticketId: f.id,
-    folio: f.folio,
-    cerradoEn: f.cerrado_en,
-    totalCentavos: f.total_centavos,
-    cliente: f.cliente,
-    metodos: (f.metodos ? f.metodos.split(',') : []) as MetodoPago[],
-    devueltoCentavos: f.devuelto,
-  }));
 }
 
 // ---------------------------------------------------------------------

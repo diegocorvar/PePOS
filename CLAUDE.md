@@ -20,6 +20,8 @@ El idioma de la UI, los commits y los comentarios es español.
 - Migraciones de bases existentes en `electron/db/migraciones.ts` (respaldo `VACUUM INTO` antes); `VERSION_ESQUEMA` en `connection.ts`.
 - `sql()` (`electron/db/connection.ts`) cachea sentencias por texto SQL y `.pluck()` muta la sentencia cacheada:
   el mismo texto SQL debe usarse siempre con el mismo modo (`get`/`pluck`).
+- No hacer `JOIN` contra `v_detalle_devuelto` (agrupa y SQLite la materializa con todo el historial): sumar
+  `devolucion_detalles` en una subconsulta correlacionada. Filtrarla con `WHERE ticket_detalle_id = ?` sí es barato.
 - En `CajaPage`, toda operación sobre el ticket pasa por `encolar` (cola serial). **Una operación encolada nunca debe esperar
   `cola.current`**: la cola se espera a sí misma y se congela (fue el bug de los tickets en espera).
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
@@ -105,6 +107,7 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 - `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage` (sub-pestañas General, Impresora y cajón, y Respaldos), `LoginPage`.
 - `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`, y los de captura rápida de F4: `RapidPriceModal` y `RapidStockEntryModal`, que comparten `RapidoComun`),
   `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`; `components/corte/` — sub-pestañas de Corte (`HistorialCortes`, `ProveedoresPagos`, `GraficasCorte` con SVG nativo).
+  `components/ventas/` — ficha del ticket (`DetalleTicket`) y sub-modal de devolución (`DevolucionModal`) de `VentasDiaModal`.
   `components/productos/` — sub-pestañas de F3: `CatalogosAdmin` (marcas, deptos. y proveedores) y `AnaliticaProductos` (+ `GraficaPastel`, `GraficaLinea`, `BarrasRentabilidad`, SVG nativo).
 - `src/utils/` — `atajos.ts`, `format.ts`, `ui.ts` · `src/types/pos.d.ts` — contrato IPC · `etl/` — migración desde Eleventa.
 
@@ -137,6 +140,11 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   `Gráficas y análisis` usa `analitica.*` (`repositories/analitica.ts`) sobre tickets cerrados + `v_detalle_totales`; exige `caja.corte` o `reportes.ver`.
   Ingresos = `total_centavos` de la línea; margen = ganancia ÷ ingresos; el artículo común no entra en los rankings.
 
+- **Ventas del Día / Reembolsos** (`VentasDiaModal`): lista a la izquierda (hoy, turno actual o una fecha; buscador en
+  memoria por folio, producto o código) y ticket completo a la derecha. `repositories/ventas.ts` arma el detalle con
+  `datosImpresion`, así la vista previa coincide con el papel. Ver exige `ventas.cobrar`; devolver, `ventas.cancelar`.
+  Solo se reimprimen tickets cobrados (los cancelados salen en la lista, sin folio). Teclas: `↑`/`↓` por el bus,
+  `Enter` devolución y `R` reimprimir (ninguna de las dos actúa mientras se escribe en un campo), `Esc` cierra.
 - **Hacer variante de otra familia** (`moverAFamilia`, permiso `productos.editar`; UI `MoverAFamiliaModal`): solo cambia
   `familia_id`, presentación y sabor del mismo `productos.id`, así códigos, precios, existencia e historial no se tocan; la
   familia origen vacía se elimina. Las reglas de compatibilidad están en `src/utils/familias.ts` (main y renderer).

@@ -553,12 +553,29 @@ export interface UltimaVenta {
 
 export interface VentaDia {
   ticketId: number;
-  folio: number;
-  cerradoEn: string;
+  /** null en tickets cancelados antes de cobrarse */
+  folio: number | null;
+  estado: 'cerrado' | 'cancelado';
+  /** Cobro (o cancelacion), hora local */
+  fecha: string;
   totalCentavos: number;
   cliente: string | null;
   metodos: MetodoPago[];
+  articulos: number;
+  devolucion: 'ninguna' | 'parcial' | 'total';
   devueltoCentavos: number;
+  /** Para el buscador: descripciones sin acentos ni mayusculas */
+  descripciones: string;
+  /** Codigos de barras de los productos vendidos, separados por espacio */
+  codigos: string;
+}
+
+export type VentasFiltro = { alcance: 'hoy' | 'turno' } | { alcance: 'fecha'; fecha: string };
+
+export interface ListaVentas {
+  ventas: VentaDia[];
+  /** Hay mas ventas que las devueltas */
+  recortada: boolean;
 }
 
 export interface LineaDevolvible {
@@ -573,6 +590,59 @@ export interface LineaDevolvible {
 }
 
 export type MetodoReembolso = 'efectivo' | 'tarjeta' | 'transferencia' | 'credito';
+
+export interface LineaVenta {
+  lineaId: number;
+  /** Como sale impresa: nombre historico y presentacion del codigo vendido */
+  descripcion: string;
+  codigo: string | null;
+  /** Articulo comun (Ctrl+P) */
+  comun: boolean;
+  tipoPrecio: TipoPrecio;
+  granel: boolean;
+  unidadClave: string;
+  /** Unidades base por presentacion vendida (24 en una caja de 24) */
+  factor: number;
+  /** En presentaciones, como en el ticket */
+  cantidad: number;
+  precioCentavos: number;
+  descuentoCentavos: number;
+  importeCentavos: number;
+  /** En unidades base, igual que las devoluciones */
+  cantidadDevuelta: number;
+  cantidadDisponible: number;
+}
+
+export interface DevolucionRegistrada {
+  id: number;
+  fecha: string;
+  usuario: string;
+  metodo: MetodoReembolso;
+  motivo: string | null;
+  totalCentavos: number;
+  lineas: { descripcion: string; cantidad: number; granel: boolean; montoCentavos: number }[];
+}
+
+export interface DetalleVenta {
+  ticketId: number;
+  /** null en tickets cancelados antes de cobrarse */
+  folio: number | null;
+  estado: 'cerrado' | 'cancelado';
+  fecha: string;
+  turnoId: number;
+  cajero: string;
+  cliente: string | null;
+  motivoCancelacion: string | null;
+  lineas: LineaVenta[];
+  subtotalCentavos: number;
+  /** Ya incluido en los importes */
+  descuentoCentavos: number;
+  impuestos: { nombre: string; montoCentavos: number }[];
+  totalCentavos: number;
+  pagos: { metodo: MetodoPago | 'vales'; montoCentavos: number; recibidoCentavos: number | null; referencia: string | null }[];
+  cambioCentavos: number;
+  devoluciones: DevolucionRegistrada[];
+}
 
 export interface DevolucionInput {
   ticketId: number;
@@ -927,7 +997,8 @@ export interface PosAPI {
     /** Alterna el precio de mayoreo de la linea (F11) */
     alternarMayoreo(lineaId: number): Promise<TicketVista>;
     agregarComun(input: ArticuloComunInput): Promise<ResultadoAgregar>;
-    ventasDelDia(): Promise<VentaDia[]>;
+    ventasDelDia(filtro: VentasFiltro): Promise<ListaVentas>;
+    detalleVenta(ticketId: number): Promise<DetalleVenta>;
     lineasDevolvibles(ticketId: number): Promise<LineaDevolvible[]>;
     devolver(input: DevolucionInput): Promise<DevolucionResultado>;
   };
