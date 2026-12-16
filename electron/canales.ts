@@ -88,6 +88,9 @@ export const CANAL = {
   respaldoCrear: 'respaldos:crear',
   respaldoListar: 'respaldos:listar',
   respaldoAbrirCarpeta: 'respaldos:abrirCarpeta',
+  respaldoElegirArchivo: 'respaldos:elegirArchivo',
+  respaldoInspeccionar: 'respaldos:inspeccionar',
+  respaldoRestaurar: 'respaldos:restaurar',
 
   configObtener: 'config:obtener',
   configGuardar: 'config:guardar',

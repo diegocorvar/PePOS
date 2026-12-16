@@ -463,6 +463,11 @@ fieldset.panel { min-width: 0; }
 .ruta { padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; user-select: text; }
 .acciones-respaldo { flex-wrap: wrap; }
 .tabla-respaldos { padding: 0; }
+.tabla-respaldos .tabla td.acciones { width: 1%; text-align: right; white-space: nowrap; }
+.tabla-respaldos .tabla .btn { min-height: 40px; padding: 0 12px; font-size: 15px; }
+.resumen-respaldo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0 0 12px; padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-size: 15px; }
+.resumen-respaldo dt { color: var(--texto-2); }
+.resumen-respaldo dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
 /* ---------- F3 Productos: familias, variantes y ficha en 4 bloques ---------- */
 .dos-columnas.catalogo { grid-template-columns: minmax(310px, 38%) minmax(0, 1fr); }

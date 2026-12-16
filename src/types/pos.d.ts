@@ -690,6 +690,18 @@ export interface RespaldoCreado extends Respaldo {
   ruta: string;
 }
 
+/** Contenido de un respaldo ya validado, para confirmar antes de restaurarlo */
+export interface ResumenRespaldo {
+  nombre: string;
+  tamanoBytes: number;
+  productos: number;
+  familias: number;
+  /** Tickets cobrados */
+  tickets: number;
+  /** 'YYYY-MM-DD HH:MM:SS' del ultimo ticket cobrado; null si no hay ventas */
+  ultimoTicketFecha: string | null;
+}
+
 export interface ListadoRespaldos {
   carpeta: string;
   /** Del mas reciente al mas antiguo */
@@ -830,6 +842,12 @@ export interface PosAPI {
     crear(): Promise<RespaldoCreado>;
     listar(): Promise<ListadoRespaldos>;
     abrirCarpeta(): Promise<void>;
+    /** Dialogo nativo para un .db externo; null si se cancela */
+    elegirArchivo(): Promise<string | null>;
+    /** `origen`: nombre de la lista o ruta de elegirArchivo. Valida sin tocar la base activa */
+    inspeccionar(origen: string): Promise<ResumenRespaldo>;
+    /** Reemplaza la base activa (guardando antes una copia) y reinicia PePOS */
+    restaurar(origen: string): Promise<void>;
   };
   config: {
     obtener(): Promise<ConfigApp>;

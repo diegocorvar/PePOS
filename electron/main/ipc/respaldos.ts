@@ -1,7 +1,14 @@
 import { CANAL } from '../../canales';
-import { manejar } from './registro';
+import { manejar, texto } from './registro';
 import { requierePermiso } from '../session';
-import { abrirCarpetaRespaldos, crearRespaldo, listarRespaldos } from '../backups';
+import {
+  abrirCarpetaRespaldos,
+  crearRespaldo,
+  elegirArchivoRespaldo,
+  inspeccionarRespaldo,
+  listarRespaldos,
+  restaurarRespaldo,
+} from '../backups';
 
 export function registrarRespaldos(): void {
   manejar(CANAL.respaldoCrear, () => {
@@ -17,5 +24,20 @@ export function registrarRespaldos(): void {
   manejar(CANAL.respaldoAbrirCarpeta, () => {
     requierePermiso('config.editar');
     return abrirCarpetaRespaldos();
+  });
+
+  manejar(CANAL.respaldoElegirArchivo, () => {
+    requierePermiso('config.editar');
+    return elegirArchivoRespaldo();
+  });
+
+  manejar(CANAL.respaldoInspeccionar, (origen: unknown) => {
+    requierePermiso('config.editar');
+    return inspeccionarRespaldo(texto(origen, 'Respaldo', 1000));
+  });
+
+  manejar(CANAL.respaldoRestaurar, (origen: unknown) => {
+    requierePermiso('config.editar');
+    return restaurarRespaldo(texto(origen, 'Respaldo', 1000));
   });
 }

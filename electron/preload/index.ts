@@ -125,6 +125,9 @@ const api: PosAPI = {
     crear: () => invocar(CANAL.respaldoCrear),
     listar: () => invocar(CANAL.respaldoListar),
     abrirCarpeta: () => invocar(CANAL.respaldoAbrirCarpeta),
+    elegirArchivo: () => invocar(CANAL.respaldoElegirArchivo),
+    inspeccionar: (origen) => invocar(CANAL.respaldoInspeccionar, origen),
+    restaurar: (origen) => invocar(CANAL.respaldoRestaurar, origen),
   },
   config: {
     obtener: () => invocar(CANAL.configObtener),
