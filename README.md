@@ -38,6 +38,51 @@ Cámbiala en **Ajustes → Cambiar mi contraseña** antes de usar el sistema en 
 
 Para empezar de cero en desarrollo, borra `data/pos_dev.db*`.
 
+## Migrar desde Eleventa
+
+El script `etl/migrar_eleventa.py` lleva a PePOS el catálogo, los clientes, los cortes, los movimientos de efectivo,
+las ventas históricas y el kardex de Eleventa. Las decisiones de mapeo y la auditoría se explican en
+[`etl/README.md`](etl/README.md).
+
+**1. En la PC de la tienda, cerrar el día en Eleventa.** Haz el corte, cierra Eleventa y saca el respaldo (`.fdb`).
+Una venta hecha después del respaldo no se migra.
+
+**2. Migrar (en cualquier PC con Python 3.11+ y Firebird 2.5).**
+
+```powershell
+pip install fdb
+Start-Process C:\temp\fb\bin\fbserver.exe -ArgumentList '-a'      # si Firebird no está corriendo
+python etl\migrar_eleventa.py --fdb C:\temp\fb\bin\respaldo.fdb --salida data\pos_eleventa.db
+```
+
+La corrida tarda alrededor de un minuto y deja `data\pos_eleventa.db` junto con `data\pos_eleventa.db.reporte.txt`.
+Antes de seguir, revisa:
+
+- Que la auditoría diga «Diferencia: $0.00» en ventas y 0 en los descuadres de inventario.
+- Las capturas absurdas excluidas.
+- Los `posibles_duplicados` de `etl/catalogo_normalizado.json`.
+
+**Anota la contraseña inicial que imprime al final**: no se guarda en ningún archivo.
+
+**3. Colocar la base en la PC de la tienda.**
+
+1. Instala PePOS con `release\<versión>\PePOS-Setup-<versión>-x64.exe` y ábrelo una vez para que cree `%APPDATA%\PePOS`. Ciérralo.
+2. Si ya existía una base, respáldala: mueve `%APPDATA%\PePOS\pos.db`, `pos.db-wal` y `pos.db-shm` a otra carpeta.
+   No dejes un `-wal` o `-shm` viejo junto a la base nueva.
+3. Copia `pos_eleventa.db` a `%APPDATA%\PePOS\pos.db`. También puedes dejarla en otra ruta y definir la variable de
+   entorno `POS_DB_PATH` con esa ruta.
+4. Abre PePOS y entra como `admin` con la contraseña inicial. Cámbiala de inmediato en **Ajustes → Cambiar mi contraseña**.
+   En **Ajustes**, configura la impresora. Las ventas se registran en la caja de Eleventa cuyo nombre de PC
+   coincide con el de este equipo o, si ninguno coincide, en la primera caja.
+5. Comprueba lo siguiente:
+   - F3 muestra los productos agrupados por marca y familia.
+   - Corte → historial muestra los cortes de Eleventa.
+   - Las gráficas tienen datos.
+   - Una venta de prueba descuenta la existencia.
+
+**4. Abrir el primer turno con el fondo real de la caja** y dejar de usar Eleventa. Si hubo ventas en Eleventa después
+del respaldo, vuelve a migrar desde el paso 1: el script es idempotente y conserva la base anterior como `.bak`.
+
 ## Operación en caja (teclado)
 
 Mapa de teclas idéntico al de Eleventa (Abarrotes PDV), para conservar la memoria muscular.
@@ -96,7 +141,7 @@ electron/preload      contextBridge tipado (window.posAPI)
 electron/db           schema.sql, seed.sql, demo.sql, conexión y repositorios (transacciones ACID)
 electron/services     printer.ts (ESC/POS 58/80 mm, CP850, pulso de cajón)
 src/                  React: pages/ (Caja, Turno, Catálogo, Clientes, Ajustes), components/, utils/format.ts
-etl/                  Migración desde Eleventa (pendiente)
+etl/                  Migración desde Eleventa (Firebird → SQLite) con normalización del catálogo y auditoría
 ```
 
 ## Pendiente
