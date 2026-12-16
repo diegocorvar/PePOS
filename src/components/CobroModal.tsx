@@ -126,6 +126,11 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
     }
   };
 
+  /** Con el cobro en curso no se puede regresar: la venta ya va camino a la base */
+  const cerrar = () => {
+    if (!enCurso.current) onCerrar();
+  };
+
   /** Enter cobra desde cualquier campo; en un boton o en el buscador de clientes conserva su funcion. */
   const enterCobra = (e: globalThis.KeyboardEvent | null): void | false => {
     const destino = e?.target;
@@ -176,12 +181,12 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
     <Modal
       titulo="Cobrar"
       ayuda="↑↓ cambiar campo · F1 cobrar e imprimir · F2 cobrar · Enter cobrar · Esc regresar"
-      onCerrar={onCerrar}
+      onCerrar={cerrar}
       // F1 y F2 se consumen aqui: el modal es el nivel superior del bus y no llegan a la barra de modulos
       atajos={{ F1: () => void cobrar(true), F2: () => void cobrar(false), F12: () => void cobrar(false), Enter: enterCobra }}
       pie={
         <>
-          <button className="btn btn-grande" onMouseDown={sinFoco} onClick={onCerrar}>
+          <button className="btn btn-grande" disabled={enviando} onMouseDown={sinFoco} onClick={cerrar}>
             <kbd>Esc</kbd>Regresar
           </button>
           <button className="btn btn-grande" disabled={enviando} onMouseDown={sinFoco} onClick={() => void cobrar(true)}>

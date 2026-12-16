@@ -202,6 +202,11 @@ export default function CajonAjustes({ impresora, impresoras }: Props) {
         </>
       )}
 
+      {aviso?.tipo === 'error' && (
+        <div className="mensaje error" role="alert">
+          {aviso.texto}
+        </div>
+      )}
       <button className="btn btn-ok btn-grande" disabled={sinCajon || probando} onClick={() => void probar()}>
         <Icono de={Inbox} />
         {probando ? 'Enviando…' : 'Probar apertura del cajón'}
@@ -269,7 +274,7 @@ export default function CajonAjustes({ impresora, impresoras }: Props) {
           {rechazo}
         </div>
       )}
-      {aviso && !capturando && <div className={`mensaje ${aviso.tipo}`}>{aviso.texto}</div>}
+      {aviso?.tipo === 'info' && !capturando && <div className={`mensaje ${aviso.tipo}`}>{aviso.texto}</div>}
     </div>
   );
 }

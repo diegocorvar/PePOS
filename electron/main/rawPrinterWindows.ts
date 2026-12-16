@@ -188,7 +188,13 @@ function descartar(t: Trabajador): void {
 
 /** Arranca el proceso por adelantado para que la primera venta no espere. */
 export function calentarRaw(): void {
-  if (process.platform === 'win32') iniciar();
+  if (process.platform !== 'win32') return;
+  try {
+    iniciar();
+  } catch (error) {
+    // Nunca impide abrir PePOS: el error saldra al imprimir
+    console.error('[raw] no se pudo arrancar', error);
+  }
 }
 
 export function cerrarRaw(): void {
