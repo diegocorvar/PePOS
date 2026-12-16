@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PackagePlus, Tag } from 'lucide-react';
+import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
 import CampoNumero from '../components/CampoNumero';
-import type { MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
+import Icono from '../components/Icono';
+import RapidPriceModal from '../components/RapidPriceModal';
+import RapidStockEntryModal from '../components/RapidStockEntryModal';
+import type { Catalogos, FiltrosFamilias, MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
+import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { mensajeError } from '../utils/ui';
 
 interface Props {
@@ -18,14 +24,39 @@ const TIPOS_KARDEX: Record<string, string> = {
   merma: 'Merma',
 };
 
+/** Producto de la ficha en el formato que usan los modales de captura rapida */
+function aListado(d: ProductoDetalle, c: Catalogos | null): ProductoListado {
+  const unidad = c?.unidades.find((u) => u.id === d.unidadMedidaId);
+  return {
+    id: d.id,
+    nombreCompleto: d.nombreCompleto,
+    codigoPrincipal: d.codigos.find((k) => k.esPrincipal)?.codigoBarras ?? null,
+    tipoVenta: d.tipoVenta,
+    unidadClave: unidad?.clave ?? 'PZA',
+    permiteDecimales: unidad?.permiteDecimales ?? false,
+    controlaInventario: d.controlaInventario,
+    precioCostoCentavos: d.precioCostoCentavos,
+    precioVentaCentavos: d.precioVentaCentavos,
+    inventarioActual: d.inventarioActual,
+    inventarioMinimo: d.inventarioMinimo,
+    activo: d.activo,
+  };
+}
+
+type ModalRapido = { tipo: 'precios' | 'entrada'; producto: ProductoListado | null };
+
 /** F4 Inventario: entradas de compra, ajustes de existencia y kardex por producto. */
 export default function InventarioPage({ sesion }: Props) {
   const puedeAjustar = sesion.permisos.includes('inventario.ajustar');
-  const [texto, setTexto] = useState('');
+  const puedeEditar = sesion.permisos.includes('productos.editar');
+  const [filtros, setFiltros] = useState<FiltrosFamilias>(FILTROS_INICIALES);
+  const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [lista, setLista] = useState<ProductoListado[]>([]);
+  const [conteo, setConteo] = useState({ coinciden: 0, total: 0 });
   const [sel, setSel] = useState(0);
   /** Texto al que corresponde `lista` (Enter no debe elegir un resultado de una busqueda anterior) */
   const [consultado, setConsultado] = useState('');
+  const [modal, setModal] = useState<ModalRapido | null>(null);
   const [detalle, setDetalle] = useState<ProductoDetalle | null>(null);
   const [kardex, setKardex] = useState<MovimientoKardex[]>([]);
   const [cantidad, setCantidad] = useState('');
@@ -38,27 +69,57 @@ export default function InventarioPage({ sesion }: Props) {
   const buscador = useRef<HTMLInputElement>(null);
   const campoCantidad = useRef<HTMLInputElement>(null);
   const consulta = useRef(0);
+  const filtrosActuales = useRef(filtros);
+  filtrosActuales.current = filtros;
+  const texto = filtros.texto;
+  /** Producto abierto en la ficha: tras recargar la lista el resaltado lo sigue aunque cambie de posicion */
+  const detalleId = useRef<number | null>(null);
+
+  useEffect(() => {
+    window.posAPI.productos.catalogos().then(setCatalogos).catch((e) => setError(mensajeError(e)));
+  }, []);
 
   useEffect(() => {
     const id = ++consulta.current;
     const t = window.setTimeout(() => {
       window.posAPI.productos
-        .listar(texto)
+        .listar(filtros)
         .then((r) => {
           if (id !== consulta.current) return;
-          setLista(r);
-          setConsultado(texto);
+          setLista(r.productos);
+          setConteo({ coinciden: r.coinciden, total: r.total });
+          setConsultado(filtros.texto);
           setSel(0);
         })
         .catch((e) => setError(mensajeError(e)));
     }, 150);
     return () => window.clearTimeout(t);
-  }, [texto]);
+  }, [filtros]);
+
+  /** Recarga la lista conservando la seleccion (tras una entrada, un ajuste o un modal de captura rapida) */
+  const refrescarLista = useCallback(async () => {
+    try {
+      const r = await window.posAPI.productos.listar(filtrosActuales.current);
+      setLista(r.productos);
+      setConteo({ coinciden: r.coinciden, total: r.total });
+      setSel((actual) => {
+        const i = r.productos.findIndex((p) => p.id === detalleId.current);
+        return i >= 0 ? i : Math.min(actual, Math.max(r.productos.length - 1, 0));
+      });
+    } catch (e) {
+      setError(mensajeError(e));
+    }
+  }, []);
+
+  const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
+    setFiltros((f) => ({ ...f, [campo]: valor }));
+  const hayFiltros = hayFiltrosActivos(filtros);
 
   const abrir = useCallback(async (id: number) => {
     try {
       const [d, k] = await Promise.all([window.posAPI.productos.obtener(id), window.posAPI.productos.kardex(id)]);
       setDetalle(d);
+      detalleId.current = d.id;
       setKardex(k);
       setExistencia(String(d.inventarioActual));
       setCosto(d.precioCostoCentavos > 0 ? centavosATexto(d.precioCostoCentavos) : '');
@@ -78,10 +139,21 @@ export default function InventarioPage({ sesion }: Props) {
       const d = await fn();
       setInfo(mensaje);
       await abrir(d.id);
-      void window.posAPI.productos.listar(texto).then(setLista);
+      void refrescarLista();
     } catch (e) {
       setError(mensajeError(e));
     }
+  };
+
+  const cerrarModal = (huboCambios: boolean) => {
+    setModal(null);
+    if (huboCambios) {
+      setError(null);
+      setInfo(null);
+      void refrescarLista();
+      if (detalle) void abrir(detalle.id);
+    }
+    window.setTimeout(() => buscador.current?.focus(), 0);
   };
 
   const registrarEntrada = () => {
@@ -106,12 +178,28 @@ export default function InventarioPage({ sesion }: Props) {
   return (
     <div className="dos-columnas">
       <section className="columna">
+        {(puedeEditar || puedeAjustar) && (
+          <div className="fila acciones-rapidas">
+            {puedeEditar && (
+              <button className="btn btn-grande" onClick={() => setModal({ tipo: 'precios', producto: null })}>
+                <Icono de={Tag} tono="acento" />
+                Cambiar precios
+              </button>
+            )}
+            {puedeAjustar && (
+              <button className="btn btn-grande" onClick={() => setModal({ tipo: 'entrada', producto: null })}>
+                <Icono de={PackagePlus} tono="acento" />
+                Entrada rápida
+              </button>
+            )}
+          </div>
+        )}
         <input
           ref={buscador}
           autoFocus
           placeholder="Buscar producto por marca, nombre, presentación o código…"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
+          value={filtros.texto}
+          onChange={(e) => fijarFiltro('texto', e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
@@ -125,16 +213,33 @@ export default function InventarioPage({ sesion }: Props) {
             }
           }}
         />
+        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} />
+        {hayFiltros && (
+          <EstadoFiltros
+            mostrados={lista.length}
+            coinciden={conteo.coinciden}
+            total={conteo.total}
+            onLimpiar={() => setFiltros(sinFiltros)}
+          />
+        )}
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
           <table className="tabla">
             <thead>
               <tr>
                 <th>Producto</th>
+                <th className="num">Precio</th>
                 <th className="num">Existencia</th>
                 <th className="num">Mínimo</th>
               </tr>
             </thead>
             <tbody>
+              {lista.length === 0 && (
+                <tr className="fila-vacia">
+                  <td colSpan={4} className="vacio">
+                    {hayFiltros ? 'Sin coincidencias' : 'Todavía no hay productos'}
+                  </td>
+                </tr>
+              )}
               {lista.map((p, i) => (
                 <tr
                   key={p.id}
@@ -144,7 +249,15 @@ export default function InventarioPage({ sesion }: Props) {
                     void abrir(p.id);
                   }}
                 >
-                  <td>{p.nombreCompleto}</td>
+                  <td className={p.activo ? undefined : 'tenue'}>
+                    {p.nombreCompleto}
+                    {!p.activo && <span className="insignia">inactivo</span>}
+                    <div className="sub">{p.codigoPrincipal ?? 'sin código'}</div>
+                  </td>
+                  <td className="num">
+                    {formatoMoneda(p.precioVentaCentavos)}
+                    {p.tipoVenta === 'granel' ? `/${p.unidadClave}` : ''}
+                  </td>
                   <td className={`num${p.inventarioActual <= p.inventarioMinimo ? ' aviso-texto' : ''}`}>
                     {formatoCantidad(p.inventarioActual, p.tipoVenta === 'granel')}
                   </td>
@@ -163,7 +276,23 @@ export default function InventarioPage({ sesion }: Props) {
           <>
             <div className="panel seccion">
               <h2>{detalle.nombreCompleto}</h2>
-              <div className="cobro-resumen">
+              {(puedeEditar || (puedeAjustar && detalle.controlaInventario)) && (
+                <div className="fila acciones-rapidas">
+                  {puedeEditar && (
+                    <button className="btn" onClick={() => setModal({ tipo: 'precios', producto: aListado(detalle, catalogos) })}>
+                      <Icono de={Tag} tono="acento" />
+                      Cambiar precio
+                    </button>
+                  )}
+                  {puedeAjustar && detalle.controlaInventario && (
+                    <button className="btn" onClick={() => setModal({ tipo: 'entrada', producto: aListado(detalle, catalogos) })}>
+                      <Icono de={PackagePlus} tono="acento" />
+                      Agregar entrada
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="cobro-resumen tres">
                 <div className="caja-dato">
                   <div className="etiqueta">Existencia</div>
                   <div className="valor">{formatoCantidad(detalle.inventarioActual, detalle.tipoVenta === 'granel')}</div>
@@ -171,6 +300,10 @@ export default function InventarioPage({ sesion }: Props) {
                 <div className="caja-dato">
                   <div className="etiqueta">Costo actual</div>
                   <div className="valor">{formatoMoneda(detalle.precioCostoCentavos)}</div>
+                </div>
+                <div className="caja-dato">
+                  <div className="etiqueta">Precio de venta</div>
+                  <div className="valor">{formatoMoneda(detalle.precioVentaCentavos)}</div>
                 </div>
               </div>
             </div>
@@ -240,6 +373,8 @@ export default function InventarioPage({ sesion }: Props) {
         )}
         {!detalle && error && <div className="mensaje error">{error}</div>}
       </section>
+      {modal?.tipo === 'precios' && <RapidPriceModal inicial={modal.producto} onCerrar={cerrarModal} />}
+      {modal?.tipo === 'entrada' && <RapidStockEntryModal inicial={modal.producto} onCerrar={cerrarModal} />}
     </div>
   );
 }
