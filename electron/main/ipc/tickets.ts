@@ -21,8 +21,7 @@ import {
 } from '../../db/repositories/tickets';
 import { lineasDevolvibles, registrarDevolucion } from '../../db/repositories/devoluciones';
 import { contextoVenta, requierePermiso, requiereTurno, requiereUsuario } from '../session';
-import { obtenerConfig } from '../config';
-import { abrirCajon, impresoraConfigurada, imprimirTicket } from '../impresion';
+import { abrirCajon, imprimirTicket } from '../impresion';
 import { ajustesCajon } from '../cajon';
 import type { CobroResultado, DevolucionInput, MetodoPago, MetodoReembolso, PagoInput } from '../../../src/types/pos';
 
@@ -95,31 +94,32 @@ export function registrarTickets(): void {
       contextoVenta(),
     );
 
-    // La venta ya esta confirmada en la BD; impresion y cajon son efectos posteriores.
-    let avisoImpresion: string | null = null;
-    try {
-      const { impresora } = obtenerConfig();
+    // La venta ya esta confirmada en la BD; cajon e impresion son efectos posteriores.
+    // Agrupados por motivo: si cajon e impresora son el mismo equipo, el motivo no se repite
+    const fallos = new Map<string, string[]>();
+    const intentar = async (que: string, fn: () => Promise<unknown>) => {
+      try {
+        await fn();
+      } catch (error) {
+        const motivo = error instanceof Error ? error.message : String(error);
+        fallos.set(motivo, [...(fallos.get(motivo) ?? []), que]);
+      }
+    };
+    // Primero el cajon: el cajero cuenta el cambio mientras sale el ticket
+    await intentar('no se abrió el cajón', async () => {
       const cajon = ajustesCajon();
       const conEfectivo = pagos.some((p) => p.metodo === 'efectivo' && p.montoCentavos > 0);
-      const conPulso = cajon.aperturaAuto === 'al_cobrar' && (conEfectivo || !cajon.soloEfectivo);
-      // Si se imprime, el pulso viaja en el mismo documento que el ticket
-      if (i.imprimir === true) {
-        if (impresora.tipo === 'ninguna') {
-          if (conPulso) await abrirCajon();
-          throw new Error('no hay impresora configurada');
-        }
-        await imprimirTicket(r.ticketId, conPulso);
-      } else if (conPulso) await abrirCajon();
-    } catch (error) {
-      avisoImpresion = `Venta registrada, pero falló la impresora o el cajón: ${error instanceof Error ? error.message : String(error)}`;
-    }
-    return { ...r, avisoImpresion };
+      if (cajon.modelo === 'ninguno' || cajon.aperturaAuto !== 'al_cobrar' || (cajon.soloEfectivo && !conEfectivo)) return;
+      await abrirCajon();
+    });
+    if (i.imprimir === true) await intentar('no se imprimió el ticket', () => imprimirTicket(r.ticketId));
+    const aviso = [...fallos].map(([motivo, que]) => `${que.join(' ni ')}: ${motivo}`).join('; ');
+    return { ...r, avisoImpresion: aviso ? `Venta ${r.folio} registrada, pero ${aviso}` : null };
   });
 
   manejar(CANAL.ticketReimprimir, async (ticketId: unknown) => {
     requiereUsuario();
-    if (!impresoraConfigurada()) throw new Error('No hay impresora configurada (Ajustes)');
-    await imprimirTicket(entero(ticketId, 'Ticket'), false);
+    await imprimirTicket(entero(ticketId, 'Ticket'));
   });
 
   manejar(CANAL.ticketUltimoCerrado, () => ultimoTicketCerrado(requiereTurno().id));

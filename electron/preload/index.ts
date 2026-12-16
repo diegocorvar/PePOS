@@ -122,10 +122,17 @@ const api: PosAPI = {
   },
   caja: {
     abrirCajon: () => invocar(CANAL.cajaAbrirCajon),
-    imprimirPrueba: () => invocar(CANAL.cajaImprimirPrueba),
     abrirCajonAlCobrar: (ticketId) => invocar(CANAL.cajaAbrirCajonCobro, ticketId),
     ajustesCajon: () => invocar(CANAL.cajaAjustesCajon),
     guardarAjustesCajon: (ajustes) => invocar(CANAL.cajaGuardarAjustesCajon, ajustes),
+    probarCajon: () => invocar(CANAL.cajonProbar),
+    puertosSerie: () => invocar(CANAL.cajonPuertos),
+  },
+  impresoras: {
+    listar: () => invocar(CANAL.impresorasListar),
+    ajustes: () => invocar(CANAL.impresorasAjustes),
+    guardarAjustes: (ajustes) => invocar(CANAL.impresorasGuardarAjustes, ajustes),
+    probarTicket: () => invocar(CANAL.impresorasProbarTicket),
   },
   respaldos: {
     crear: () => invocar(CANAL.respaldoCrear),

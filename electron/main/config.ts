@@ -1,5 +1,6 @@
-// Configuracion local de la estacion (impresora, datos del negocio) en
-// userData/config.json. No va en la BD: es propia de cada PC/caja.
+// Configuracion local de la estacion (datos del negocio, GPU) en userData/config.json.
+// La impresora y el cajon viven en la tabla `ajustes`; `impresora` se conserva aqui
+// solo para heredar la configuracion anterior.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigApp, ConfigImpresora, ConfigNegocio } from '../../src/types/pos';
@@ -16,7 +17,6 @@ const DEFAULT: ConfigApp = {
     tipo: 'ninguna',
     destino: '',
     anchoPapel: 58,
-    imprimirAutomatico: true,
     abrirCajonConEfectivo: true,
     cortarPapel: true,
   },
@@ -51,7 +51,6 @@ export function normalizarConfig(entrada: unknown): ConfigApp {
       tipo: tipos.includes(i.tipo as ConfigImpresora['tipo']) ? (i.tipo as ConfigImpresora['tipo']) : 'ninguna',
       destino: texto(i.destino, '', 260).trim(),
       anchoPapel: i.anchoPapel === 80 ? 80 : 58,
-      imprimirAutomatico: booleano(i.imprimirAutomatico, DEFAULT.impresora.imprimirAutomatico),
       abrirCajonConEfectivo: booleano(i.abrirCajonConEfectivo, DEFAULT.impresora.abrirCajonConEfectivo),
       cortarPapel: booleano(i.cortarPapel, DEFAULT.impresora.cortarPapel),
     },
