@@ -9,7 +9,8 @@ import { mensajeError } from '../../utils/ui';
 /** Configuracion > Respaldos: respaldo manual, carpeta, lista de los dias conservados y restauracion. */
 export default function Respaldos() {
   const [datos, setDatos] = useState<ListadoRespaldos | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [tarea, setTarea] = useState<'respaldo' | 'revision' | null>(null);
+  const ocupado = tarea !== null;
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [restaurando, setRestaurando] = useState(false);
@@ -35,7 +36,7 @@ export default function Respaldos() {
   }, [aviso]);
 
   const respaldar = async () => {
-    setOcupado(true);
+    setTarea('respaldo');
     setError(null);
     setAviso(null);
     try {
@@ -45,7 +46,7 @@ export default function Respaldos() {
     } catch (e) {
       setError(mensajeError(e));
     } finally {
-      setOcupado(false);
+      setTarea(null);
     }
   };
 
@@ -56,11 +57,12 @@ export default function Respaldos() {
 
   /** Valida el archivo, muestra su contenido y, si se confirma, lo restaura (PePOS se reinicia). */
   const restaurar = async (origen: string) => {
-    setOcupado(true);
+    setTarea('revision');
     setError(null);
     setAviso(null);
     try {
       const r = await window.posAPI.respaldos.inspeccionar(origen);
+      setTarea(null);
       const ok = await confirmar({
         titulo: 'Restaurar respaldo',
         mensaje: (
@@ -85,13 +87,14 @@ export default function Respaldos() {
         peligro: true,
       });
       if (!ok) return;
+      setTarea('revision');
       setRestaurando(true);
       await window.posAPI.respaldos.restaurar(origen);
     } catch (e) {
       setRestaurando(false);
       setError(mensajeError(e));
     } finally {
-      setOcupado(false);
+      setTarea(null);
     }
   };
 
@@ -109,6 +112,7 @@ export default function Respaldos() {
     <div className="pagina-scroll">
       <div className="seccion ancho-ajustes">
         {error && <div className="mensaje error">{error}</div>}
+        {tarea === 'revision' && !restaurando && <div className="mensaje info">Revisando el archivo…</div>}
         {restaurando && <div className="mensaje aviso">Restaurando… PePOS se reiniciará en un momento.</div>}
 
         <div className="panel seccion">
@@ -124,8 +128,8 @@ export default function Respaldos() {
           </div>
           <div className="fila acciones-respaldo">
             <button className="btn btn-ok btn-grande fijo" disabled={ocupado} onClick={() => void respaldar()}>
-              <Icono de={ocupado ? LoaderCircle : DatabaseBackup} />
-              {ocupado ? 'Respaldando…' : 'Hacer respaldo ahora'}
+              <Icono de={tarea === 'respaldo' ? LoaderCircle : DatabaseBackup} />
+              {tarea === 'respaldo' ? 'Respaldando…' : 'Hacer respaldo ahora'}
             </button>
             <button className="btn btn-grande fijo" onClick={abrirCarpeta}>
               <Icono de={FolderOpen} />
