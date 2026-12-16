@@ -27,6 +27,7 @@ export const CANAL = {
   productoKardex: 'productos:kardex',
   productoCatalogos: 'productos:catalogos',
   productoEntradaCompra: 'productos:entrada-compra',
+  productoCambiarPrecios: 'productos:cambiar-precios',
 
   ticketObtener: 'tickets:obtener',
   ticketNuevo: 'tickets:nuevo',

@@ -3,12 +3,13 @@ import { entero, manejar, numero, objeto, texto } from './registro';
 import {
   ajustarInventario,
   buscarProductos,
+  cambiarPrecios,
   catalogos,
   crearDepartamento,
   crearMarca,
   guardarProducto,
   listarFamilias,
-  listarProductos,
+  listarInventario,
   obtenerProducto,
   productosAccesoRapido,
   registrarEntradaCompra,
@@ -100,7 +101,7 @@ export function registrarProductos(): void {
 
   manejar(CANAL.productoListar, (q: unknown) => {
     requierePermiso('productos.ver');
-    return listarProductos(texto(q, 'Busqueda', 100));
+    return listarInventario(validarFiltros(q));
   });
 
   manejar(CANAL.productoListarFamilias, (q: unknown) => {
@@ -144,6 +145,11 @@ export function registrarProductos(): void {
       texto(nota ?? '', 'Nota', 200),
       u.id,
     );
+  });
+
+  manejar(CANAL.productoCambiarPrecios, (id: unknown, costo: unknown, venta: unknown) => {
+    requierePermiso('productos.editar');
+    return cambiarPrecios(entero(id, 'Producto'), entero(costo, 'Costo'), entero(venta, 'Precio de venta'));
   });
 
   manejar(CANAL.productoKardex, (id: unknown) => {
