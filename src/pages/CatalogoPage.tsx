@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Barcode,
   ChevronDown,
   ChevronRight,
@@ -18,14 +20,47 @@ import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
   Catalogos,
   FamiliaListado,
+  FiltrosFamilias,
   MovimientoKardex,
   OpcionCatalogo,
+  OrdenFamilias,
   ProductoDetalle,
   ProductoGuardarInput,
   Sesion,
   TipoVenta,
   VarianteResumen,
 } from '../types/pos';
+
+const FILTROS_INICIALES: FiltrosFamilias = {
+  texto: '',
+  marcaId: null,
+  departamentoId: null,
+  proveedorId: null,
+  unidadId: null,
+  tipoVenta: null,
+  orden: 'nombre',
+  descendente: false,
+};
+
+const ORDENES: { clave: OrdenFamilias; etiqueta: string }[] = [
+  { clave: 'nombre', etiqueta: 'Nombre (A–Z)' },
+  { clave: 'marca', etiqueta: 'Marca' },
+  { clave: 'departamento', etiqueta: 'Departamento' },
+  { clave: 'proveedor', etiqueta: 'Proveedor' },
+  { clave: 'precio', etiqueta: 'Precio' },
+  { clave: 'unidad', etiqueta: 'Unidad' },
+  { clave: 'tipoVenta', etiqueta: 'Tipo de venta' },
+  { clave: 'existencia', etiqueta: 'Existencia' },
+];
+
+const TIPOS_VENTA: { clave: TipoVenta; etiqueta: string }[] = [
+  { clave: 'unidad', etiqueta: 'Unidad' },
+  { clave: 'granel', etiqueta: 'Granel' },
+  { clave: 'paquete', etiqueta: 'Paquete' },
+];
+
+/** <select> de filtro: el valor vacio es "todos" (null) */
+const idONulo = (v: string): number | null => (v === '' ? null : Number(v));
 import {
   centavosATexto,
   compararTexto,
@@ -260,8 +295,9 @@ export default function CatalogoPage({ sesion }: Props) {
   const soloLectura = !puedeEditar;
 
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
-  const [busqueda, setBusqueda] = useState('');
+  const [filtros, setFiltros] = useState<FiltrosFamilias>(FILTROS_INICIALES);
   const [familias, setFamilias] = useState<FamiliaListado[]>([]);
+  const [conteo, setConteo] = useState({ coinciden: 0, total: 0 });
   const [expandidas, setExpandidas] = useState<Set<number>>(() => new Set());
   const [form, setForm] = useState<Formulario | null>(null);
   const [base, setBase] = useState('');
@@ -283,15 +319,19 @@ export default function CatalogoPage({ sesion }: Props) {
   const ultimoCampo = useRef<HTMLElement | null>(null);
   const { confirmar, dialogo } = usarConfirmacion();
 
-  const listar = useCallback(async (texto: string) => {
+  const filtrosActuales = useRef(filtros);
+  filtrosActuales.current = filtros;
+
+  const listar = useCallback(async (f: FiltrosFamilias) => {
     const id = ++consulta.current;
     try {
-      const r = await window.posAPI.productos.listarFamilias(texto);
+      const r = await window.posAPI.productos.listarFamilias(f);
       if (id !== consulta.current) return; // llego tarde: ya hay una busqueda mas nueva
-      setFamilias(r);
+      setFamilias(r.familias);
+      setConteo({ coinciden: r.coinciden, total: r.total });
       // Al buscar ("mango") se despliegan las familias para ver la variante que coincide
-      if (texto.trim() !== '') {
-        setExpandidas(new Set(r.filter((f) => f.variantes.length > 1).slice(0, 12).map((f) => f.familiaId)));
+      if (f.texto.trim() !== '') {
+        setExpandidas(new Set(r.familias.filter((x) => x.variantes.length > 1).slice(0, 12).map((x) => x.familiaId)));
       }
     } catch (e) {
       setError(mensajeError(e));
@@ -303,9 +343,9 @@ export default function CatalogoPage({ sesion }: Props) {
   }, []);
 
   useEffect(() => {
-    const t = window.setTimeout(() => void listar(busqueda), 180);
+    const t = window.setTimeout(() => void listar(filtros), 180);
     return () => window.clearTimeout(t);
-  }, [busqueda, listar]);
+  }, [filtros, listar]);
 
   useEffect(() => {
     if (!enfocar) return;
@@ -407,7 +447,7 @@ export default function CatalogoPage({ sesion }: Props) {
       const d = await window.posAPI.productos.guardar(entrada);
       await abrir(d.id, false);
       setInfo(form.id ? 'Cambios guardados' : form.familiaId ? `Variante agregada: ${d.nombreCompleto}` : `Producto creado: ${d.nombreCompleto}`);
-      void listar(busqueda);
+      void listar(filtrosActuales.current);
     } catch (e) {
       setError(mensajeError(e));
     } finally {
@@ -426,7 +466,7 @@ export default function CatalogoPage({ sesion }: Props) {
       setNotaAjuste('');
       await abrir(detalle.id, false);
       setInfo('Inventario ajustado');
-      void listar(busqueda);
+      void listar(filtrosActuales.current);
     } catch (e) {
       setError(mensajeError(e));
     }
@@ -499,6 +539,18 @@ export default function CatalogoPage({ sesion }: Props) {
   const esPaquete = form?.tipoVenta === 'paquete';
   const verInventario = detalle !== null && form?.id === detalle.id && detalle.controlaInventario;
 
+  const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
+    setFiltros((f) => ({ ...f, [campo]: valor }));
+  /** Busqueda o filtros activos (el orden por si solo no cuenta) */
+  const hayFiltros =
+    filtros.texto.trim() !== '' ||
+    filtros.marcaId !== null ||
+    filtros.departamentoId !== null ||
+    filtros.proveedorId !== null ||
+    filtros.unidadId !== null ||
+    filtros.tipoVenta !== null;
+  const limpiarFiltros = () => setFiltros((f) => ({ ...FILTROS_INICIALES, orden: f.orden, descendente: f.descendente }));
+
   const precioCelda = (centavos: number, tipo: TipoVenta, unidadClave: string) =>
     `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;
 
@@ -516,8 +568,8 @@ export default function CatalogoPage({ sesion }: Props) {
           <input
             autoFocus
             placeholder="Buscar por nombre, marca, sabor o código…"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
+            value={filtros.texto}
+            onChange={(e) => fijarFiltro('texto', e.target.value)}
           />
           {puedeEditar && (
             <button className="btn btn-ok fijo" onClick={() => void nuevo()}>
@@ -526,6 +578,113 @@ export default function CatalogoPage({ sesion }: Props) {
             </button>
           )}
         </div>
+        <div className="filtros-lista">
+          <select
+            aria-label="Marca"
+            title="Filtrar por marca"
+            className={filtros.marcaId !== null ? 'activo' : undefined}
+            value={filtros.marcaId ?? ''}
+            onChange={(e) => fijarFiltro('marcaId', idONulo(e.target.value))}
+          >
+            <option value="">Marca: todas</option>
+            {catalogos?.marcas.map((m) => (
+              <option key={m.id} value={m.id}>
+                Marca: {m.nombre}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Departamento"
+            title="Filtrar por departamento"
+            className={filtros.departamentoId !== null ? 'activo' : undefined}
+            value={filtros.departamentoId ?? ''}
+            onChange={(e) => fijarFiltro('departamentoId', idONulo(e.target.value))}
+          >
+            <option value="">Departamento: todos</option>
+            {catalogos?.departamentos.map((d) => (
+              <option key={d.id} value={d.id}>
+                Departamento: {d.nombre}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Proveedor"
+            title="Filtrar por proveedor"
+            className={filtros.proveedorId !== null ? 'activo' : undefined}
+            value={filtros.proveedorId ?? ''}
+            onChange={(e) => fijarFiltro('proveedorId', idONulo(e.target.value))}
+          >
+            <option value="">Proveedor: todos</option>
+            {catalogos?.proveedores.map((p) => (
+              <option key={p.id} value={p.id}>
+                Proveedor: {p.nombre}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Unidad"
+            title="Filtrar por unidad de medida"
+            className={filtros.unidadId !== null ? 'activo' : undefined}
+            value={filtros.unidadId ?? ''}
+            onChange={(e) => fijarFiltro('unidadId', idONulo(e.target.value))}
+          >
+            <option value="">Unidad: todas</option>
+            {catalogos?.unidades.map((u) => (
+              <option key={u.id} value={u.id}>
+                Unidad: {u.clave} · {u.nombre}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Tipo de venta"
+            title="Filtrar por tipo de venta"
+            className={filtros.tipoVenta !== null ? 'activo' : undefined}
+            value={filtros.tipoVenta ?? ''}
+            onChange={(e) => fijarFiltro('tipoVenta', (e.target.value || null) as TipoVenta | null)}
+          >
+            <option value="">Tipo de venta: todos</option>
+            {TIPOS_VENTA.map((t) => (
+              <option key={t.clave} value={t.clave}>
+                Tipo de venta: {t.etiqueta}
+              </option>
+            ))}
+          </select>
+          <div className="grupo-orden">
+            <select
+              aria-label="Ordenar por"
+              title="Ordenar por"
+              value={filtros.orden}
+              onChange={(e) => fijarFiltro('orden', e.target.value as OrdenFamilias)}
+            >
+              {ORDENES.map((o) => (
+                <option key={o.clave} value={o.clave}>
+                  Ordenar: {o.etiqueta}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn"
+              title={filtros.descendente ? 'Descendente (clic para ascendente)' : 'Ascendente (clic para descendente)'}
+              aria-label={filtros.descendente ? 'Orden descendente' : 'Orden ascendente'}
+              onClick={() => fijarFiltro('descendente', !filtros.descendente)}
+            >
+              <Icono de={filtros.descendente ? ArrowDown : ArrowUp} tono="acento" />
+            </button>
+          </div>
+        </div>
+        {hayFiltros && (
+          <div className="estado-filtros">
+            <span>
+              {familias.length < conteo.coinciden
+                ? `Mostrando ${familias.length} de ${conteo.coinciden} coincidencias · ${conteo.total} productos`
+                : `Mostrando ${conteo.coinciden} de ${conteo.total} productos`}
+            </span>
+            <button className="btn" onClick={limpiarFiltros}>
+              <Icono de={X} />
+              Limpiar filtros
+            </button>
+          </div>
+        )}
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
           <table className="tabla tabla-familias">
             <thead>
@@ -539,7 +698,7 @@ export default function CatalogoPage({ sesion }: Props) {
               {familias.length === 0 && (
                 <tr className="fila-vacia">
                   <td colSpan={3} className="vacio">
-                    {busqueda.trim() ? 'Sin coincidencias' : 'Todavía no hay productos'}
+                    {hayFiltros ? 'Sin coincidencias' : 'Todavía no hay productos'}
                   </td>
                 </tr>
               )}

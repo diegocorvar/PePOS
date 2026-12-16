@@ -436,6 +436,14 @@ fieldset.panel { min-width: 0; }
 .tabla-familias tr.fila-familia.contiene-sel strong { color: var(--acento); }
 .tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
 .tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
+.filtros-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.filtros-lista select { height: 36px; font-size: 14px; padding: 0 8px; min-width: 0; text-overflow: ellipsis; }
+.filtros-lista select.activo { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.grupo-orden { display: flex; gap: 6px; min-width: 0; }
+.grupo-orden select { flex: 1; }
+.grupo-orden .btn { flex: 0 0 44px; min-height: 36px; padding: 0; }
+.estado-filtros { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--texto-2); }
+.estado-filtros .btn { min-height: 30px; padding: 0 10px; font-size: 13px; }
 .insignia.variantes { background: var(--acento-suave); color: var(--acento); }
 .insignia.pendiente { background: var(--aviso-suave); color: var(--aviso); font-size: 12px; padding: 3px 8px; }
 

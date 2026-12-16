@@ -15,7 +15,7 @@ import {
 } from '../../db/repositories/productos';
 import { kardexProducto } from '../../db/repositories/inventario';
 import { requierePermiso, requiereUsuario } from '../session';
-import type { CodigoProducto, ProductoGuardarInput, TipoVenta } from '../../../src/types/pos';
+import type { CodigoProducto, FiltrosFamilias, OrdenFamilias, ProductoGuardarInput, TipoVenta } from '../../../src/types/pos';
 
 function validarProducto(v: unknown): ProductoGuardarInput {
   const p = objeto<Record<string, unknown>>(v, 'Producto');
@@ -65,6 +65,28 @@ function validarProducto(v: unknown): ProductoGuardarInput {
   };
 }
 
+const ORDENES: OrdenFamilias[] = ['nombre', 'marca', 'departamento', 'proveedor', 'precio', 'unidad', 'tipoVenta', 'existencia'];
+const TIPOS_VENTA: TipoVenta[] = ['unidad', 'granel', 'paquete'];
+
+function validarFiltros(v: unknown): FiltrosFamilias {
+  const f = objeto<Record<string, unknown>>(v, 'Filtros');
+  const id = (x: unknown, campo: string): number | null => (x === null || x === undefined ? null : entero(x, campo));
+  const tipo = f.tipoVenta === null || f.tipoVenta === undefined ? null : (texto(f.tipoVenta, 'Tipo de venta', 10) as TipoVenta);
+  if (tipo !== null && !TIPOS_VENTA.includes(tipo)) throw new Error('Tipo de venta inválido');
+  const orden = f.orden === undefined ? 'nombre' : (texto(f.orden, 'Orden', 20) as OrdenFamilias);
+  if (!ORDENES.includes(orden)) throw new Error('Criterio de orden inválido');
+  return {
+    texto: texto(f.texto ?? '', 'Busqueda', 100),
+    marcaId: id(f.marcaId, 'Marca'),
+    departamentoId: id(f.departamentoId, 'Departamento'),
+    proveedorId: id(f.proveedorId, 'Proveedor'),
+    unidadId: id(f.unidadId, 'Unidad'),
+    tipoVenta: tipo,
+    orden,
+    descendente: f.descendente === true,
+  };
+}
+
 export function registrarProductos(): void {
   manejar(CANAL.productoBuscar, (q: unknown) => {
     requiereUsuario();
@@ -83,7 +105,7 @@ export function registrarProductos(): void {
 
   manejar(CANAL.productoListarFamilias, (q: unknown) => {
     requierePermiso('productos.ver');
-    return listarFamilias(texto(q, 'Busqueda', 100));
+    return listarFamilias(validarFiltros(q));
   });
 
   manejar(CANAL.productoCrearMarca, (nombre: unknown) => {
