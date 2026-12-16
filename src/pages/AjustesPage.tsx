@@ -1,24 +1,18 @@
 import { useEffect, useState } from 'react';
-import CajonAjustes from '../components/ajustes/CajonAjustes';
+import ImpresoraYCajon from '../components/ajustes/ImpresoraYCajon';
 import Respaldos from '../components/ajustes/Respaldos';
-import type { ConfigApp, InfoApp, Sesion, TipoImpresora } from '../types/pos';
+import type { ConfigApp, InfoApp, Sesion } from '../types/pos';
 import { mensajeError } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
 }
 
-const AYUDA_DESTINO: Record<TipoImpresora, string> = {
-  ninguna: '',
-  windows: 'Comparte la impresora en Windows y escribe su ruta, ej. \\\\localhost\\TICKETS',
-  red: 'IP y puerto de la impresora Ethernet, ej. 192.168.1.50:9100',
-  archivo: 'Ruta de un archivo donde se guardan los bytes (pruebas sin impresora)',
-};
-
-type Pestana = 'general' | 'respaldos';
+type Pestana = 'general' | 'dispositivos' | 'respaldos';
 
 const PESTANAS: { id: Pestana; etiqueta: string }[] = [
   { id: 'general', etiqueta: 'General' },
+  { id: 'dispositivos', etiqueta: 'Impresora y cajón' },
   { id: 'respaldos', etiqueta: 'Respaldos' },
 ];
 
@@ -66,9 +60,7 @@ export default function AjustesPage({ sesion }: Props) {
   if (!config) return <div className="pagina-scroll">{mensaje && <div className="mensaje error">{mensaje.texto}</div>}</div>;
 
   const neg = config.negocio;
-  const imp = config.impresora;
   const fijarNegocio = (c: Partial<ConfigApp['negocio']>) => setConfig({ ...config, negocio: { ...neg, ...c } });
-  const fijarImpresora = (c: Partial<ConfigApp['impresora']>) => setConfig({ ...config, impresora: { ...imp, ...c } });
 
   const general = (
     <div className="pagina-scroll">
@@ -104,80 +96,17 @@ export default function AjustesPage({ sesion }: Props) {
             </div>
 
             <div className="panel seccion">
-              <h2>Impresora de tickets y cajón (ESC/POS)</h2>
-              <div className="rejilla-3">
-                <label className="campo">
-                  <span>Conexión</span>
-                  <select value={imp.tipo} onChange={(e) => fijarImpresora({ tipo: e.target.value as TipoImpresora })}>
-                    <option value="ninguna">Sin impresora</option>
-                    <option value="windows">Impresora compartida de Windows</option>
-                    <option value="red">Impresora de red (TCP 9100)</option>
-                    <option value="archivo">Archivo (pruebas)</option>
-                  </select>
-                </label>
-                <label className="campo">
-                  <span>Ancho de papel</span>
-                  <select value={imp.anchoPapel} onChange={(e) => fijarImpresora({ anchoPapel: Number(e.target.value) === 80 ? 80 : 58 })}>
-                    <option value={58}>58 mm (32 columnas)</option>
-                    <option value={80}>80 mm (48 columnas)</option>
-                  </select>
-                </label>
-              </div>
-              {imp.tipo !== 'ninguna' && (
-                <label className="campo">
-                  <span>{AYUDA_DESTINO[imp.tipo]}</span>
-                  <input value={imp.destino} onChange={(e) => fijarImpresora({ destino: e.target.value })} />
-                </label>
-              )}
-              <div className="fila">
-                <label className="check fijo">
-                  <input type="checkbox" checked={imp.imprimirAutomatico} onChange={(e) => fijarImpresora({ imprimirAutomatico: e.target.checked })} />
-                  Imprimir ticket al cobrar
-                </label>
-                <label className="check fijo">
-                  <input type="checkbox" checked={imp.cortarPapel} onChange={(e) => fijarImpresora({ cortarPapel: e.target.checked })} />
-                  Cortar papel
-                </label>
-              </div>
-              <div className="fila">
-                <button className="btn btn-ok fijo" onClick={() => void guardar()}>
-                  Guardar configuración
-                </button>
-                <button
-                  className="btn fijo"
-                  onClick={() =>
-                    void ejecutar(async () => {
-                      await window.posAPI.config.guardar(config);
-                      await window.posAPI.caja.imprimirPrueba();
-                      return 'Ticket de prueba enviado';
-                    })
-                  }
-                >
-                  Imprimir prueba
-                </button>
-                <button
-                  className="btn fijo"
-                  onClick={() =>
-                    void ejecutar(async () => {
-                      await window.posAPI.config.guardar(config);
-                      await window.posAPI.caja.abrirCajon();
-                      return 'Pulso de cajón enviado';
-                    })
-                  }
-                >
-                  Probar cajón
-                </button>
-              </div>
-            </div>
-
-            <CajonAjustes />
-
-            <div className="panel seccion">
               <h2>Rendimiento</h2>
               <label className="check">
                 <input type="checkbox" checked={config.aceleracionGpu} onChange={(e) => setConfig({ ...config, aceleracionGpu: e.target.checked })} />
                 Usar aceleración por GPU (requiere reiniciar; déjala desactivada en equipos con gráficos Intel GMA)
               </label>
+            </div>
+
+            <div className="fila">
+              <button className="btn btn-ok fijo" onClick={() => void guardar()}>
+                Guardar configuración
+              </button>
             </div>
           </>
         )}
@@ -224,7 +153,9 @@ export default function AjustesPage({ sesion }: Props) {
           </button>
         ))}
       </div>
-      <div className="corte-contenido">{pestana === 'respaldos' ? <Respaldos /> : general}</div>
+      <div className="corte-contenido">
+        {pestana === 'respaldos' ? <Respaldos /> : pestana === 'dispositivos' ? <ImpresoraYCajon /> : general}
+      </div>
     </div>
   );
 }

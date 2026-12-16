@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Printer, X } from 'lucide-react';
 import Modal from './Modal';
 import Icono from './Icono';
 import CampoNumero from './CampoNumero';
@@ -29,7 +29,9 @@ const METODOS_SECUNDARIOS = METODOS.filter((m) => m.clave !== 'efectivo');
 /**
  * F12: cobro con pagos mixtos. El efectivo es lo que ENTREGA el cliente; se
  * aplica solo lo que falta despues de los otros metodos y el resto es cambio.
- * Enter (o F12 otra vez) con todo vacio = pago exacto en efectivo.
+ * Como en Eleventa: F1 cobra e imprime, F2 cobra sin imprimir (igual que
+ * Enter o F12, para no gastar papel por accidente). Con todo vacio = pago
+ * exacto en efectivo. Mientras esta abierto, F1/F2 no cambian de modulo.
  */
 export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }: Props) {
   const [valores, setValores] = useState<Record<MetodoPago, string>>({
@@ -45,6 +47,9 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
   const [selCliente, setSelCliente] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Guarda inmediata: dos teclas seguidas llegan antes de que React vuelva a pintar
+  const enCurso = useRef(false);
+  const avisoError = useRef<HTMLDivElement>(null);
   const campos = useRef<(HTMLInputElement | null)[]>([]);
 
   const total = ticket.totales.totalCentavos;
@@ -91,11 +96,12 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
     return null;
   };
 
-  const cobrar = async () => {
-    if (enviando) return;
+  const cobrar = async (imprimir: boolean) => {
+    if (enCurso.current) return;
     const motivo = motivoInvalido();
     if (motivo) {
       setError(motivo);
+      avisoError.current?.scrollIntoView({ block: 'nearest' });
       return;
     }
     const pagos: PagoInput[] = [];
@@ -107,16 +113,33 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
       if (transferencia > 0) pagos.push({ metodo: 'transferencia', montoCentavos: transferencia, referencia: referencia || undefined });
       if (credito > 0) pagos.push({ metodo: 'credito', montoCentavos: credito });
     }
+    enCurso.current = true;
     setEnviando(true);
     setError(null);
     try {
-      const r = await window.posAPI.tickets.cobrar({ ticketId: ticket.id, pagos, clienteId: cliente?.id ?? null });
+      const r = await window.posAPI.tickets.cobrar({ ticketId: ticket.id, pagos, clienteId: cliente?.id ?? null, imprimir });
       onCobrado(r);
     } catch (e) {
       setError(mensajeError(e));
+      enCurso.current = false;
       setEnviando(false);
     }
   };
+
+  /** Con el cobro en curso no se puede regresar: la venta ya va camino a la base */
+  const cerrar = () => {
+    if (!enCurso.current) onCerrar();
+  };
+
+  /** Enter cobra desde cualquier campo; en un boton o en el buscador de clientes conserva su funcion. */
+  const enterCobra = (e: globalThis.KeyboardEvent | null): void | false => {
+    const destino = e?.target;
+    if (destino instanceof HTMLButtonElement || (destino instanceof HTMLInputElement && destino.dataset.enter === 'propio')) return false;
+    void cobrar(false);
+  };
+
+  /** Los botones tactiles no roban el foco: Enter sigue cobrando despues de un clic. */
+  const sinFoco = (e: MouseEvent) => e.preventDefault();
 
   const navegar = (e: KeyboardEvent<HTMLInputElement>, indice: number) => {
     const n = metodosVisibles.length;
@@ -126,9 +149,6 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       campos.current[(indice - 1 + n) % n]?.focus();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      void cobrar();
     }
   };
 
@@ -160,16 +180,22 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
   return (
     <Modal
       titulo="Cobrar"
-      ayuda="↑↓ cambiar campo · Enter o F12 cobrar · Esc regresar"
-      onCerrar={onCerrar}
-      atajos={{ F12: () => void cobrar() }}
+      ayuda="↑↓ cambiar campo · F1 cobrar e imprimir · F2 cobrar · Enter cobrar · Esc regresar"
+      onCerrar={cerrar}
+      // F1 y F2 se consumen aqui: el modal es el nivel superior del bus y no llegan a la barra de modulos
+      atajos={{ F1: () => void cobrar(true), F2: () => void cobrar(false), F12: () => void cobrar(false), Enter: enterCobra }}
       pie={
         <>
-          <button className="btn" onClick={onCerrar}>
-            Regresar
+          <button className="btn btn-grande" disabled={enviando} onMouseDown={sinFoco} onClick={cerrar}>
+            <kbd>Esc</kbd>Regresar
           </button>
-          <button className="btn btn-ok cobro btn-grande" disabled={enviando} onClick={() => void cobrar()}>
-            {enviando ? 'Cobrando…' : todoVacio ? 'Cobrar exacto en efectivo' : 'Cobrar'}
+          <button className="btn btn-grande" disabled={enviando} onMouseDown={sinFoco} onClick={() => void cobrar(true)}>
+            <Icono de={Printer} />
+            <kbd>F1</kbd>Cobrar e imprimir
+          </button>
+          <button className="btn btn-ok cobro btn-grande" disabled={enviando} onMouseDown={sinFoco} onClick={() => void cobrar(false)}>
+            <kbd>F2</kbd>
+            {enviando ? 'Cobrando…' : 'Cobrar'}
           </button>
         </>
       }
@@ -206,17 +232,17 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
           onValor={(v) => fijar('efectivo', v)}
           onKeyDown={(e) => navegar(e, 0)}
         />
-        <button className="btn" tabIndex={-1} title="Limpiar efectivo" aria-label="Limpiar efectivo" onClick={limpiarEfectivo}>
+        <button className="btn" tabIndex={-1} title="Limpiar efectivo" aria-label="Limpiar efectivo" onMouseDown={sinFoco} onClick={limpiarEfectivo}>
           <Icono de={X} />
         </button>
       </div>
 
       <div className="billetes">
-        <button className="btn" tabIndex={-1} onClick={() => fijar('efectivo', centavosATexto(restante))}>
+        <button className="btn" tabIndex={-1} onMouseDown={sinFoco} onClick={() => fijar('efectivo', centavosATexto(restante))}>
           Exacto
         </button>
         {BILLETES.map((b) => (
-          <button key={b} className="btn" tabIndex={-1} onClick={() => fijar('efectivo', centavosATexto(b))}>
+          <button key={b} className="btn" tabIndex={-1} onMouseDown={sinFoco} onClick={() => fijar('efectivo', centavosATexto(b))}>
             {formatoMoneda(b)}
           </button>
         ))}
@@ -243,6 +269,7 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
                   className="btn"
                   tabIndex={-1}
                   title={`Asignar a ${m.etiqueta} lo que falta por cubrir`}
+                  onMouseDown={sinFoco}
                   onClick={() => completarResto(m.clave)}
                 >
                   Resto
@@ -275,6 +302,7 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
           ) : (
             <>
               <input
+                data-enter="propio"
                 placeholder="Buscar cliente para el crédito…"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
@@ -307,7 +335,9 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
         </div>
       )}
 
-      {error && <div className="mensaje error">{error}</div>}
+      <div ref={avisoError} role="alert">
+        {error && <div className="mensaje error">{error}</div>}
+      </div>
     </Modal>
   );
 }

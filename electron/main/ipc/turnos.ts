@@ -79,7 +79,7 @@ export function registrarTurnos(): void {
 
   manejar(CANAL.turnoReimprimirCorte, async (turnoId: unknown) => {
     requierePermiso('caja.corte');
-    if (!impresoraConfigurada()) throw new Error('No hay impresora configurada (Ajustes)');
+    if (!impresoraConfigurada()) throw new Error('No hay impresora configurada (Configuración → Impresora y cajón)');
     const id = entero(turnoId, 'Turno');
     detalleCorteCerrado(requiereCaja().id, id); // valida que sea un corte cerrado de esta caja
     await imprimirCorte(id);

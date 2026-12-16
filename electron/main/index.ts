@@ -12,6 +12,9 @@ import { hayCierreEnCurso, registrarCierre, vigilarCierre } from './cierre';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
 import { fijarPantallaCompleta, seguirCambiosDePantalla } from './pantalla';
+import { ajustesCajon } from './cajon';
+import { ajustesImpresora } from './impresora';
+import { calentarRaw, cerrarRaw, prepararRaw } from './rawPrinterWindows';
 
 const URL_DESARROLLO = process.env.VITE_DEV_SERVER_URL;
 const esDesarrollo = !app.isPackaged;
@@ -57,7 +60,10 @@ if (!app.requestSingleInstanceLock()) {
 
   registrarCierre();
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => closeDatabase());
+  app.on('will-quit', () => {
+    cerrarRaw();
+    closeDatabase();
+  });
 }
 
 /** Carpeta de los .sql: desempaquetada del asar si existe (asarUnpack). */
@@ -97,8 +103,20 @@ async function arrancar(): Promise<void> {
   // Sin camara, microfono, notificaciones, etc.
   session.defaultSession.setPermissionRequestHandler((_wc, _permiso, responder) => responder(false));
 
+  prepararRaw(app.getPath('userData'));
   registrarIpc(origenPermitido);
   crearVentana();
+  calentarSiHaceFalta();
+}
+
+/** Si la caja imprime o abre el cajon en RAW, el servicio arranca antes de la primera venta. */
+function calentarSiHaceFalta(): void {
+  const impresora = ajustesImpresora();
+  const cajon = ajustesCajon();
+  const imprimeRaw = impresora.tipo === 'windows' && impresora.modo === 'raw';
+  const cajonRaw =
+    cajon.modelo !== 'ninguno' && (cajon.conexion === 'serie' || (cajon.conexion === 'usb' && cajon.impresora !== ''));
+  if (imprimeRaw || cajonRaw) calentarRaw();
 }
 
 /** POS_BACKGROUND=1 o --background: la ventana no roba el foco al arrancar (pruebas y capturas). */

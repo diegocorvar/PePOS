@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, getDb, rutaBaseDatos, VERSION_ESQUEMA } from '../db/connection';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio } from '../db/repositories/comun';
+import { ventanaPrincipal } from './ventanaPrincipal';
 import type { ListadoRespaldos, Respaldo, RespaldoCreado, ResumenRespaldo } from '../../src/types/pos';
 
 const PATRON = /^respaldo_(\d{2})(\d{2})(\d{2})\.db$/;
@@ -179,7 +180,7 @@ export async function elegirArchivoRespaldo(): Promise<string | null> {
     properties: ['openFile'],
     filters: [{ name: 'Base de datos de PePOS', extensions: ['db'] }],
   };
-  const ventana = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const ventana = BrowserWindow.getFocusedWindow() ?? ventanaPrincipal();
   const r = ventana ? await dialog.showOpenDialog(ventana, opciones) : await dialog.showOpenDialog(opciones);
   const ruta = r.canceled ? undefined : r.filePaths[0];
   if (!ruta) return null;

@@ -466,6 +466,15 @@ fieldset.panel { min-width: 0; }
 .opcion > span { display: flex; flex-direction: column; }
 .opcion small { font-size: 13px; color: var(--texto-2); }
 .opcion-sub { margin-left: 30px; }
+.rejilla-dispositivos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; max-width: 1200px; }
+.rejilla-dispositivos > .panel { min-width: 0; overflow-wrap: anywhere; }
+.rejilla-dispositivos select, .rejilla-dispositivos input:not([type='checkbox']):not([type='radio']) { width: 100%; min-width: 0; }
+.rejilla-dispositivos .btn-grande { flex-shrink: 0; }
+.nota { font-size: 13px; }
+.preajustes { display: flex; gap: 8px; }
+.preajustes .btn { flex: 1; padding: 0 6px; }
+.preajustes .btn.activa { background: var(--acento-suave); border-color: var(--acento-borde); border-bottom-color: var(--acento); color: var(--acento); font-weight: 600; }
+.etiqueta-predeterminada { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--acento-borde); border-radius: var(--radio); background: var(--acento-suave); color: var(--acento); font-style: normal; font-size: 12px; }
 .atajo-actual { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .atajo-actual > strong { min-width: 130px; padding: 8px 14px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); text-align: center; }
 .ruta { padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; user-select: text; }

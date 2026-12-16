@@ -72,7 +72,7 @@ Antes de seguir, revisa:
 3. Copia `pos_eleventa.db` a `%APPDATA%\PePOS\pos.db`. También puedes dejarla en otra ruta y definir la variable de
    entorno `POS_DB_PATH` con esa ruta.
 4. Abre PePOS y entra como `admin` con la contraseña inicial. Cámbiala de inmediato en **Ajustes → Cambiar mi contraseña**.
-   En **Ajustes**, configura la impresora. Las ventas se registran en la caja de Eleventa cuyo nombre de PC
+   En **Configuración → Impresora y cajón**, configura la impresora. Las ventas se registran en la caja de Eleventa cuyo nombre de PC
    coincide con el de este equipo o, si ninguno coincide, en la primera caja.
 5. Comprueba lo siguiente:
    - F3 muestra los productos agrupados por marca y familia.
@@ -112,9 +112,9 @@ Mapa de teclas idéntico al de Eleventa (Abarrotes PDV), para conservar la memor
 | `+` / `-` | Cambia la cantidad de la línea seleccionada (en granel abre la captura de peso) |
 | `F5` | Cambiar entre tickets en espera |
 | `F6` | Deja el ticket pendiente (alias opcional) y abre uno nuevo |
-| `F12` | Cobrar: efectivo con cambio, tarjeta, transferencia, crédito y pagos mixtos; `Enter` con los campos vacíos cobra el total exacto en efectivo |
+| `F12` | Cobrar: efectivo con cambio, tarjeta, transferencia, crédito y pagos mixtos; `Enter` con los campos vacíos cobra el total exacto en efectivo; en la ventana, `F1` cobra e imprime y `F2` cobra sin imprimir |
 | `Esc` | Cierra el modal abierto (con un modal abierto, el resto de los atajos se desactivan) |
-| Configurable | Abrir el cajón (sin asignar de fábrica; se elige en **Ajustes → Cajón de dinero**, p. ej. `Ctrl+M` o `F9`) |
+| Configurable | Abrir el cajón (sin asignar de fábrica; se elige en **Configuración → Impresora y cajón**, p. ej. `Ctrl+M` o `F9`) |
 
 `F5`, `F11`, `F12` y `Ctrl+P` tienen comportamiento nativo en Chromium (recargar, pantalla completa,
 DevTools, imprimir). El proceso principal los intercepta con `before-input-event` y los reenvía al renderer
@@ -123,17 +123,20 @@ por IPC (`ui:atajo`); el renderer los procesa con el mismo bus de atajos que el 
 
 Los productos a granel piden peso (kg) o importe en pesos. `Tab` cambia entre los dos modos.
 
-## Impresora ESC/POS y cajón
+## Impresora de tickets y cajón
 
-En **Ajustes** se configura la impresora:
+En **Configuración → Impresora y cajón**:
 
-- **Compartida de Windows**: comparte la impresora térmica y usa la ruta `\\localhost\NombreCompartido`.
-- **Red**: `IP:9100`.
-- **Archivo**: para hacer pruebas sin impresora.
+- **Impresora**: cualquiera de las instaladas en Windows (no hace falta compartirla), una de red (`IP:9100`) o un archivo
+  para pruebas. **Detectar impresoras** actualiza la lista sin cerrar PePOS.
+- **Formato**: columnas (32 o 35 en papel de 58 mm, 48 en 80 mm), totales y negritas, y modo de impresión:
+  texto directo ESC/POS (rápido) o gráfico de Windows (para impresoras que no aceptan texto directo).
+- **Cajón**: modelo o protocolo (con sus bytes a la vista), conexión por la impresora, puerto serie o archivo, y cuándo
+  abrirlo solo: nunca, al presionar `F12` o al completar la venta.
+- **Imprimir ticket de prueba** y **Probar apertura del cajón** comprueban el equipo antes de vender.
 
-El cajón se abre con un pulso por el conector RJ11 de la impresora. En **Ajustes → Cajón de dinero** se elige
-cuándo abrirlo solo: nunca, al presionar `F12` o al completar la venta (por defecto, y solo si incluye efectivo).
-Si la impresora falla, la venta queda registrada de todos modos y la caja muestra un aviso.
+Al cobrar, `F1` registra la venta e imprime; `F2` o `Enter` la registran sin imprimir. Si la impresora o el cajón fallan,
+la venta queda registrada de todos modos y la caja muestra un aviso.
 
 ## Estructura
 
@@ -141,7 +144,7 @@ Si la impresora falla, la venta queda registrada de todos modos y la caja muestr
 electron/main         Ciclo de vida, sesión, configuración local, handlers IPC por dominio
 electron/preload      contextBridge tipado (window.posAPI)
 electron/db           schema.sql, seed.sql, demo.sql, conexión y repositorios (transacciones ACID)
-electron/services     printer.ts (ESC/POS 58/80 mm, CP850, pulso de cajón)
+electron/services     Contenido del ticket y sus salidas (ESC/POS 58/80 mm con CP850, y HTML)
 src/                  React: pages/ (Caja, Turno, Catálogo, Clientes, Ajustes), components/, utils/format.ts
 etl/                  Migración desde Eleventa (Firebird → SQLite) con normalización del catálogo y auditoría
 ```

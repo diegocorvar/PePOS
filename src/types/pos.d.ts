@@ -627,6 +627,8 @@ export interface CobroInput {
   ticketId: number;
   pagos: PagoInput[];
   clienteId: number | null;
+  /** F1: imprimir el ticket despues de registrar la venta */
+  imprimir: boolean;
 }
 
 export interface CobroResultado {
@@ -672,16 +674,47 @@ export interface MovimientoCuenta {
 // ---------------------------------------------------------------------
 export type TipoImpresora = 'ninguna' | 'windows' | 'red' | 'archivo';
 
+/**
+ * Impresora que vivia en config.json. Solo se lee para heredarla mientras la tabla
+ * `ajustes` no tenga AjustesImpresora / AjustesCajon.
+ */
 export interface ConfigImpresora {
   tipo: TipoImpresora;
-  /** windows: \\localhost\NombreCompartido | red: 192.168.1.50:9100 | archivo: ruta */
   destino: string;
   anchoPapel: 58 | 80;
-  imprimirAutomatico: boolean;
-  /** Casilla anterior: solo decide el modo inicial mientras no haya AjustesCajon.aperturaAuto guardado. */
   abrirCajonConEfectivo: boolean;
   cortarPapel: boolean;
 }
+
+export type ModoImpresion = 'raw' | 'grafico';
+
+export interface AjustesImpresora {
+  tipo: TipoImpresora;
+  /** windows: nombre de la impresora instalada | red: 192.168.1.50:9100 | archivo: ruta */
+  destino: string;
+  anchoPapel: 58 | 80;
+  columnas: number;
+  /** Puntos; solo en modo grafico */
+  tamanoFuente: number;
+  modo: ModoImpresion;
+  /** Solo en modo grafico */
+  fuente: (typeof import('../utils/papel').FUENTES_TICKET)[number];
+  /** Totales en fuente normal en lugar de doble tamano */
+  fuenteNormalTotales: boolean;
+  negritas: boolean;
+  cortarPapel: boolean;
+}
+
+export interface ImpresoraDetectada {
+  name: string;
+  displayName: string;
+  description: string;
+  status: number;
+  isDefault: boolean;
+}
+
+/** 'usb' = a traves de una impresora (la de tickets u otra instalada) */
+export type ConexionCajon = 'usb' | 'serie' | 'archivo';
 
 /** Cuando se abre el cajon sin pedirlo: nunca, al abrir el cobro (F12) o al registrar la venta. */
 export type AperturaCajon = 'manual' | 'f12' | 'al_cobrar';
@@ -692,6 +725,16 @@ export interface AjustesCajon {
   soloEfectivo: boolean;
   /** Combinacion normalizada ('Ctrl+M', 'F9') o null sin atajo */
   atajo: string | null;
+  modelo: import('../utils/cajonModelos').ModeloCajon;
+  /** Hex de la secuencia personalizada */
+  secuencia: string;
+  conexion: ConexionCajon;
+  /** Otra impresora instalada para el cajon; '' = la de tickets */
+  impresora: string;
+  /** Puerto serie, ej. 'COM1' */
+  puerto: string;
+  /** Archivo de salida (pruebas) */
+  archivo: string;
 }
 
 export interface ConfigNegocio {
@@ -896,11 +939,21 @@ export interface PosAPI {
   };
   caja: {
     abrirCajon(): Promise<void>;
-    imprimirPrueba(): Promise<void>;
     /** Apertura del modo 'f12'; en los demas modos no hace nada */
     abrirCajonAlCobrar(ticketId: number): Promise<void>;
     ajustesCajon(): Promise<AjustesCajon>;
     guardarAjustesCajon(ajustes: AjustesCajon): Promise<AjustesCajon>;
+    /** Envia la apertura con los ajustes guardados; devuelve a donde y como se envio */
+    probarCajon(): Promise<string>;
+    puertosSerie(): Promise<string[]>;
+  };
+  impresoras: {
+    /** Impresoras instaladas en Windows */
+    listar(): Promise<ImpresoraDetectada[]>;
+    ajustes(): Promise<AjustesImpresora>;
+    guardarAjustes(ajustes: AjustesImpresora): Promise<AjustesImpresora>;
+    /** Devuelve el texto de exito */
+    probarTicket(): Promise<string>;
   };
   respaldos: {
     /** Crea o actualiza el respaldo de hoy y conserva los 7 mas recientes */

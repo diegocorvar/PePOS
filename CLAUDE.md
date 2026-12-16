@@ -101,22 +101,33 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 
 - `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
 - `electron/db/` — `schema.sql`, `seed.sql`, `demo.sql`, `connection.ts` y `repositories/*.ts` (tickets, productos, inventario, clientes, turnos, devoluciones…).
-- `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — servicios auxiliares.
-- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage` (sub-pestañas General y Respaldos), `LoginPage`.
+- `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — contenido del ticket (`documento.ts`) y sus salidas (`escpos.ts`, `htmlTicket.ts`).
+- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage` (sub-pestañas General, Impresora y cajón, y Respaldos), `LoginPage`.
 - `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`, y los de captura rápida de F4: `RapidPriceModal` y `RapidStockEntryModal`, que comparten `RapidoComun`),
   `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`; `components/corte/` — sub-pestañas de Corte (`HistorialCortes`, `ProveedoresPagos`, `GraficasCorte` con SVG nativo).
   `components/productos/` — sub-pestañas de F3: `CatalogosAdmin` (marcas, deptos. y proveedores) y `AnaliticaProductos` (+ `GraficaPastel`, `GraficaLinea`, `BarrasRentabilidad`, SVG nativo).
 - `src/utils/` — `atajos.ts`, `format.ts`, `ui.ts` · `src/types/pos.d.ts` — contrato IPC · `etl/` — migración desde Eleventa.
 
-## Cajón de dinero
+## Impresora de tickets y cajón de dinero
 
-- Preferencias en la tabla `ajustes` de SQLite (viajan en los respaldos): `cajon_apertura_auto` (`manual`/`f12`/`al_cobrar`),
-  `cajon_solo_efectivo` y `cajon_atajo`. Lo propio de la PC (impresora) sigue en `config.json`. UI: `components/ajustes/CajonAjustes.tsx`.
-- La apertura física es siempre `abrirCajon()` de `electron/main/impresion.ts`. El botón y el atajo exigen `caja.abrir_cajon`;
-  la apertura automática (F12 o al cobrar) es parte de la venta y solo exige `ventas.cobrar`. Un fallo nunca detiene el cobro.
-- El atajo se normaliza y valida en `src/utils/atajoCajon.ts` (renderer y main). **Toda tecla nueva de PePOS se anota en
-  `ATAJOS_PEPOS`** (los mapas de `App` y `CajaPage` no compilan si falta). El bus la entrega como `'Cajon'`.
+- Todo se guarda en la tabla `ajustes` de SQLite (viaja en los respaldos): claves `impresora_*` y `cajon_*`. La impresora de
+  `config.json` solo se lee para heredarla mientras no haya nada guardado. UI: `components/ajustes/ImpresoraYCajon.tsx`.
+- El ticket, el corte y la prueba se arman una vez como líneas de N columnas (`services/documento.ts`) y salen en ESC/POS o,
+  en modo `grafico`, como HTML en una ventana oculta (`main/impresionGrafica.ts`). Con esa ventana abierta, usar
+  `ventanaPrincipal()` y no `BrowserWindow.getAllWindows()[0]`.
+- RAW a impresora instalada y puerto serie: `main/rawPrinterWindows.ts` (PowerShell persistente con `winspool.drv`; el nombre
+  de la impresora viaja en Base64 por stdin, nunca en un comando). Un controlador de Windows v4 puede descartar RAW sin avisar.
+- Más columnas que la fuente A (32 en 58 mm, 48 en 80 mm) imprimen con la fuente B (42 / 64).
+- Las secuencias de cada modelo de cajón están en `src/utils/cajonModelos.ts` (las usan renderer y main): no añadir bytes sin fuente.
+- La apertura física es siempre `abrirCajon()` de `main/impresion.ts`, en un trabajo aparte del ticket. El botón y el atajo
+  exigen `caja.abrir_cajon`; la apertura automática (F12 o al cobrar) es parte de la venta y solo exige `ventas.cobrar`.
+  Un fallo de cajón o impresora nunca detiene el cobro. Con modelo `ninguno` la apertura automática se omite en silencio.
+- En el modal Cobrar: `F1` cobra e imprime; `F2`, `Enter` y `F12` cobran sin imprimir. No hay impresión automática.
+- El atajo del cajón se normaliza y valida en `src/utils/atajoCajon.ts` (renderer y main). **Toda tecla nueva de PePOS se anota
+  en `ATAJOS_PEPOS`** (los mapas de `App` y `CajaPage` no compilan si falta). El bus la entrega como `'Cajon'`.
 - El grabador pausa el bus (`capturarTeclado`) y avisa a main (`ui:atajo-capturar`) para que `before-input-event` no intercepte.
+- Probar sin hardware: conexión `archivo` (impresora y cajón) y contar bytes. Imprimir a una impresora real puede cambiar la
+  predeterminada de Windows.
 
 ## Permisos y convenciones útiles
 
