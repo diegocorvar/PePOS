@@ -43,6 +43,11 @@ DOM ligero; el relieve de botones se logra con bordes, no con sombras.
 los 7 más recientes por fecha real. Se respalda en `before-quit`, que también cierra la base (no volver a cerrarla antes). Un fallo no
 impide salir y queda en `respaldos/errores.log`. UI en Configuración → `Respaldos` (permiso `config.editar`).
 
+**Restaurar** (misma pestaña, `config.editar`): `respaldos:inspeccionar` valida una copia temporal del candidato (integridad,
+tablas esenciales, versión); `respaldos:restaurar` guarda antes `previo_restauracion_DDMMAA_HHMM.db` (fuera de la rotación),
+cierra la base, borra `-wal`/`-shm`, renombra sobre la base activa y reinicia sin respaldo de salida. El renderer solo puede abrir
+nombres de la lista o rutas devueltas por `respaldos:elegirArchivo`. En desarrollo el reinicio es `app.exit(75)` (`scripts/dev.mjs`).
+
 ## Regla de locale
 
 El equipo destino tiene configuración regional de España. **Siempre** forzar `'es-MX'` y `'MXN'` explícitamente en `Intl.NumberFormat`
@@ -98,6 +103,10 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
   `Gráficas y análisis` usa `analitica.*` (`repositories/analitica.ts`) sobre tickets cerrados + `v_detalle_totales`; exige `caja.corte` o `reportes.ver`.
   Ingresos = `total_centavos` de la línea; margen = ganancia ÷ ingresos; el artículo común no entra en los rankings.
 
+- **Hacer variante de otra familia** (`moverAFamilia`, permiso `productos.editar`; UI `MoverAFamiliaModal`): solo cambia
+  `familia_id`, presentación y sabor del mismo `productos.id`, así códigos, precios, existencia e historial no se tocan; la
+  familia origen vacía se elimina. Las reglas de compatibilidad están en `src/utils/familias.ts` (main y renderer).
+- `usarConfirmacion()` con `peligro: true` para acciones destructivas: el foco inicia en Cancelar y Enter no confirma solo.
 - **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
   sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se borra físicamente (y la familia si queda vacía);
   con historial responde `requiere_desactivar` y solo desactiva con `forzarDesactivar`. El producto base queda activo solo si le queda una variante activa
