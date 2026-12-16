@@ -10,6 +10,7 @@ export const FILTROS_INICIALES: FiltrosFamilias = {
   tipoVenta: null,
   orden: 'nombre',
   descendente: false,
+  mostrarInactivos: false,
 };
 
 export const ORDENES: { clave: OrdenFamilias; etiqueta: string }[] = [
@@ -37,7 +38,8 @@ export function hayFiltrosActivos(f: FiltrosFamilias): boolean {
     f.departamentoId !== null ||
     f.proveedorId !== null ||
     f.unidadId !== null ||
-    f.tipoVenta !== null
+    f.tipoVenta !== null ||
+    f.mostrarInactivos
   );
 }
 

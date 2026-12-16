@@ -7,11 +7,14 @@ import {
   catalogos,
   crearDepartamento,
   crearMarca,
+  eliminarFamilia,
+  eliminarVariante,
   guardarProducto,
   listarFamilias,
   listarInventario,
   obtenerProducto,
   productosAccesoRapido,
+  reactivarProducto,
   registrarEntradaCompra,
 } from '../../db/repositories/productos';
 import { kardexProducto } from '../../db/repositories/inventario';
@@ -85,6 +88,7 @@ function validarFiltros(v: unknown): FiltrosFamilias {
     tipoVenta: tipo,
     orden,
     descendente: f.descendente === true,
+    mostrarInactivos: f.mostrarInactivos === true,
   };
 }
 
@@ -150,6 +154,22 @@ export function registrarProductos(): void {
   manejar(CANAL.productoCambiarPrecios, (id: unknown, costo: unknown, venta: unknown) => {
     requierePermiso('productos.editar');
     return cambiarPrecios(entero(id, 'Producto'), entero(costo, 'Costo'), entero(venta, 'Precio de venta'));
+  });
+
+  // No existe un permiso aparte para eliminar: borrar, desactivar y reactivar exigen `productos.editar`
+  manejar(CANAL.productoEliminarVariante, (id: unknown, forzar: unknown) => {
+    requierePermiso('productos.editar');
+    return eliminarVariante(entero(id, 'Producto'), forzar === true);
+  });
+
+  manejar(CANAL.productoEliminarFamilia, (id: unknown, forzar: unknown) => {
+    requierePermiso('productos.editar');
+    return eliminarFamilia(entero(id, 'Producto base'), forzar === true);
+  });
+
+  manejar(CANAL.productoReactivar, (id: unknown) => {
+    requierePermiso('productos.editar');
+    return reactivarProducto(entero(id, 'Producto'));
   });
 
   manejar(CANAL.productoKardex, (id: unknown) => {
