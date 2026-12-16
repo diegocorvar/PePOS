@@ -1,7 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Barcode,
   ChevronDown,
   ChevronRight,
@@ -15,7 +13,7 @@ import {
 } from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
 import { usarConfirmacion } from '../components/ConfirmModal';
-import FiltroCatalogo from '../components/FiltroCatalogo';
+import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
 import Icono from '../components/Icono';
 import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
@@ -24,51 +22,18 @@ import type {
   FiltrosFamilias,
   MovimientoKardex,
   OpcionCatalogo,
-  OrdenFamilias,
   ProductoDetalle,
   ProductoGuardarInput,
   Sesion,
   TipoVenta,
   VarianteResumen,
 } from '../types/pos';
-
-const FILTROS_INICIALES: FiltrosFamilias = {
-  texto: '',
-  marcaId: null,
-  departamentoId: null,
-  proveedorId: null,
-  unidadId: null,
-  tipoVenta: null,
-  orden: 'nombre',
-  descendente: false,
-};
-
-const ORDENES: { clave: OrdenFamilias; etiqueta: string }[] = [
-  { clave: 'nombre', etiqueta: 'Nombre (A–Z)' },
-  { clave: 'marca', etiqueta: 'Marca' },
-  { clave: 'departamento', etiqueta: 'Departamento' },
-  { clave: 'proveedor', etiqueta: 'Proveedor' },
-  { clave: 'precio', etiqueta: 'Precio' },
-  { clave: 'unidad', etiqueta: 'Unidad' },
-  { clave: 'tipoVenta', etiqueta: 'Tipo de venta' },
-  { clave: 'existencia', etiqueta: 'Existencia' },
-];
-
-const TIPOS_VENTA: { clave: TipoVenta; etiqueta: string }[] = [
-  { clave: 'unidad', etiqueta: 'Unidad' },
-  { clave: 'granel', etiqueta: 'Granel' },
-  { clave: 'paquete', etiqueta: 'Paquete' },
-];
-
-/** <select> de filtro: el valor vacio es "todos" (null) */
-const idONulo = (v: string): number | null => (v === '' ? null : Number(v));
 import {
   centavosATexto,
   compararTexto,
   formatoCantidad,
   formatoFechaHora,
   formatoMoneda,
-  formatoPorcentaje,
   pesosACentavos,
   textoACantidad,
 } from '../utils/format';
@@ -78,6 +43,8 @@ import {
   construirPresentacion,
   parsearPresentacion,
 } from '../utils/presentacion';
+import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { calcularGanancia } from '../utils/ganancia';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
 
 interface Props {
@@ -562,16 +529,9 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   // Ganancia sobre el costo, en vivo: "+$4.50 · 33.3% ganancia"
   const ganancia = useMemo(() => {
     if (!form || form.venta.trim() === '') return null;
-    const venta = pesosACentavos(form.venta);
     const costo = form.costo.trim() === '' ? 0 : pesosACentavos(form.costo);
-    if (venta === null || costo === null) return null;
-    const g = venta - costo;
-    return {
-      perdida: costo > 0 && venta <= costo,
-      sinCosto: costo === 0,
-      texto: `${g < 0 ? '−' : '+'}${formatoMoneda(Math.abs(g))}`,
-      porcentaje: costo > 0 ? formatoPorcentaje((g / costo) * 100) : null,
-    };
+    const venta = pesosACentavos(form.venta);
+    return costo === null ? null : calcularGanancia(costo, venta);
   }, [form]);
 
   const presVista = form ? presentacionVista(form) : null;
@@ -586,15 +546,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
 
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
-  /** Busqueda o filtros activos (el orden por si solo no cuenta) */
-  const hayFiltros =
-    filtros.texto.trim() !== '' ||
-    filtros.marcaId !== null ||
-    filtros.departamentoId !== null ||
-    filtros.proveedorId !== null ||
-    filtros.unidadId !== null ||
-    filtros.tipoVenta !== null;
-  const limpiarFiltros = () => setFiltros((f) => ({ ...FILTROS_INICIALES, orden: f.orden, descendente: f.descendente }));
+  const hayFiltros = hayFiltrosActivos(filtros);
+  const limpiarFiltros = () => setFiltros(sinFiltros);
 
   const precioCelda = (centavos: number, tipo: TipoVenta, unidadClave: string) =>
     `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;
@@ -626,100 +579,14 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
             </button>
           )}
         </div>
-        <div className="filtros-lista">
-          <FiltroCatalogo
-            etiqueta="Marca"
-            vacio="todas"
-            textoTodas="Todas las marcas"
-            opciones={catalogos?.marcas ?? []}
-            valorId={filtros.marcaId}
-            onCambiar={(id) => fijarFiltro('marcaId', id)}
-          />
-          <select
-            aria-label="Departamento"
-            title="Filtrar por departamento"
-            className={filtros.departamentoId !== null ? 'activo' : undefined}
-            value={filtros.departamentoId ?? ''}
-            onChange={(e) => fijarFiltro('departamentoId', idONulo(e.target.value))}
-          >
-            <option value="">Departamento: todos</option>
-            {catalogos?.departamentos.map((d) => (
-              <option key={d.id} value={d.id}>
-                Departamento: {d.nombre}
-              </option>
-            ))}
-          </select>
-          <FiltroCatalogo
-            etiqueta="Proveedor"
-            vacio="todos"
-            textoTodas="Todos los proveedores"
-            opciones={catalogos?.proveedores ?? []}
-            valorId={filtros.proveedorId}
-            onCambiar={(id) => fijarFiltro('proveedorId', id)}
-          />
-          <select
-            aria-label="Unidad"
-            title="Filtrar por unidad de medida"
-            className={filtros.unidadId !== null ? 'activo' : undefined}
-            value={filtros.unidadId ?? ''}
-            onChange={(e) => fijarFiltro('unidadId', idONulo(e.target.value))}
-          >
-            <option value="">Unidad: todas</option>
-            {catalogos?.unidades.map((u) => (
-              <option key={u.id} value={u.id}>
-                Unidad: {u.clave} · {u.nombre}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Tipo de venta"
-            title="Filtrar por tipo de venta"
-            className={filtros.tipoVenta !== null ? 'activo' : undefined}
-            value={filtros.tipoVenta ?? ''}
-            onChange={(e) => fijarFiltro('tipoVenta', (e.target.value || null) as TipoVenta | null)}
-          >
-            <option value="">Tipo de venta: todos</option>
-            {TIPOS_VENTA.map((t) => (
-              <option key={t.clave} value={t.clave}>
-                Tipo de venta: {t.etiqueta}
-              </option>
-            ))}
-          </select>
-          <div className="grupo-orden">
-            <select
-              aria-label="Ordenar por"
-              title="Ordenar por"
-              value={filtros.orden}
-              onChange={(e) => fijarFiltro('orden', e.target.value as OrdenFamilias)}
-            >
-              {ORDENES.map((o) => (
-                <option key={o.clave} value={o.clave}>
-                  Ordenar: {o.etiqueta}
-                </option>
-              ))}
-            </select>
-            <button
-              className="btn"
-              title={filtros.descendente ? 'Descendente (clic para ascendente)' : 'Ascendente (clic para descendente)'}
-              aria-label={filtros.descendente ? 'Orden descendente' : 'Orden ascendente'}
-              onClick={() => fijarFiltro('descendente', !filtros.descendente)}
-            >
-              <Icono de={filtros.descendente ? ArrowDown : ArrowUp} tono="acento" />
-            </button>
-          </div>
-        </div>
+        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} />
         {hayFiltros && (
-          <div className="estado-filtros">
-            <span>
-              {familias.length < conteo.coinciden
-                ? `Mostrando ${familias.length} de ${conteo.coinciden} coincidencias · ${conteo.total} productos`
-                : `Mostrando ${conteo.coinciden} de ${conteo.total} productos`}
-            </span>
-            <button className="btn" onClick={limpiarFiltros}>
-              <Icono de={X} />
-              Limpiar filtros
-            </button>
-          </div>
+          <EstadoFiltros
+            mostrados={familias.length}
+            coinciden={conteo.coinciden}
+            total={conteo.total}
+            onLimpiar={limpiarFiltros}
+          />
         )}
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
           <table className="tabla tabla-familias">
