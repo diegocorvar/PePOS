@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import CampoNumero from '../components/CampoNumero';
 import { usarConfirmacion } from '../components/ConfirmModal';
-import type { MovimientoCaja, ResumenTurno, Sesion, TipoMovimientoCaja } from '../types/pos';
-import { formatoFechaHora, formatoHora, formatoMoneda, pesosACentavos } from '../utils/format';
+import CortesAnteriores from '../components/CortesAnteriores';
+import type { MovimientoCaja, ResumenTurno, Sesion, TipoMovimientoCaja, UltimoCorte } from '../types/pos';
+import { centavosATexto, formatoFechaHora, formatoHora, formatoMoneda, pesosACentavos } from '../utils/format';
 import { mensajeError } from '../utils/ui';
 
 interface Props {
@@ -26,6 +27,9 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
   const [movimientos, setMovimientos] = useState<MovimientoCaja[]>([]);
   const [cerrado, setCerrado] = useState<ResumenTurno | null>(null);
   const [fondo, setFondo] = useState('');
+  const [fondoTocado, setFondoTocado] = useState(false);
+  const [ultimoCorte, setUltimoCorte] = useState<UltimoCorte | null>(null);
+  const btnAbrir = useRef<HTMLButtonElement>(null);
   const [tipoMov, setTipoMov] = useState<TipoMovimientoCaja>('salida');
   const [montoMov, setMontoMov] = useState('');
   const [conceptoMov, setConceptoMov] = useState('');
@@ -48,6 +52,21 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     void cargar();
   }, [cargar]);
 
+  // Sin turno abierto: trae el ultimo corte para sugerir su efectivo contado como fondo inicial.
+  const sinTurno = !sesion.turno;
+  const puedeAbrir = sesion.permisos.includes('caja.turno');
+  useEffect(() => {
+    if (!sinTurno || !puedeAbrir) return;
+    let vigente = true;
+    window.posAPI.turnos
+      .ultimoCerrado()
+      .then((u) => vigente && setUltimoCorte(u))
+      .catch((e) => vigente && setError(mensajeError(e)));
+    return () => {
+      vigente = false;
+    };
+  }, [sinTurno, puedeAbrir, cerrado]);
+
   const { confirmar, dialogo } = usarConfirmacion();
 
   const ejecutar = async (fn: () => Promise<void>) => {
@@ -67,6 +86,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
       onSesion(await window.posAPI.turnos.abrir(centavos));
       setCerrado(null);
       setFondo('');
+      setFondoTocado(false);
     });
 
   const registrarMovimiento = () =>
@@ -95,8 +115,18 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
       await onRefrescar();
     });
 
+  const usarCorteAnterior = () => {
+    if (ultimoCorte?.efectivoContadoCentavos == null) return;
+    setFondo(centavosATexto(ultimoCorte.efectivoContadoCentavos));
+    setFondoTocado(true);
+    btnAbrir.current?.focus();
+  };
+
   // ------------------------------------------------------------------
   if (!sesion.turno) {
+    const contadoPrevio = ultimoCorte?.efectivoContadoCentavos ?? null;
+    const fondoCentavos = fondo.trim() === '' ? 0 : pesosACentavos(fondo);
+    const difPrevio = contadoPrevio !== null && fondoTocado && fondoCentavos !== null ? fondoCentavos - contadoPrevio : null;
     return (
       <div className="pagina-scroll">
         <div className="seccion" style={{ maxWidth: 760 }}>
@@ -119,17 +149,39 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
             <h2>Abrir turno · {sesion.caja.nombre}</h2>
             {puede('caja.turno') ? (
               <>
+                {ultimoCorte && contadoPrevio !== null && (
+                  <div className="mensaje info corte-previo">
+                    <div>
+                      Turno #{ultimoCorte.turnoId} · cerrado el {formatoFechaHora(ultimoCorte.cerradoEn)}
+                      {ultimoCorte.usuarioCierreNombre && ` por ${ultimoCorte.usuarioCierreNombre}`}
+                    </div>
+                    <div>
+                      Efectivo contado en caja: <span className="monto">{formatoMoneda(contadoPrevio)}</span>
+                    </div>
+                    <button className="btn btn-ok btn-grande" onClick={usarCorteAnterior}>
+                      Usar corte anterior ({formatoMoneda(contadoPrevio)})
+                    </button>
+                  </div>
+                )}
                 <label className="campo">
                   <span>Fondo inicial en caja (MXN)</span>
                   <CampoNumero
                     autoFocus
                     placeholder="$0.00"
                     valor={fondo}
-                    onValor={setFondo}
+                    onValor={(v) => {
+                      setFondo(v);
+                      setFondoTocado(true);
+                    }}
                     onKeyDown={(e) => e.key === 'Enter' && void abrir()}
                   />
                 </label>
-                <button className="btn btn-ok btn-grande" onClick={() => void abrir()}>
+                {difPrevio !== null && difPrevio !== 0 && (
+                  <div className="mensaje aviso">
+                    Diferencia respecto al corte anterior: {formatoMoneda(difPrevio)}
+                  </div>
+                )}
+                <button ref={btnAbrir} className="btn btn-ok btn-grande" onClick={() => void abrir()}>
                   Abrir turno
                 </button>
               </>
@@ -138,6 +190,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
             )}
             {error && <div className="mensaje error">{error}</div>}
           </div>
+          {puede('caja.corte') && <CortesAnteriores recarga={cerrado?.turnoId ?? 0} />}
         </div>
       </div>
     );
@@ -194,6 +247,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
         )}
         {error && <div className="mensaje error">{error}</div>}
         {info && <div className="mensaje info">{info}</div>}
+        {puede('caja.corte') && <CortesAnteriores />}
       </section>
 
       <section className="columna">

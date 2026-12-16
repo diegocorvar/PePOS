@@ -719,3 +719,17 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .historial-rapido ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
 .historial-rapido li { padding: 6px 12px; font-size: 14px; border-bottom: 1px solid var(--divisor); font-variant-numeric: tabular-nums; }
 .historial-rapido li:last-child { border-bottom: none; }
+
+/* ---------- Cortes anteriores / detalle de corte / fondo del corte previo ---------- */
+.cortes-previos { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 150px; padding: 12px 14px; }
+.cortes-tabla { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.cortes-tabla .tabla td { padding: 6px 10px; font-size: 14px; }
+.tabla tbody tr.fila-corte { cursor: pointer; }
+.tabla tbody tr.fila-corte:focus-visible td { background: var(--acento-suave); }
+.corte-datos { display: grid; grid-template-columns: 1.3fr 1.3fr 0.6fr; gap: 10px; font-size: 14px; }
+.corte-totales { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.corte-totales .caja-dato { background: var(--lienzo); border-radius: var(--radio); padding: 6px 10px; }
+.corte-totales .caja-dato .valor { font-size: 19px; }
+.corte-movimientos { max-height: 150px; border: 1px solid var(--borde); border-radius: var(--radio); }
+.corte-previo { display: flex; flex-direction: column; gap: 8px; }
+.corte-previo .monto { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
