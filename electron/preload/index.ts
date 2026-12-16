@@ -16,6 +16,12 @@ const api: PosAPI = {
   app: {
     info: () => invocar(CANAL.appInfo),
   },
+  ventana: {
+    minimizar: () => invocar(CANAL.ventanaMinimizar),
+    alternarPantallaCompleta: () => invocar(CANAL.ventanaAlternarPantalla),
+    esPantallaCompleta: () => invocar(CANAL.ventanaEsPantallaCompleta),
+    cerrar: () => invocar(CANAL.ventanaCerrar),
+  },
   atajos: {
     suscribir: (callback) => {
       const escucha = (_evento: IpcRendererEvent, atajo: unknown) => {
@@ -114,6 +120,11 @@ const api: PosAPI = {
   caja: {
     abrirCajon: () => invocar(CANAL.cajaAbrirCajon),
     imprimirPrueba: () => invocar(CANAL.cajaImprimirPrueba),
+  },
+  respaldos: {
+    crear: () => invocar(CANAL.respaldoCrear),
+    listar: () => invocar(CANAL.respaldoListar),
+    abrirCarpeta: () => invocar(CANAL.respaldoAbrirCarpeta),
   },
   config: {
     obtener: () => invocar(CANAL.configObtener),

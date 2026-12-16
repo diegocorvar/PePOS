@@ -72,6 +72,12 @@ export function formatoDecimal1(valor: number): string {
   return fmtDecimal1.format(valor);
 }
 
+/** 2048 -> "2.0 KB" | 52428800 -> "50.0 MB" (tamano de archivos) */
+export function formatoTamano(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${fmtDecimal1.format(mb)} MB` : `${fmtDecimal1.format(bytes / 1024)} KB`;
+}
+
 /** Orden alfabetico es-MX (ignora mayusculas y acentos; "2 l" antes que "10 l"). */
 const colador = new Intl.Collator(LOCALE, { sensitivity: 'base', numeric: true });
 export function compararTexto(a: string, b: string): number {

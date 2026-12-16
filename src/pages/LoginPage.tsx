@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Power } from 'lucide-react';
+import ControlesVentana from '../components/ControlesVentana';
+import Icono from '../components/Icono';
 import type { Sesion } from '../types/pos';
 import { mensajeError } from '../utils/ui';
 
@@ -27,6 +30,14 @@ export default function LoginPage({ onEntrar }: Props) {
 
   return (
     <div className="login">
+      {/* En pantalla completa no hay marco de Windows: desde aqui tambien se puede cerrar */}
+      <div className="login-ventana">
+        <ControlesVentana />
+        <button type="button" className="btn btn-barra" onClick={() => void window.posAPI.ventana.cerrar()}>
+          <Icono de={Power} />
+          Cerrar PePOS
+        </button>
+      </div>
       <form
         className="panel"
         onSubmit={(e) => {

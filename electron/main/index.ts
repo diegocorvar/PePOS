@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, initDatabase } from '../db/connection';
 import { CANAL } from '../canales';
+import { respaldarAlSalir } from './backups';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
 
@@ -35,6 +36,7 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
 
+  respaldarAlSalir();
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => closeDatabase());
 }
@@ -86,11 +88,16 @@ function arranqueEnSegundoPlano(): boolean {
 }
 
 function crearVentana(): void {
+  const segundoPlano = arranqueEnSegundoPlano();
   ventana = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 1000,
-    minHeight: 680,
+    // Fuera de pantalla completa debe caber en un monitor de 1024 de ancho
+    minWidth: 960,
+    minHeight: 600,
+    // Uso normal: pantalla completa. En segundo plano (pruebas) no, para no tapar ni robar el foco.
+    // F11 no la alterna: es Mayoreo; se sale con los controles de la barra superior.
+    ...(segundoPlano ? {} : { fullscreen: true }),
     show: false,
     title: 'PePOS',
     backgroundColor: '#F4F5F7',
@@ -107,10 +114,13 @@ function crearVentana(): void {
   });
 
   ventana.once('ready-to-show', () => {
-    ventana?.maximize();
-    // En segundo plano (pruebas visuales) la ventana se muestra sin robar el foco
-    if (arranqueEnSegundoPlano()) ventana?.showInactive();
-    else ventana?.show();
+    // En segundo plano (pruebas visuales) la ventana se muestra maximizada sin robar el foco
+    if (segundoPlano) {
+      ventana?.maximize();
+      ventana?.showInactive();
+    } else {
+      ventana?.show();
+    }
   });
 
   const wc = ventana.webContents;

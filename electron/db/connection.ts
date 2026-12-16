@@ -44,6 +44,10 @@ function instalarSemilla(rutaBd: string, rutaSemilla?: string): boolean {
   return true;
 }
 
+export function hayBaseAbierta(): boolean {
+  return instancia !== null;
+}
+
 export function getDb(): DB {
   if (!instancia) throw new Error('La base de datos no esta inicializada');
   return instancia;

@@ -364,11 +364,11 @@ export default function InventarioPage({ sesion }: Props) {
               <>
                 <div className="panel seccion">
                   <h3>Entrada de compra</h3>
-                  <div className="fila">
+                  <div className="fila envuelve">
                     <CampoNumero ref={campoCantidad} placeholder="Cantidad que entra" valor={cantidad} onValor={setCantidad} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
                     <CampoNumero placeholder="Nuevo costo (opcional)" valor={costo} onValor={setCosto} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
                   </div>
-                  <div className="fila">
+                  <div className="fila envuelve">
                     <input placeholder="Nota (proveedor, factura…)" maxLength={200} value={notaEntrada} onChange={(e) => setNotaEntrada(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
                     <button className="btn btn-ok fijo" onClick={registrarEntrada}>
                       Registrar entrada
@@ -377,7 +377,7 @@ export default function InventarioPage({ sesion }: Props) {
                 </div>
                 <div className="panel seccion">
                   <h3>Ajuste de existencia</h3>
-                  <div className="fila">
+                  <div className="fila envuelve">
                     <CampoNumero placeholder="Existencia real" valor={existencia} onValor={setExistencia} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
                     <input placeholder="Motivo (conteo físico, merma…)" maxLength={200} value={notaAjuste} onChange={(e) => setNotaAjuste(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
                     <button className="btn fijo" onClick={ajustar}>
@@ -394,7 +394,7 @@ export default function InventarioPage({ sesion }: Props) {
             {error && <div className="mensaje error">{error}</div>}
             {info && <div className="mensaje info">{info}</div>}
 
-            <div className="panel" style={{ padding: 0 }}>
+            <div className="panel tabla-ancha" style={{ padding: 0 }}>
               <table className="tabla">
                 <thead>
                   <tr>

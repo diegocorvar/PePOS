@@ -675,9 +675,38 @@ export interface InfoApp {
 // ---------------------------------------------------------------------
 // API expuesta por preload en window.posAPI
 // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// Respaldos
+// ---------------------------------------------------------------------
+export interface Respaldo {
+  /** respaldo_DDMMAA.db */
+  nombre: string;
+  /** 'YYYY-MM-DD' segun el nombre del archivo */
+  fecha: string;
+  tamanoBytes: number;
+}
+
+export interface RespaldoCreado extends Respaldo {
+  ruta: string;
+}
+
+export interface ListadoRespaldos {
+  carpeta: string;
+  /** Del mas reciente al mas antiguo */
+  archivos: Respaldo[];
+}
+
 export interface PosAPI {
   app: {
     info(): Promise<InfoApp>;
+  };
+  ventana: {
+    minimizar(): Promise<void>;
+    /** Sale de pantalla completa (queda maximizada) o regresa a ella. Devuelve el nuevo estado. */
+    alternarPantallaCompleta(): Promise<boolean>;
+    esPantallaCompleta(): Promise<boolean>;
+    /** Cierra el programa (respalda la base antes de salir) */
+    cerrar(): Promise<void>;
   };
   atajos: {
     /** Atajos que main intercepta (F5, F11, F12, Ctrl+P) y reenvia. Devuelve la funcion de baja. */
@@ -795,6 +824,12 @@ export interface PosAPI {
   caja: {
     abrirCajon(): Promise<void>;
     imprimirPrueba(): Promise<void>;
+  };
+  respaldos: {
+    /** Crea o actualiza el respaldo de hoy y conserva los 7 mas recientes */
+    crear(): Promise<RespaldoCreado>;
+    listar(): Promise<ListadoRespaldos>;
+    abrirCarpeta(): Promise<void>;
   };
   config: {
     obtener(): Promise<ConfigApp>;

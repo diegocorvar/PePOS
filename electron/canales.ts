@@ -1,6 +1,10 @@
 // Nombres de canales IPC compartidos por main y preload.
 export const CANAL = {
   appInfo: 'app:info',
+  ventanaMinimizar: 'ventana:minimizar',
+  ventanaAlternarPantalla: 'ventana:alternar-pantalla-completa',
+  ventanaEsPantallaCompleta: 'ventana:es-pantalla-completa',
+  ventanaCerrar: 'ventana:cerrar',
   /** main -> renderer: atajo interceptado antes de que Chromium lo procese */
   atajo: 'ui:atajo',
 
@@ -80,6 +84,10 @@ export const CANAL = {
 
   cajaAbrirCajon: 'caja:abrir-cajon',
   cajaImprimirPrueba: 'caja:imprimir-prueba',
+
+  respaldoCrear: 'respaldos:crear',
+  respaldoListar: 'respaldos:listar',
+  respaldoAbrirCarpeta: 'respaldos:abrirCarpeta',
 
   configObtener: 'config:obtener',
   configGuardar: 'config:guardar',
