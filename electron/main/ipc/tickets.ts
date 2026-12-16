@@ -20,6 +20,7 @@ import {
   ventasDelDia,
 } from '../../db/repositories/tickets';
 import { lineasDevolvibles, registrarDevolucion } from '../../db/repositories/devoluciones';
+import { detalleVenta, exigirCobrado } from '../../db/repositories/ventas';
 import { contextoVenta, requierePermiso, requiereTurno, requiereUsuario } from '../session';
 import { abrirCajon, imprimirTicket } from '../impresion';
 import { ajustesCajon } from '../cajon';
@@ -119,7 +120,9 @@ export function registrarTickets(): void {
 
   manejar(CANAL.ticketReimprimir, async (ticketId: unknown) => {
     requiereUsuario();
-    await imprimirTicket(entero(ticketId, 'Ticket'));
+    const id = entero(ticketId, 'Ticket');
+    exigirCobrado(id);
+    await imprimirTicket(id);
   });
 
   manejar(CANAL.ticketUltimoCerrado, () => ultimoTicketCerrado(requiereTurno().id));
@@ -142,6 +145,11 @@ export function registrarTickets(): void {
   manejar(CANAL.ticketVentasDia, () => {
     requierePermiso('ventas.cobrar');
     return ventasDelDia();
+  });
+
+  manejar(CANAL.ticketDetalleVenta, (ticketId: unknown) => {
+    requierePermiso('ventas.cobrar');
+    return detalleVenta(entero(ticketId, 'Ticket'));
   });
 
   manejar(CANAL.ticketLineasDevolvibles, (ticketId: unknown) => {

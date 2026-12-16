@@ -111,6 +111,7 @@ const api: PosAPI = {
     alternarMayoreo: (lineaId) => invocar(CANAL.ticketAlternarMayoreo, lineaId),
     agregarComun: (input) => invocar(CANAL.ticketAgregarComun, input),
     ventasDelDia: () => invocar(CANAL.ticketVentasDia),
+    detalleVenta: (ticketId) => invocar(CANAL.ticketDetalleVenta, ticketId),
     lineasDevolvibles: (ticketId) => invocar(CANAL.ticketLineasDevolvibles, ticketId),
     devolver: (input) => invocar(CANAL.ticketDevolver, input),
   },

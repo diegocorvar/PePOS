@@ -14,12 +14,14 @@ import type { DevolucionInput, DevolucionResultado, LineaDevolvible, MetodoReemb
 const METODOS: MetodoReembolso[] = ['efectivo', 'tarjeta', 'transferencia', 'credito'];
 
 export function lineasDevolvibles(ticketId: number): LineaDevolvible[] {
+  // Sin JOIN a v_detalle_devuelto: esa vista agrupa y SQLite la materializa con todo el historial
   const filas = sql(
     `SELECT d.id, d.descripcion_snapshot, p.tipo_venta, u.clave AS unidad_clave, u.permite_decimales,
-            d.cantidad, vd.cantidad_disponible, vt.total_centavos
+            d.cantidad, vt.total_centavos,
+            d.cantidad - COALESCE((SELECT SUM(dd.cantidad) FROM devolucion_detalles dd WHERE dd.ticket_detalle_id = d.id), 0)
+              AS cantidad_disponible
      FROM ticket_detalles d
      JOIN v_detalle_totales vt ON vt.ticket_detalle_id = d.id
-     JOIN v_detalle_devuelto vd ON vd.ticket_detalle_id = d.id
      JOIN v_productos p ON p.id = d.producto_id
      JOIN unidades_medida u ON u.id = p.unidad_medida_id
      WHERE d.ticket_id = ?

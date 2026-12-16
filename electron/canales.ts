@@ -76,6 +76,7 @@ export const CANAL = {
   ticketAlternarMayoreo: 'tickets:alternar-mayoreo',
   ticketAgregarComun: 'tickets:agregar-comun',
   ticketVentasDia: 'tickets:ventas-dia',
+  ticketDetalleVenta: 'tickets:detalle-venta',
   ticketLineasDevolvibles: 'tickets:lineas-devolvibles',
   ticketDevolver: 'tickets:devolver',
 
