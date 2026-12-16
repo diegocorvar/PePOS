@@ -745,7 +745,7 @@ export interface PosAPI {
   };
   ventana: {
     minimizar(): Promise<void>;
-    /** Sale de pantalla completa (queda maximizada) o regresa a ella. Devuelve el nuevo estado. */
+    /** Sale de pantalla completa (queda sobre el área de trabajo) o regresa a ella. Devuelve el nuevo estado. */
     alternarPantallaCompleta(): Promise<boolean>;
     esPantallaCompleta(): Promise<boolean>;
     /** Cierra el programa (respalda la base antes de salir) */
