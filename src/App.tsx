@@ -4,7 +4,7 @@ import Icono from './components/Icono';
 import LoginPage from './pages/LoginPage';
 import CajaPage from './pages/CajaPage';
 import TurnoPage from './pages/TurnoPage';
-import CatalogoPage from './pages/CatalogoPage';
+import ProductosPage from './pages/ProductosPage';
 import ClientesPage from './pages/ClientesPage';
 import InventarioPage from './pages/InventarioPage';
 import AjustesPage from './pages/AjustesPage';
@@ -145,7 +145,7 @@ export default function App() {
         )}
         {/* Productos tambien permanece montada: el borrador sin guardar sobrevive al cambio de modulo */}
         {(catalogoVisitado || pagina === 'catalogo') && sesion.permisos.includes('productos.ver') && (
-          <CatalogoPage sesion={sesion} activa={pagina === 'catalogo'} onBorrador={setBorradorCatalogo} />
+          <ProductosPage sesion={sesion} activa={pagina === 'catalogo'} onBorrador={setBorradorCatalogo} />
         )}
         {pagina === 'clientes' && <ClientesPage sesion={sesion} />}
         {pagina === 'inventario' && <InventarioPage sesion={sesion} />}

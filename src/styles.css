@@ -814,3 +814,24 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 }
 .tooltip-fila { display: flex; align-items: center; gap: 8px; }
 .tooltip-fila .num { margin-left: auto; padding-left: 12px; }
+
+/* ---------- F3 Productos: sub-pestanas y administracion de marcas, deptos. y proveedores ---------- */
+.sub-panel { height: 100%; min-height: 0; }
+.cat-admin { height: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px; min-height: 0; }
+.cat-columna { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; padding: 12px; }
+.cat-cabecera { display: flex; align-items: center; gap: 10px; flex: none; }
+.cat-cabecera h2 { margin: 0; font-size: 18px; }
+.cat-contador { flex: 1; font-size: 15px; text-align: left; }
+.cat-lista { flex: 1; min-height: 0; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.cat-fila { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--divisor); }
+.cat-fila:hover { background: #eef1f5; }
+.cat-fila.inactivo .cat-nombre { color: var(--texto-3); }
+.cat-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cat-nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-meta { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-estado { margin-left: 8px; font-weight: 600; }
+.cat-estado.activo { color: var(--cobro); }
+.cat-estado.inactivo { color: var(--aviso); }
+.cat-acciones { display: flex; gap: 4px; flex: none; }
+.cat-acciones .btn-icono { gap: 6px; padding: 0 8px; }
+.cat-acciones .btn-icono:disabled { opacity: 0.45; cursor: not-allowed; }
