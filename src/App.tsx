@@ -36,11 +36,18 @@ export default function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [cargando, setCargando] = useState(true);
   const [pagina, setPagina] = useState<Pagina>('caja');
+  // Productos se monta la primera vez que se visita y luego permanece montada (conserva el borrador)
+  const [catalogoVisitado, setCatalogoVisitado] = useState(false);
+  const [borradorCatalogo, setBorradorCatalogo] = useState(false);
 
   const entrar = useCallback((s: Sesion) => {
     setSesion(s);
     setPagina(s.turno ? 'caja' : 'turno');
   }, []);
+
+  useEffect(() => {
+    if (pagina === 'catalogo') setCatalogoVisitado(true);
+  }, [pagina]);
 
   const refrescar = useCallback(async () => {
     setSesion(await window.posAPI.auth.sesion());
@@ -72,6 +79,8 @@ export default function App() {
   const salir = async () => {
     await window.posAPI.auth.logout();
     setSesion(null);
+    setCatalogoVisitado(false);
+    setBorradorCatalogo(false);
   };
 
   return (
@@ -91,6 +100,9 @@ export default function App() {
               <Icono de={m.icono} />
               {m.atajo && <kbd>{m.atajo}</kbd>}
               {m.titulo}
+              {m.clave === 'catalogo' && borradorCatalogo && pagina !== 'catalogo' && (
+                <span className="punto-borrador" role="img" aria-label="Edición pendiente por guardar" title="Producto con cambios sin guardar" />
+              )}
             </button>
           ))}
         </nav>
@@ -131,7 +143,10 @@ export default function App() {
             onRefrescar={refrescar}
           />
         )}
-        {pagina === 'catalogo' && <CatalogoPage sesion={sesion} />}
+        {/* Productos tambien permanece montada: el borrador sin guardar sobrevive al cambio de modulo */}
+        {(catalogoVisitado || pagina === 'catalogo') && sesion.permisos.includes('productos.ver') && (
+          <CatalogoPage sesion={sesion} activa={pagina === 'catalogo'} onBorrador={setBorradorCatalogo} />
+        )}
         {pagina === 'clientes' && <ClientesPage sesion={sesion} />}
         {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
         {pagina === 'ajustes' && <AjustesPage sesion={sesion} />}

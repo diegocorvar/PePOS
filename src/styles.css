@@ -494,6 +494,9 @@ fieldset.panel { min-width: 0; }
 .ficha { display: flex; flex-direction: column; gap: 12px; }
 .ficha-cabecera { display: flex; flex-direction: column; gap: 2px; }
 .ficha-tipo { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--texto-2); }
+.borrador { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; color: var(--acento); text-transform: none; letter-spacing: 0; }
+.punto-borrador { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); flex: none; }
+.nav .punto-borrador { margin-left: -2px; }
 .ficha-cabecera h2 { font-size: 22px; }
 .bloque {
   background: var(--superficie);

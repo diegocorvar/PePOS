@@ -82,6 +82,10 @@ import { mensajeError, normalizarBusqueda } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
+  /** La pantalla permanece montada al cambiar de modulo: conserva borrador, seleccion y filtros. */
+  activa: boolean;
+  /** Avisa si hay cambios sin guardar (punto indicador en la pestana) */
+  onBorrador: (hayBorrador: boolean) => void;
 }
 
 interface FilaCodigo {
@@ -290,7 +294,7 @@ function insertarOrdenado(lista: OpcionCatalogo[], nueva: OpcionCatalogo): Opcio
   return [...lista, nueva].sort((a, b) => compararTexto(a.nombre, b.nombre));
 }
 
-export default function CatalogoPage({ sesion }: Props) {
+export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const puedeEditar = sesion.permisos.includes('productos.editar');
   const puedeAjustar = sesion.permisos.includes('inventario.ajustar');
   const soloLectura = !puedeEditar;
@@ -313,6 +317,7 @@ export default function CatalogoPage({ sesion }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  const refBusqueda = useRef<HTMLInputElement>(null);
   const refNombre = useRef<HTMLInputElement>(null);
   const refPresentacion = useRef<HTMLInputElement>(null);
   const refSabor = useRef<HTMLInputElement>(null);
@@ -323,7 +328,7 @@ export default function CatalogoPage({ sesion }: Props) {
   const filtrosActuales = useRef(filtros);
   filtrosActuales.current = filtros;
 
-  const listar = useCallback(async (f: FiltrosFamilias) => {
+  const listar = useCallback(async (f: FiltrosFamilias, desplegar = true) => {
     const id = ++consulta.current;
     try {
       const r = await window.posAPI.productos.listarFamilias(f);
@@ -331,7 +336,7 @@ export default function CatalogoPage({ sesion }: Props) {
       setFamilias(r.familias);
       setConteo({ coinciden: r.coinciden, total: r.total });
       // Al buscar ("mango") se despliegan las familias para ver la variante que coincide
-      if (f.texto.trim() !== '') {
+      if (desplegar && f.texto.trim() !== '') {
         setExpandidas(new Set(r.familias.filter((x) => x.variantes.length > 1).slice(0, 12).map((x) => x.familiaId)));
       }
     } catch (e) {
@@ -357,6 +362,45 @@ export default function CatalogoPage({ sesion }: Props) {
   }, [enfocar]);
 
   const sucio = form !== null && JSON.stringify(form) !== base;
+
+  useEffect(() => {
+    onBorrador(sucio);
+  }, [sucio, onBorrador]);
+
+  // Esta pagina sigue montada al cambiar de modulo (App solo la oculta), asi que el borrador no se pierde
+  const detalleActual = useRef(detalle);
+  detalleActual.current = detalle;
+  const yaActiva = useRef(activa);
+  useEffect(() => {
+    if (!activa) {
+      yaActiva.current = false;
+      return;
+    }
+    if (yaActiva.current) return;
+    yaActiva.current = true;
+    // Al volver: se refresca lo informativo (lista, catalogos, existencia) sin tocar `form`
+    void listar(filtrosActuales.current, false);
+    window.posAPI.productos.catalogos().then(setCatalogos).catch(() => undefined);
+    const previo = detalleActual.current;
+    if (previo) {
+      void Promise.all([window.posAPI.productos.obtener(previo.id), window.posAPI.productos.kardex(previo.id)])
+        .then(([d, k]) => {
+          if (detalleActual.current?.id !== d.id) return; // ya abrio otro producto
+          setDetalle(d);
+          setVariantes(d.variantes);
+          setKardex(k);
+          // El conteo fisico en captura solo se actualiza si el usuario no lo habia tocado
+          const texto = (n: number) => String(n > 0 ? n : 0);
+          setNuevaExistencia((n) => (n === texto(previo.inventarioActual) ? texto(d.inventarioActual) : n));
+        })
+        .catch(() => undefined); // p. ej. variante eliminada: se conserva lo que habia
+    }
+    // El foco regresa al ultimo campo que se editaba (al buscador si no habia ninguno)
+    window.setTimeout(() => {
+      const el = ultimoCampo.current;
+      (el?.isConnected ? el : refBusqueda.current)?.focus();
+    }, 0);
+  }, [activa, listar]);
   /**
    * Pide confirmacion si hay cambios sin guardar. Al cerrar el dialogo el foco vuelve a un campo de texto:
    * al cancelar, al ultimo que se estaba editando; al descartar, a `destino` (o al mismo campo, que sigue
@@ -558,15 +602,18 @@ export default function CatalogoPage({ sesion }: Props) {
   return (
     <div
       className="dos-columnas catalogo"
+      hidden={!activa}
       onFocusCapture={(e) => {
         const t = e.target;
-        if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement) ultimoCampo.current = t;
+        // Los inputs de los modales (buscadores) se desmontan al cerrar: no sirven para devolver el foco
+        if ((t instanceof HTMLInputElement || t instanceof HTMLSelectElement) && !t.closest('.modal')) ultimoCampo.current = t;
       }}
     >
       {/* ---------------- Lista agrupada por producto base ---------------- */}
       <section className="columna">
         <div className="fila">
           <input
+            ref={refBusqueda}
             autoFocus
             placeholder="Buscar por nombre, marca, sabor o código…"
             value={filtros.texto}
@@ -783,7 +830,15 @@ export default function CatalogoPage({ sesion }: Props) {
           <>
             <div className="ficha">
               <div className="ficha-cabecera">
-                <div className="ficha-tipo">{tituloFicha}</div>
+                <div className="ficha-tipo">
+                  {tituloFicha}
+                  {sucio && (
+                    <span className="borrador" title="Cambios sin guardar">
+                      <span className="punto-borrador" aria-hidden="true" />
+                      Sin guardar
+                    </span>
+                  )}
+                </div>
                 <h2>{nombreVista || 'Producto sin nombre'}</h2>
               </div>
 
