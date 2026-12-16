@@ -5,6 +5,8 @@ interface Props {
   titulo: string;
   ayuda?: string;
   angosto?: boolean;
+  /** Clase adicional del cuadro (ancho o distribucion propios) */
+  clase?: string;
   onCerrar: () => void;
   children: ReactNode;
   pie?: ReactNode;
@@ -18,7 +20,7 @@ interface Props {
  * de abajo (F-teclas, flechas, Supr...) quedan desactivadas y Esc lo cierra
  * aunque el foco no este dentro del modal.
  */
-export default function Modal({ titulo, ayuda, angosto, onCerrar, children, pie, atajos }: Props) {
+export default function Modal({ titulo, ayuda, angosto, clase, onCerrar, children, pie, atajos }: Props) {
   usarAtajos({ Escape: onCerrar, ...atajos }, { nivel: 2, bloquea: true });
   return (
     <div
@@ -27,7 +29,7 @@ export default function Modal({ titulo, ayuda, angosto, onCerrar, children, pie,
         if (e.target === e.currentTarget) onCerrar();
       }}
     >
-      <div className={`modal${angosto ? ' angosto' : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={`modal${angosto ? ' angosto' : ''}${clase ? ` ${clase}` : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
         <div className="modal-cabecera">
           <h2>{titulo}</h2>
           {ayuda && <span className="tenue">{ayuda}</span>}

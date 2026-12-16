@@ -55,6 +55,8 @@ export const CANAL = {
   productoEliminarVariante: 'productos:eliminar-variante',
   productoEliminarFamilia: 'productos:eliminar-familia',
   productoReactivar: 'productos:reactivar',
+  productoFamiliasDestino: 'productos:familias-destino',
+  productoMoverAFamilia: 'productos:moverAFamilia',
 
   ticketObtener: 'tickets:obtener',
   ticketNuevo: 'tickets:nuevo',

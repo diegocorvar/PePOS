@@ -381,6 +381,37 @@ export interface ProductoDetalle {
   variantes: VarianteResumen[];
 }
 
+/** Familia candidata para recibir como variante a otro producto */
+export interface FamiliaDestino {
+  familiaId: number;
+  /** Nombre del producto base, sin marca */
+  nombre: string;
+  marca: string | null;
+  departamento: string | null;
+  tipoVenta: TipoVenta;
+  unidadClave: string;
+  permiteDecimales: boolean;
+  controlaInventario: boolean;
+  activo: boolean;
+  variantes: { presentacion: string | null; sabor: string | null; activo: boolean }[];
+}
+
+export interface MoverAFamiliaInput {
+  productoId: number;
+  familiaDestinoId: number;
+  presentacionCantidad: number | null;
+  presentacionUnidad: string | null;
+  presentacionTextoLibre: string | null;
+  sabor: string | null;
+}
+
+export interface ResultadoMover {
+  productoId: number;
+  /** El producto movido, ya con los datos y las variantes de la familia destino */
+  producto: ProductoDetalle;
+  familiaOrigenEliminada: boolean;
+}
+
 export interface ProductoGuardarInput {
   /** Variante a editar; sin id se crea una variante nueva */
   id?: number;
@@ -800,6 +831,9 @@ export interface PosAPI {
     eliminarFamilia(familiaId: number, forzarDesactivar?: boolean): Promise<ResultadoEliminar>;
     /** Vuelve a activar la variante y su producto base */
     reactivar(productoId: number): Promise<ProductoDetalle>;
+    familiasDestino(): Promise<FamiliaDestino[]>;
+    /** Convierte el producto en variante de otra familia conservando id, codigos, precios e historial */
+    moverAFamilia(input: MoverAFamiliaInput): Promise<ResultadoMover>;
   };
   tickets: {
     obtener(ticketId: number): Promise<TicketVista>;

@@ -88,6 +88,8 @@ const api: PosAPI = {
     eliminarVariante: (id, forzarDesactivar) => invocar(CANAL.productoEliminarVariante, id, forzarDesactivar === true),
     eliminarFamilia: (id, forzarDesactivar) => invocar(CANAL.productoEliminarFamilia, id, forzarDesactivar === true),
     reactivar: (id) => invocar(CANAL.productoReactivar, id),
+    familiasDestino: () => invocar(CANAL.productoFamiliasDestino),
+    moverAFamilia: (input) => invocar(CANAL.productoMoverAFamilia, input),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),
