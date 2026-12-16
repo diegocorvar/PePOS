@@ -107,6 +107,7 @@ function FormularioCatalogo({ def, inicial, onGuardado, onCerrar }: { def: Defin
 }
 
 const textoProductos = (n: number) => `${n} ${n === 1 ? 'producto' : 'productos'}`;
+const textoVinculados = (n: number) => `${n} ${n === 1 ? 'producto vinculado' : 'productos vinculados'}`;
 
 function ordenar(lista: EntradaCatalogo[]): EntradaCatalogo[] {
   return [...lista].sort((a, b) => Number(b.activo) - Number(a.activo) || compararTexto(a.nombre, b.nombre));
@@ -151,7 +152,7 @@ function Columna({ def, puedeEditar }: { def: Definicion; puedeEditar: boolean }
     if (e.activo && e.productosActivos > 0) {
       const ok = await confirmar({
         titulo: `Desactivar ${def.singular}`,
-        mensaje: `«${e.nombre}» tiene ${textoProductos(e.productosActivos)} vinculados, que se conservan, pero ${def.alDesactivar}.`,
+        mensaje: `«${e.nombre}» tiene ${textoVinculados(e.productosActivos)}, que se conservan, pero ${def.alDesactivar}.`,
         confirmar: 'Desactivar',
       });
       if (!ok) return;
@@ -185,7 +186,7 @@ function Columna({ def, puedeEditar }: { def: Definicion; puedeEditar: boolean }
 
   const vinculos = (e: EntradaCatalogo): string => {
     const partes: string[] = [];
-    if (e.productosVinculados > 0) partes.push(`${textoProductos(e.productosVinculados)} vinculados`);
+    if (e.productosVinculados > 0) partes.push(textoVinculados(e.productosVinculados));
     if (e.pagos > 0) partes.push(`${e.pagos} ${e.pagos === 1 ? 'pago' : 'pagos'}`);
     return partes.join(' y ');
   };
