@@ -105,7 +105,7 @@ export default function App() {
             Configuración
           </button>
           <span className="cajero">
-            <span className="tenue">Le atiende:</span> <strong>{sesion.usuario.nombreCompleto}</strong>
+            <span className="tenue etiqueta-cajero">Le atiende:</span> <strong>{sesion.usuario.nombreCompleto}</strong>
           </span>
           <span className={`estado-caja ${sesion.turno ? 'abierta' : 'cerrada'}`} title="Base de datos local lista">
             <span className="punto" aria-hidden="true" />
