@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { X } from 'lucide-react';
 import Modal from './Modal';
+import Icono from './Icono';
 import CampoNumero from './CampoNumero';
 import type { Cliente, CobroResultado, MetodoPago, PagoInput, TicketVista } from '../types/pos';
 import { centavosATexto, formatoMoneda, pesosACentavos } from '../utils/format';
@@ -20,6 +22,9 @@ const METODOS: { clave: MetodoPago; etiqueta: string }[] = [
 ];
 
 const BILLETES = [2000, 5000, 10000, 20000, 50000];
+
+/** Pagos electronicos y fiado: van en una sola fila; el efectivo tiene su propio bloque */
+const METODOS_SECUNDARIOS = METODOS.filter((m) => m.clave !== 'efectivo');
 
 /**
  * F12: cobro con pagos mixtos. El efectivo es lo que ENTREGA el cliente; se
@@ -56,6 +61,10 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
   const falta = total - noEfectivo - efectivoAplicado;
   const cambio = recibido - efectivoAplicado;
   const todoVacio = METODOS.every((m) => valores[m.clave].trim() === '');
+  // Indicadores: sin captura se cobra exacto en efectivo, asi que todo queda cubierto
+  const pagado = todoVacio ? total : recibido + noEfectivo;
+  const faltaVista = todoVacio ? 0 : Math.max(0, falta);
+  const cambioVista = Math.max(0, cambio);
   const mostrarClientes = puedeCredito && (credito > 0 || cliente !== null || valores.credito !== '');
 
   // Busqueda de clientes (solo si hay credito)
@@ -129,6 +138,24 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
   };
 
   const metodosVisibles = METODOS.filter((m) => m.clave !== 'credito' || puedeCredito);
+  const secundarios = METODOS_SECUNDARIOS.filter((m) => m.clave !== 'credito' || puedeCredito);
+
+  /** Lo que aun falta por cubrir, sin contar lo ya capturado en este metodo (el efectivo recibido si cuenta). */
+  const faltaSinMetodo = (m: MetodoPago): number => {
+    const porCubrir = Math.max(0, total - (noEfectivo - (montos[m] ?? 0)));
+    return porCubrir - Math.min(recibido, porCubrir);
+  };
+
+  const completarResto = (m: MetodoPago) => {
+    const resto = faltaSinMetodo(m);
+    fijar(m, resto > 0 ? centavosATexto(resto) : '');
+    campos.current[metodosVisibles.findIndex((x) => x.clave === m)]?.focus();
+  };
+
+  const limpiarEfectivo = () => {
+    fijar('efectivo', '');
+    campos.current[0]?.focus();
+  };
 
   return (
     <Modal
@@ -147,39 +174,83 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
         </>
       }
     >
-      <div className="cobro-total">
-        <span className="tenue">
-          Total a pagar · {ticket.lineas.length} línea(s)
-        </span>
-        <span className="monto">{formatoMoneda(total)}</span>
+      <div className="cobro-cabecera">
+        <div className="cobro-dato total">
+          <span className="etiqueta">Total a pagar · {ticket.lineas.length} línea(s)</span>
+          <span className="valor">{formatoMoneda(total)}</span>
+        </div>
+        <div className="cobro-dato">
+          <span className="etiqueta">Pagado / recibido</span>
+          <span className="valor">{formatoMoneda(pagado)}</span>
+        </div>
+        <div className={`cobro-dato${faltaVista > 0 ? ' falta' : ' neutro'}`}>
+          <span className="etiqueta">Falta por cubrir</span>
+          <span className="valor">{formatoMoneda(faltaVista)}</span>
+        </div>
+        <div className={`cobro-dato${cambioVista > 0 ? ' cambio' : ' neutro'}`}>
+          <span className="etiqueta">Cambio a entregar</span>
+          <span className="valor">{formatoMoneda(cambioVista)}</span>
+        </div>
       </div>
 
-      {metodosVisibles.map((m, i) => (
-        <div className="pago-fila" key={m.clave}>
-          <label htmlFor={`pago-${m.clave}`}>{m.clave === 'efectivo' ? 'Efectivo recibido' : m.etiqueta}</label>
-          <CampoNumero
-            id={`pago-${m.clave}`}
-            ref={(el) => {
-              campos.current[i] = el;
-            }}
-            autoFocus={i === 0}
-            placeholder="$0.00"
-            valor={valores[m.clave]}
-            onValor={(v) => fijar(m.clave, v)}
-            onKeyDown={(e) => navegar(e, i)}
-          />
-        </div>
-      ))}
+      <div className="cobro-efectivo">
+        <label htmlFor="pago-efectivo">Efectivo recibido</label>
+        <CampoNumero
+          id="pago-efectivo"
+          ref={(el) => {
+            campos.current[0] = el;
+          }}
+          autoFocus
+          placeholder="$0.00"
+          valor={valores.efectivo}
+          onValor={(v) => fijar('efectivo', v)}
+          onKeyDown={(e) => navegar(e, 0)}
+        />
+        <button className="btn" tabIndex={-1} title="Limpiar efectivo" aria-label="Limpiar efectivo" onClick={limpiarEfectivo}>
+          <Icono de={X} />
+        </button>
+      </div>
 
       <div className="billetes">
+        <button className="btn" tabIndex={-1} onClick={() => fijar('efectivo', centavosATexto(restante))}>
+          Exacto
+        </button>
         {BILLETES.map((b) => (
           <button key={b} className="btn" tabIndex={-1} onClick={() => fijar('efectivo', centavosATexto(b))}>
             {formatoMoneda(b)}
           </button>
         ))}
-        <button className="btn" tabIndex={-1} onClick={() => fijar('efectivo', centavosATexto(restante))}>
-          Exacto
-        </button>
+      </div>
+
+      <div className="cobro-metodos" style={{ gridTemplateColumns: `repeat(${secundarios.length}, minmax(0, 1fr))` }}>
+        {secundarios.map((m) => {
+          const i = metodosVisibles.findIndex((x) => x.clave === m.clave);
+          return (
+            <div className="metodo-pago" key={m.clave}>
+              <label htmlFor={`pago-${m.clave}`}>{m.etiqueta}</label>
+              <div className="entrada">
+                <CampoNumero
+                  id={`pago-${m.clave}`}
+                  ref={(el) => {
+                    campos.current[i] = el;
+                  }}
+                  placeholder="$0.00"
+                  valor={valores[m.clave]}
+                  onValor={(v) => fijar(m.clave, v)}
+                  onKeyDown={(e) => navegar(e, i)}
+                />
+                <button
+                  className="btn"
+                  tabIndex={-1}
+                  title={`Asignar a ${m.etiqueta} lo que falta por cubrir`}
+                  onClick={() => completarResto(m.clave)}
+                >
+                  Resto
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {(tarjeta > 0 || transferencia > 0) && (
@@ -235,19 +306,6 @@ export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }
           )}
         </div>
       )}
-
-      <div className="cobro-resumen">
-        <div className="caja-dato">
-          <div className="etiqueta">{falta > 0 ? 'Falta' : 'Pagado'}</div>
-          <div className={`valor${falta > 0 ? ' aviso-texto' : ''}`}>
-            {formatoMoneda(falta > 0 ? falta : todoVacio ? total : noEfectivo + efectivoAplicado)}
-          </div>
-        </div>
-        <div className="caja-dato">
-          <div className="etiqueta">Cambio</div>
-          <div className="valor ok-texto">{formatoMoneda(Math.max(0, cambio))}</div>
-        </div>
-      </div>
 
       {error && <div className="mensaje error">{error}</div>}
     </Modal>

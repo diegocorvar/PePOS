@@ -121,9 +121,37 @@ export interface FamiliaListado {
   familiaId: number;
   /** Marca + nombre del producto base */
   nombre: string;
+  marcaId: number | null;
+  marcaNombre: string | null;
+  departamentoId: number | null;
+  departamentoNombre: string | null;
+  /** Proveedores de cualquiera de sus variantes */
+  proveedoresIds: number[];
   tipoVenta: TipoVenta;
   unidadClave: string;
   variantes: VarianteResumen[];
+}
+
+export type OrdenFamilias = 'nombre' | 'marca' | 'departamento' | 'proveedor' | 'precio' | 'unidad' | 'tipoVenta' | 'existencia';
+
+/** Busqueda + filtros combinables + orden de la lista F3 (null = sin filtrar) */
+export interface FiltrosFamilias {
+  texto: string;
+  marcaId: number | null;
+  departamentoId: number | null;
+  proveedorId: number | null;
+  unidadId: number | null;
+  tipoVenta: TipoVenta | null;
+  orden: OrdenFamilias;
+  descendente: boolean;
+}
+
+export interface ListadoFamilias {
+  familias: FamiliaListado[];
+  /** Productos base que cumplen busqueda y filtros (puede ser mayor que lo mostrado: la lista se limita) */
+  coinciden: number;
+  /** Productos base del catalogo, sin filtros */
+  total: number;
 }
 
 export interface ProductoDetalle {
@@ -211,6 +239,7 @@ export interface Catalogos {
   impuestos: { id: number; nombre: string; tasaBp: number }[];
   marcas: OpcionCatalogo[];
   departamentos: OpcionCatalogo[];
+  proveedores: OpcionCatalogo[];
 }
 
 export interface MovimientoKardex {
@@ -466,7 +495,7 @@ export interface PosAPI {
     accesoRapido(): Promise<ProductoBusqueda[]>;
     listar(texto: string): Promise<ProductoListado[]>;
     /** F3: productos base con todas sus variantes */
-    listarFamilias(texto: string): Promise<FamiliaListado[]>;
+    listarFamilias(filtros: FiltrosFamilias): Promise<ListadoFamilias>;
     /** Crea la marca (o devuelve la existente con ese nombre) */
     crearMarca(nombre: string): Promise<OpcionCatalogo>;
     /** Crea el departamento (o devuelve el existente con ese nombre) */

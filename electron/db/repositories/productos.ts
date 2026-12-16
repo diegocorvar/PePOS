@@ -15,7 +15,10 @@ import type {
   Catalogos,
   CodigoProducto,
   FamiliaListado,
+  FiltrosFamilias,
+  ListadoFamilias,
   OpcionCatalogo,
+  OrdenFamilias,
   ProductoBusqueda,
   ProductoDetalle,
   ProductoGuardarInput,
@@ -203,8 +206,30 @@ function variantesDe(familiaIds: number[]): Map<number, VarianteResumen[]> {
   return mapa;
 }
 
-/** F3: productos base que tienen alguna variante que coincide (por nombre completo o codigo), con todas sus variantes. */
-export function listarFamilias(texto: string, limite = 150): FamiliaListado[] {
+/**
+ * Clave de orden de cada criterio, calculada en SQL sobre la familia `f`. Lista blanca: el texto se
+ * interpola en la consulta, nunca llega del renderer. `texto` = comparar sin mayusculas; los vacios van al final.
+ */
+const NOMBRE_FAMILIA = `trim(COALESCE(m.nombre || ' ', '') || f.nombre)`;
+
+const CLAVES_ORDEN: Record<OrdenFamilias, { clave: string; texto: boolean }> = {
+  nombre: { clave: NOMBRE_FAMILIA, texto: true },
+  marca: { clave: 'm.nombre', texto: true },
+  departamento: { clave: 'd.nombre', texto: true },
+  proveedor: {
+    clave: `(SELECT MIN(pr.nombre) FROM producto_proveedores pp
+             JOIN productos p ON p.id = pp.producto_id
+             JOIN proveedores pr ON pr.id = pp.proveedor_id WHERE p.familia_id = f.id)`,
+    texto: true,
+  },
+  precio: { clave: '(SELECT MIN(p.precio_venta_centavos) FROM productos p WHERE p.familia_id = f.id)', texto: false },
+  unidad: { clave: 'u.clave', texto: true },
+  tipoVenta: { clave: 'f.tipo_venta', texto: true },
+  existencia: { clave: '(SELECT SUM(p.inventario_actual) FROM productos p WHERE p.familia_id = f.id)', texto: false },
+};
+
+/** WHERE por variante: excluye el articulo comun y aplica la busqueda por palabras o codigo exacto. */
+function condicionBusqueda(texto: string): { where: string; params: unknown[] } {
   const limpio = texto.trim();
   const pats = patrones(limpio);
   const where: string[] = ['v.producto_id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)'];
@@ -216,23 +241,97 @@ export function listarFamilias(texto: string, limite = 150): FamiliaListado[] {
     );
     params.push(...pats, limpio);
   }
+  return { where: where.join(' AND '), params };
+}
+
+/**
+ * F3: productos base que tienen alguna variante que coincide (por nombre completo o codigo), con todas sus
+ * variantes. Los filtros (marca, departamento, proveedor, unidad, tipo de venta) se combinan con AND entre si y
+ * con la busqueda; el proveedor se evalua sobre la relacion producto_proveedores de cualquiera de las variantes.
+ */
+export function listarFamilias(filtros: FiltrosFamilias, limite = 150): ListadoFamilias {
+  const { where, params } = condicionBusqueda(filtros.texto);
+  const condiciones = [`f.id IN (SELECT v.familia_id FROM v_productos_busqueda v WHERE ${where})`];
+  const args: unknown[] = [...params];
+  if (filtros.marcaId !== null) {
+    condiciones.push('f.marca_id = ?');
+    args.push(filtros.marcaId);
+  }
+  if (filtros.departamentoId !== null) {
+    condiciones.push('f.departamento_id = ?');
+    args.push(filtros.departamentoId);
+  }
+  if (filtros.unidadId !== null) {
+    condiciones.push('f.unidad_medida_id = ?');
+    args.push(filtros.unidadId);
+  }
+  if (filtros.tipoVenta !== null) {
+    condiciones.push('f.tipo_venta = ?');
+    args.push(filtros.tipoVenta);
+  }
+  if (filtros.proveedorId !== null) {
+    condiciones.push(
+      `f.id IN (SELECT p.familia_id FROM producto_proveedores pp JOIN productos p ON p.id = pp.producto_id WHERE pp.proveedor_id = ?)`,
+    );
+    args.push(filtros.proveedorId);
+  }
+
+  const { clave, texto } = CLAVES_ORDEN[filtros.orden] ?? CLAVES_ORDEN.nombre;
+  const dir = filtros.descendente ? 'DESC' : 'ASC';
+  const orden = `(${clave} IS NULL), ${clave}${texto ? ' COLLATE NOCASE' : ''} ${dir}, ${NOMBRE_FAMILIA} COLLATE NOCASE, f.id`;
+  const desde = `FROM productos_familia f
+     LEFT JOIN marcas m         ON m.id = f.marca_id
+     LEFT JOIN departamentos d  ON d.id = f.departamento_id
+     JOIN unidades_medida u     ON u.id = f.unidad_medida_id`;
+
   const familias = sql(
-    `SELECT f.id, trim(COALESCE(m.nombre || ' ', '') || f.nombre) AS nombre, f.tipo_venta, u.clave AS unidad_clave
-     FROM productos_familia f
-     LEFT JOIN marcas m     ON m.id = f.marca_id
-     JOIN unidades_medida u ON u.id = f.unidad_medida_id
-     WHERE f.id IN (SELECT v.familia_id FROM v_productos_busqueda v WHERE ${where.join(' AND ')})
-     ORDER BY nombre COLLATE NOCASE
+    `SELECT f.id, ${NOMBRE_FAMILIA} AS nombre, f.tipo_venta, u.clave AS unidad_clave,
+            f.marca_id, m.nombre AS marca_nombre, f.departamento_id, d.nombre AS departamento_nombre,
+            (SELECT group_concat(DISTINCT pp.proveedor_id) FROM producto_proveedores pp
+             JOIN productos p ON p.id = pp.producto_id WHERE p.familia_id = f.id) AS proveedores_ids
+     ${desde}
+     WHERE ${condiciones.join(' AND ')}
+     ORDER BY ${orden}
      LIMIT ${Math.trunc(limite)}`,
-  ).all(...params) as { id: number; nombre: string; tipo_venta: TipoVenta; unidad_clave: string }[];
+  ).all(...args) as {
+    id: number;
+    nombre: string;
+    tipo_venta: TipoVenta;
+    unidad_clave: string;
+    marca_id: number | null;
+    marca_nombre: string | null;
+    departamento_id: number | null;
+    departamento_nombre: string | null;
+    proveedores_ids: string | null;
+  }[];
+
+  const coinciden = sql(`SELECT COUNT(*) ${desde} WHERE ${condiciones.join(' AND ')}`)
+    .pluck()
+    .get(...args) as number;
+  const base = condicionBusqueda('');
+  const total = sql(`SELECT COUNT(DISTINCT v.familia_id) FROM v_productos_busqueda v WHERE ${base.where}`)
+    .pluck()
+    .get(...base.params) as number;
+
   const variantes = variantesDe(familias.map((f) => f.id));
-  return familias.map((f) => ({
-    familiaId: f.id,
-    nombre: f.nombre,
-    tipoVenta: f.tipo_venta,
-    unidadClave: f.unidad_clave,
-    variantes: variantes.get(f.id) ?? [],
-  }));
+  return {
+    coinciden,
+    total,
+    familias: familias.map(
+      (f): FamiliaListado => ({
+        familiaId: f.id,
+        nombre: f.nombre,
+        marcaId: f.marca_id,
+        marcaNombre: f.marca_nombre,
+        departamentoId: f.departamento_id,
+        departamentoNombre: f.departamento_nombre,
+        proveedoresIds: f.proveedores_ids ? f.proveedores_ids.split(',').map(Number) : [],
+        tipoVenta: f.tipo_venta,
+        unidadClave: f.unidad_clave,
+        variantes: variantes.get(f.id) ?? [],
+      }),
+    ),
+  };
 }
 
 export function obtenerProducto(id: number): ProductoDetalle {
@@ -349,6 +448,7 @@ export function catalogos(): Catalogos {
     impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, tasaBp: i.tasa_bp })),
     marcas: sql('SELECT id, nombre FROM marcas WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
     departamentos: sql('SELECT id, nombre FROM departamentos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
+    proveedores: sql('SELECT id, nombre FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
   };
 }
 
