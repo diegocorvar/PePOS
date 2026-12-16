@@ -17,12 +17,12 @@ import type {
   FamiliaListado,
   FiltrosFamilias,
   ListadoFamilias,
+  ListadoProductos,
   OpcionCatalogo,
   OrdenFamilias,
   ProductoBusqueda,
   ProductoDetalle,
   ProductoGuardarInput,
-  ProductoListado,
   TipoVenta,
   VarianteResumen,
 } from '../../../src/types/pos';
@@ -108,55 +108,6 @@ export function productosAccesoRapido(): ProductoBusqueda[] {
      ORDER BY v.nombre_completo COLLATE NOCASE LIMIT 40`,
   ).all() as FilaBusqueda[];
   return filas.map(aBusqueda);
-}
-
-// ---------------------------------------------------------------------
-// Catalogo
-// ---------------------------------------------------------------------
-export function listarProductos(texto: string, limite = 300): ProductoListado[] {
-  const limpio = texto.trim();
-  const pats = patrones(limpio);
-  // El producto interno "Articulo comun" nunca aparece en el catalogo
-  const where: string[] = ['v.producto_id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)'];
-  const params: unknown[] = [CODIGO_ARTICULO_COMUN];
-  if (pats.length > 0) {
-    where.push(
-      `(${condicionPalabras('v.nombre_completo', pats.length)}
-        OR v.producto_id IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?))`,
-    );
-    params.push(...pats, limpio);
-  }
-  const filas = sql(
-    `SELECT v.producto_id, v.nombre_completo, v.codigo_principal, v.tipo_venta, u.clave AS unidad_clave,
-            v.precio_venta_centavos, p.inventario_actual, p.inventario_minimo, p.activo
-     FROM v_productos_busqueda v
-     JOIN v_productos p     ON p.id = v.producto_id
-     JOIN unidades_medida u ON u.id = p.unidad_medida_id
-     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-     ORDER BY v.nombre_completo COLLATE NOCASE
-     LIMIT ${Math.trunc(limite)}`,
-  ).all(...params) as {
-    producto_id: number;
-    nombre_completo: string;
-    codigo_principal: string | null;
-    tipo_venta: TipoVenta;
-    unidad_clave: string;
-    precio_venta_centavos: number;
-    inventario_actual: number;
-    inventario_minimo: number;
-    activo: number;
-  }[];
-  return filas.map((f) => ({
-    id: f.producto_id,
-    nombreCompleto: f.nombre_completo,
-    codigoPrincipal: f.codigo_principal,
-    tipoVenta: f.tipo_venta,
-    unidadClave: f.unidad_clave,
-    precioVentaCentavos: f.precio_venta_centavos,
-    inventarioActual: f.inventario_actual,
-    inventarioMinimo: f.inventario_minimo,
-    activo: bool(f.activo),
-  }));
 }
 
 // ---------------------------------------------------------------------
@@ -331,6 +282,120 @@ export function listarFamilias(filtros: FiltrosFamilias, limite = 150): ListadoF
         variantes: variantes.get(f.id) ?? [],
       }),
     ),
+  };
+}
+
+/**
+ * Clave de orden por variante (F4), con el mismo criterio que CLAVES_ORDEN pero sobre `p` (variante) en lugar
+ * de la familia. Lista blanca: el texto se interpola en la consulta, nunca llega del renderer.
+ */
+const CLAVES_ORDEN_VARIANTE: Record<OrdenFamilias, { clave: string; texto: boolean }> = {
+  nombre: { clave: 'v.nombre_completo', texto: true },
+  marca: { clave: 'm.nombre', texto: true },
+  departamento: { clave: 'd.nombre', texto: true },
+  proveedor: {
+    clave: `(SELECT MIN(pr.nombre) FROM producto_proveedores pp JOIN proveedores pr ON pr.id = pp.proveedor_id WHERE pp.producto_id = p.id)`,
+    texto: true,
+  },
+  precio: { clave: 'p.precio_venta_centavos', texto: false },
+  unidad: { clave: 'u.clave', texto: true },
+  tipoVenta: { clave: 'f.tipo_venta', texto: true },
+  existencia: { clave: 'p.inventario_actual', texto: false },
+};
+
+/**
+ * F4: lista plana de variantes con la misma busqueda, filtros y orden de F3. Cuando hay texto, las variantes
+ * cuyo codigo de barras coincide exactamente van primero (lector de codigos), sin importar el orden elegido.
+ */
+export function listarInventario(filtros: FiltrosFamilias, limite = 300): ListadoProductos {
+  const { where, params } = condicionBusqueda(filtros.texto);
+  const condiciones = [where];
+  const args: unknown[] = [...params];
+  if (filtros.marcaId !== null) {
+    condiciones.push('f.marca_id = ?');
+    args.push(filtros.marcaId);
+  }
+  if (filtros.departamentoId !== null) {
+    condiciones.push('f.departamento_id = ?');
+    args.push(filtros.departamentoId);
+  }
+  if (filtros.unidadId !== null) {
+    condiciones.push('f.unidad_medida_id = ?');
+    args.push(filtros.unidadId);
+  }
+  if (filtros.tipoVenta !== null) {
+    condiciones.push('f.tipo_venta = ?');
+    args.push(filtros.tipoVenta);
+  }
+  if (filtros.proveedorId !== null) {
+    condiciones.push('EXISTS (SELECT 1 FROM producto_proveedores pp WHERE pp.producto_id = p.id AND pp.proveedor_id = ?)');
+    args.push(filtros.proveedorId);
+  }
+
+  const { clave, texto } = CLAVES_ORDEN_VARIANTE[filtros.orden] ?? CLAVES_ORDEN_VARIANTE.nombre;
+  const dir = filtros.descendente ? 'DESC' : 'ASC';
+  const limpio = filtros.texto.trim();
+  const argsOrden: unknown[] = [];
+  const primeroCodigo = limpio === ''
+    ? ''
+    : `(v.producto_id IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)) DESC, `;
+  if (limpio !== '') argsOrden.push(limpio);
+  const orden = `${primeroCodigo}(${clave} IS NULL), ${clave}${texto ? ' COLLATE NOCASE' : ''} ${dir}, v.nombre_completo COLLATE NOCASE, p.id`;
+  const desde = `FROM productos p
+     JOIN productos_familia f    ON f.id = p.familia_id
+     JOIN v_productos_busqueda v ON v.producto_id = p.id
+     JOIN unidades_medida u      ON u.id = f.unidad_medida_id
+     LEFT JOIN marcas m          ON m.id = f.marca_id
+     LEFT JOIN departamentos d   ON d.id = f.departamento_id`;
+
+  const filas = sql(
+    `SELECT p.id, v.nombre_completo, v.codigo_principal, f.tipo_venta, u.clave AS unidad_clave,
+            u.permite_decimales, f.controla_inventario, p.precio_costo_centavos, p.precio_venta_centavos,
+            p.inventario_actual, p.inventario_minimo, v.activo
+     ${desde}
+     WHERE ${condiciones.join(' AND ')}
+     ORDER BY ${orden}
+     LIMIT ${Math.trunc(limite)}`,
+  ).all(...args, ...argsOrden) as {
+    id: number;
+    nombre_completo: string;
+    codigo_principal: string | null;
+    tipo_venta: TipoVenta;
+    unidad_clave: string;
+    permite_decimales: number;
+    controla_inventario: number;
+    precio_costo_centavos: number;
+    precio_venta_centavos: number;
+    inventario_actual: number;
+    inventario_minimo: number;
+    activo: number;
+  }[];
+
+  const coinciden = sql(`SELECT COUNT(*) ${desde} WHERE ${condiciones.join(' AND ')}`)
+    .pluck()
+    .get(...args) as number;
+  const base = condicionBusqueda('');
+  const total = sql(`SELECT COUNT(*) FROM v_productos_busqueda v WHERE ${base.where}`)
+    .pluck()
+    .get(...base.params) as number;
+
+  return {
+    coinciden,
+    total,
+    productos: filas.map((f) => ({
+      id: f.id,
+      nombreCompleto: f.nombre_completo,
+      codigoPrincipal: f.codigo_principal,
+      tipoVenta: f.tipo_venta,
+      unidadClave: f.unidad_clave,
+      permiteDecimales: bool(f.permite_decimales),
+      controlaInventario: bool(f.controla_inventario),
+      precioCostoCentavos: f.precio_costo_centavos,
+      precioVentaCentavos: f.precio_venta_centavos,
+      inventarioActual: f.inventario_actual,
+      inventarioMinimo: f.inventario_minimo,
+      activo: bool(f.activo),
+    })),
   };
 }
 
@@ -702,7 +767,19 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
   return obtenerProducto(id);
 }
 
-/** Ajuste manual: registra en kardex la diferencia contra la existencia actual. */
+/** Cambia costo y precio de venta de una variante (cambio rapido de precios en F4). */
+export function cambiarPrecios(productoId: number, costoCentavos: number, ventaCentavos: number): ProductoDetalle {
+  validarEntero(costoCentavos, 'Precio de costo');
+  validarEntero(ventaCentavos, 'Precio de venta');
+  if (ventaCentavos <= 0) throw new ErrorNegocio('El precio de venta debe ser mayor que 0');
+  const cambios = sql(
+    `UPDATE productos SET precio_costo_centavos = ?, precio_venta_centavos = ?
+     WHERE id = ? AND id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)`,
+  ).run(costoCentavos, ventaCentavos, productoId, CODIGO_ARTICULO_COMUN).changes;
+  if (cambios === 0) throw new ErrorNegocio('Producto no encontrado');
+  return obtenerProducto(productoId);
+}
+
 /** Entrada de compra: suma existencia (kardex 'entrada_compra') y opcionalmente fija el nuevo costo. */
 export function registrarEntradaCompra(
   productoId: number,
@@ -739,6 +816,7 @@ export function registrarEntradaCompra(
   return obtenerProducto(productoId);
 }
 
+/** Ajuste manual: registra en kardex la diferencia contra la existencia actual. */
 export function ajustarInventario(
   productoId: number,
   nuevaExistencia: number,

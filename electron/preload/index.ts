@@ -43,7 +43,7 @@ const api: PosAPI = {
   productos: {
     buscar: (texto) => invocar(CANAL.productoBuscar, texto),
     accesoRapido: () => invocar(CANAL.productoAccesoRapido),
-    listar: (texto) => invocar(CANAL.productoListar, texto),
+    listar: (filtros) => invocar(CANAL.productoListar, filtros),
     listarFamilias: (filtros) => invocar(CANAL.productoListarFamilias, filtros),
     crearMarca: (nombre) => invocar(CANAL.productoCrearMarca, nombre),
     crearDepartamento: (nombre) => invocar(CANAL.productoCrearDepartamento, nombre),
@@ -53,6 +53,7 @@ const api: PosAPI = {
     kardex: (id) => invocar(CANAL.productoKardex, id),
     catalogos: () => invocar(CANAL.productoCatalogos),
     entradaCompra: (id, cantidad, costo, nota) => invocar(CANAL.productoEntradaCompra, id, cantidad, costo, nota),
+    cambiarPrecios: (id, costo, venta) => invocar(CANAL.productoCambiarPrecios, id, costo, venta),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),

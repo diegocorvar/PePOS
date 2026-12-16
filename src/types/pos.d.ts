@@ -222,16 +222,29 @@ export interface ProductoGuardarInput {
   proveedoresDe?: number;
 }
 
+/** Variante (SKU) en la lista plana de F4 Inventario y en sus modales de captura rapida */
 export interface ProductoListado {
   id: number;
   nombreCompleto: string;
   codigoPrincipal: string | null;
   tipoVenta: TipoVenta;
   unidadClave: string;
+  /** La unidad de medida admite cantidades fraccionarias (KG, LT) */
+  permiteDecimales: boolean;
+  controlaInventario: boolean;
+  precioCostoCentavos: number;
   precioVentaCentavos: number;
   inventarioActual: number;
   inventarioMinimo: number;
   activo: boolean;
+}
+
+export interface ListadoProductos {
+  productos: ProductoListado[];
+  /** Variantes que cumplen busqueda y filtros (puede ser mayor que lo mostrado: la lista se limita) */
+  coinciden: number;
+  /** Variantes del catalogo, sin filtros */
+  total: number;
 }
 
 export interface Catalogos {
@@ -493,7 +506,8 @@ export interface PosAPI {
   productos: {
     buscar(texto: string): Promise<ProductoBusqueda[]>;
     accesoRapido(): Promise<ProductoBusqueda[]>;
-    listar(texto: string): Promise<ProductoListado[]>;
+    /** F4: lista plana de variantes con la misma busqueda, filtros y orden que F3 (coincidencia exacta de codigo primero) */
+    listar(filtros: FiltrosFamilias): Promise<ListadoProductos>;
     /** F3: productos base con todas sus variantes */
     listarFamilias(filtros: FiltrosFamilias): Promise<ListadoFamilias>;
     /** Crea la marca (o devuelve la existente con ese nombre) */
@@ -505,6 +519,8 @@ export interface PosAPI {
     ajustarInventario(productoId: number, nuevaExistencia: number, nota: string): Promise<ProductoDetalle>;
     /** Entrada de compra: suma existencia y, si se indica, actualiza el costo */
     entradaCompra(productoId: number, cantidad: number, costoCentavos: number | null, nota: string): Promise<ProductoDetalle>;
+    /** Cambia costo y precio de venta de la variante (sin tocar mayoreo ni existencia) */
+    cambiarPrecios(productoId: number, costoCentavos: number, ventaCentavos: number): Promise<ProductoDetalle>;
     kardex(productoId: number): Promise<MovimientoKardex[]>;
     catalogos(): Promise<Catalogos>;
   };
