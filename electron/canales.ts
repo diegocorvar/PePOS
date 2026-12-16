@@ -100,6 +100,13 @@ export const CANAL = {
   respaldoInspeccionar: 'respaldos:inspeccionar',
   respaldoRestaurar: 'respaldos:restaurar',
 
+  /** main -> renderer: pantalla de respaldo al cerrar */
+  cierreIniciado: 'respaldo:cierreIniciado',
+  cierreProgreso: 'respaldo:cierreProgreso',
+  cierreTerminado: 'respaldo:cierreTerminado',
+  /** renderer -> main: la pantalla de respaldo ya esta a la vista */
+  cierrePantallaLista: 'respaldo:cierrePantallaLista',
+
   configObtener: 'config:obtener',
   configGuardar: 'config:guardar',
 } as const;

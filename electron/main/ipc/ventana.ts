@@ -1,8 +1,9 @@
 // Controles de la ventana: no tiene marco de Windows, asi que minimizar,
 // salir de pantalla completa y cerrar se hacen desde la propia app.
-import { app, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
 import { CANAL } from '../../canales';
 import { fijarCaptura } from '../captura';
+import { iniciarCierreConRespaldo, pantallaDeCierrePintada } from '../cierre';
 import { esPantallaCompleta, fijarPantallaCompleta } from '../pantalla';
 import { requierePermiso } from '../session';
 import { manejar } from './registro';
@@ -30,6 +31,10 @@ export function registrarVentana(): void {
   });
 
   manejar(CANAL.ventanaCerrar, () => {
-    app.quit();
+    iniciarCierreConRespaldo();
+  });
+
+  manejar(CANAL.cierrePantallaLista, () => {
+    pantallaDeCierrePintada();
   });
 }

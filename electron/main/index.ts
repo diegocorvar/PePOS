@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, initDatabase } from '../db/connection';
 import { CANAL } from '../canales';
-import { respaldarAlSalir } from './backups';
 import { enCaptura, fijarCaptura } from './captura';
+import { hayCierreEnCurso, registrarCierre, vigilarCierre } from './cierre';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
 import { fijarPantallaCompleta, seguirCambiosDePantalla } from './pantalla';
@@ -55,7 +55,7 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
 
-  respaldarAlSalir();
+  registrarCierre();
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => closeDatabase());
 }
@@ -142,6 +142,7 @@ function crearVentana(): void {
     else ventana.show();
   });
   seguirCambiosDePantalla(ventana);
+  vigilarCierre(ventana);
 
   const wc = ventana.webContents;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -156,6 +157,11 @@ function crearVentana(): void {
   // renderer por IPC (mismo nombre que usa su bus de atajos). Mapa Eleventa:
   // F5 Cambiar ticket, F11 Mayoreo, F12 Cobrar, Ctrl+P Articulo comun.
   wc.on('before-input-event', (evento, input) => {
+    // Respaldando para salir: ninguna tecla llega ya a la pagina
+    if (hayCierreEnCurso()) {
+      evento.preventDefault();
+      return;
+    }
     if (input.type !== 'keyDown' || enCaptura()) return;
     const tecla = input.key.toLowerCase();
     const sinModificador = !input.control && !input.alt && !input.shift && !input.meta;
