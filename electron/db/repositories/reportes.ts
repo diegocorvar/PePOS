@@ -6,7 +6,7 @@ import { fechaFiltro } from './turnos';
 import type { GranularidadReporte, PuntoReporte, ReporteFinanzas } from '../../../src/types/pos';
 
 /** Expresion SQLite que agrupa un timestamp 'YYYY-MM-DD HH:MM:SS' en la clave del punto. */
-const CLAVE: Record<GranularidadReporte, (col: string) => string> = {
+export const CLAVE: Record<GranularidadReporte, (col: string) => string> = {
   hora: (col) => `substr(${col}, 12, 2)`,
   dia: (col) => `substr(${col}, 1, 10)`,
   mes: (col) => `substr(${col}, 1, 7)`,

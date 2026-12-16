@@ -27,6 +27,14 @@ export const CANAL = {
 
   reporteFinanzas: 'reportes:finanzas',
 
+  catalogoListar: 'catalogos:listar',
+  catalogoGuardar: 'catalogos:guardar',
+  catalogoActivar: 'catalogos:activar',
+  catalogoEliminar: 'catalogos:eliminar',
+
+  analiticaProductos: 'analitica:productos',
+  analiticaEvolucion: 'analitica:evolucion',
+
   productoBuscar: 'productos:buscar',
   productoAccesoRapido: 'productos:acceso-rapido',
   productoListar: 'productos:listar',
