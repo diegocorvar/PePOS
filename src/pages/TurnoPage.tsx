@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import CampoNumero from '../components/CampoNumero';
+import { usarConfirmacion } from '../components/ConfirmModal';
 import type { MovimientoCaja, ResumenTurno, Sesion, TipoMovimientoCaja } from '../types/pos';
 import { formatoFechaHora, formatoHora, formatoMoneda, pesosACentavos } from '../utils/format';
 import { mensajeError } from '../utils/ui';
@@ -47,6 +48,8 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     void cargar();
   }, [cargar]);
 
+  const { confirmar, dialogo } = usarConfirmacion();
+
   const ejecutar = async (fn: () => Promise<void>) => {
     setError(null);
     setInfo(null);
@@ -81,7 +84,12 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     ejecutar(async () => {
       const centavos = pesosACentavos(contado);
       if (centavos === null) throw new Error('Captura el efectivo contado');
-      if (!window.confirm(`¿Cerrar el turno con ${formatoMoneda(centavos)} contados en caja?`)) return;
+      const ok = await confirmar({
+        titulo: 'Cerrar turno',
+        mensaje: `¿Cerrar el turno con ${formatoMoneda(centavos)} contados en caja?`,
+        confirmar: 'Cerrar turno',
+      });
+      if (!ok) return;
       setCerrado(await window.posAPI.turnos.cerrar(centavos));
       setContado('');
       await onRefrescar();
@@ -243,6 +251,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
           </table>
         </div>
       </section>
+      {dialogo}
     </div>
   );
 }

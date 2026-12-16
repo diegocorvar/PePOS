@@ -40,7 +40,7 @@ export default function SelectorCatalogo({ etiqueta, entidad, vacio, opciones, v
         <button
           ref={boton}
           type="button"
-          className="selector-campo"
+          className={`selector-campo${valor ? ' con-valor' : ''}`}
           title={`Elegir ${entidad}`}
           onClick={() => setAbierto('')}
           onKeyDown={(e) => {

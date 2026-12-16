@@ -24,19 +24,20 @@ INSERT INTO productos_familia (id, nombre, tipo_venta, unidad_medida_id, departa
     (9,  'Azucar estandar',   'granel',  2, 1, NULL, 1),
     (10, 'Paquete desayuno',  'paquete', 1, 3, NULL, 0);
 
--- Variantes (SKU): id, familia, presentacion, sabor, costo, venta, mayoreo, cant_mayoreo, minimo, acceso_rapido
-INSERT INTO productos (id, familia_id, presentacion, sabor, precio_costo_centavos, precio_venta_centavos,
-                       precio_mayoreo_centavos, cantidad_mayoreo, inventario_minimo, es_acceso_rapido) VALUES
-    (1,  1,  NULL,       NULL, 1600, 2200, 0,    0,  5,  1),
-    (2,  2,  NULL,       NULL, 3900, 4800, 0,    0,  5,  1),
-    (3,  3,  NULL,       NULL, 150,  250,  0,    0,  20, 1),
-    (4,  4,  '680 g',    NULL, 4300, 5200, 0,    0,  3,  0),
-    (5,  5,  '600 ml',   NULL, 1350, 1800, 0,    0,  24, 0),
-    (6,  6,  '1 L',      NULL, 2400, 2900, 0,    0,  12, 0),
-    (7,  7,  '45 g',     NULL, 1500, 2000, 1800, 12, 10, 0),
-    (8,  8,  NULL,       NULL, 11000,16000,0,    0,  1,  1),
-    (9,  9,  NULL,       NULL, 2600, 3200, 0,    0,  5,  1),
-    (10, 10, '2 bolillos + leche 1 L', NULL, 2700, 3200, 0, 0, 0, 1);
+-- Variantes (SKU): id, familia, presentacion (cantidad + unidad + texto canonico), sabor, costo, venta, mayoreo, cant_mayoreo, minimo, acceso_rapido
+INSERT INTO productos (id, familia_id, presentacion_cantidad, presentacion_unidad, presentacion, sabor,
+                       precio_costo_centavos, precio_venta_centavos, precio_mayoreo_centavos, cantidad_mayoreo,
+                       inventario_minimo, es_acceso_rapido) VALUES
+    (1,  1,  NULL, NULL, NULL,      NULL, 1600, 2200, 0,    0,  5,  1),
+    (2,  2,  NULL, NULL, NULL,      NULL, 3900, 4800, 0,    0,  5,  1),
+    (3,  3,  NULL, NULL, NULL,      NULL, 150,  250,  0,    0,  20, 1),
+    (4,  4,  680,  'g',  '680 g',   NULL, 4300, 5200, 0,    0,  3,  0),
+    (5,  5,  600,  'ml', '600 ml',  NULL, 1350, 1800, 0,    0,  24, 0),
+    (6,  6,  1,    'L',  '1 L',     NULL, 2400, 2900, 0,    0,  12, 0),
+    (7,  7,  45,   'g',  '45 g',    NULL, 1500, 2000, 1800, 12, 10, 0),
+    (8,  8,  NULL, NULL, NULL,      NULL, 11000,16000,0,    0,  1,  1),
+    (9,  9,  NULL, NULL, NULL,      NULL, 2600, 3200, 0,    0,  5,  1),
+    (10, 10, NULL, NULL, '2 bolillos + leche 1 L', NULL, 2700, 3200, 0, 0, 0, 1);
 
 -- Codigos de barras (1:N). El refresco tiene pieza y caja de 24 con precio propio.
 INSERT INTO producto_codigos (producto_id, codigo_barras, descripcion_presentacion, factor_conversion, precio_venta_centavos, es_principal) VALUES

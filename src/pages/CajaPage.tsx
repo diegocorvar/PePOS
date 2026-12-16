@@ -17,6 +17,7 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
+import { usarConfirmacion } from '../components/ConfirmModal';
 import Icono, { type TonoIcono } from '../components/Icono';
 import TicketTabla from '../components/TicketTabla';
 import AccesoRapido from '../components/AccesoRapido';
@@ -105,6 +106,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
   const [entrada, setEntrada] = useState('');
   const [mensaje, setMensaje] = useState<Mensaje>(null);
   const [modal, setModal] = useState<ModalCaja>(null);
+  const { confirmar, dialogo } = usarConfirmacion();
   const [espera, setEspera] = useState<TicketEnEspera[]>([]);
   const [ultima, setUltima] = useState<UltimaVenta | null>(null);
 
@@ -397,8 +399,13 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         await activarSiguiente(t.id);
         return;
       }
-      const ok = window.confirm(`¿Cancelar el ticket actual (${t.lineas.length} línea(s) por ${formatoMoneda(t.totales.totalCentavos)})?`);
-      inputRef.current?.focus();
+      const ok = await confirmar({
+        titulo: 'Cancelar ticket',
+        mensaje: `¿Cancelar el ticket actual (${t.lineas.length} línea(s) por ${formatoMoneda(t.totales.totalCentavos)})?`,
+        confirmar: 'Cancelar ticket',
+        cancelar: 'Volver',
+        foco: () => inputRef.current,
+      });
       if (!ok) return;
       await window.posAPI.tickets.cancelar(t.id, 'Cancelado en caja');
       await activarSiguiente(t.id);
@@ -713,6 +720,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         />
       )}
       {modal?.tipo === 'ventasdia' && <VentasDiaModal puedeDevolver={puede('ventas.cancelar')} onCerrar={() => setModal(null)} />}
+      {dialogo}
     </div>
   );
 }

@@ -14,6 +14,9 @@ El idioma de la UI, los commits y los comentarios es español.
 - Productos en dos niveles: `productos_familia` (nombre base, marca, departamento, tipo de venta, unidad, control de inventario)
   y `productos` = variante/SKU (`familia_id`, `presentacion`, `sabor`, precios, existencia). Leer con la vista `v_productos`
   (variante + familia); el nombre completo "Marca Nombre Presentación · Sabor" sale de `v_productos_busqueda`.
+- La presentación es cantidad + unidad estandarizada (`presentacion_cantidad`/`presentacion_unidad`); el texto canónico `'600 ml'`
+  lo arma el repositorio con `src/utils/presentacion.ts` (nunca se escribe a mano). No usar `window.confirm`/`alert`: usar
+  `usarConfirmacion()` de `components/ConfirmModal.tsx` (el diálogo nativo deja el teclado sin foco en Electron/Windows).
 - Migraciones de bases existentes en `electron/db/migraciones.ts` (respaldo `VACUUM INTO` antes); `VERSION_ESQUEMA` en `connection.ts`.
 - `sql()` (`electron/db/connection.ts`) cachea sentencias por texto SQL y `.pluck()` muta la sentencia cacheada:
   el mismo texto SQL debe usarse siempre con el mismo modo (`get`/`pluck`).

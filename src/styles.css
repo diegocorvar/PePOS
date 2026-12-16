@@ -85,7 +85,7 @@ kbd {
 .ico-rojo { color: var(--peligro); }
 
 /* ---------- Controles (blancos, con borde inferior) ---------- */
-input[type='text'], input[type='password'], input:not([type]), select, textarea {
+input[type='text'], input[type='password'], input[type='number'], input:not([type]), select, textarea {
   background: var(--control);
   border: 1px solid var(--borde);
   border-bottom: 2px solid var(--borde-base);
@@ -218,7 +218,7 @@ fieldset.panel { min-width: 0; }
   background: var(--lienzo);
   border-bottom: 1px solid var(--borde);
 }
-.marca { display: flex; align-items: center; padding: 0 20px 0 18px; font-weight: 700; letter-spacing: 0.5px; }
+.marca { display: flex; align-items: center; padding: 0 12px 0 16px; font-weight: 700; letter-spacing: 0.5px; }
 .nav { display: flex; }
 .nav button {
   display: flex;
@@ -227,22 +227,24 @@ fieldset.panel { min-width: 0; }
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  padding: 0 14px;
+  padding: 0 10px;
   color: var(--texto-2);
   cursor: pointer;
 }
 .nav button:hover { color: var(--texto); background: var(--hover); }
 .nav button.activa { color: var(--acento); font-weight: 700; border-bottom-color: var(--acento); background: none; }
 .nav button.activa .ico { color: var(--acento); }
-.barra-der { margin-left: auto; display: flex; align-items: center; gap: 16px; padding: 0 12px; color: var(--texto-2); font-size: 14px; }
+.barra-der { margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 0 8px; color: var(--texto-2); font-size: 14px; white-space: nowrap; }
 .barra-der strong { color: var(--texto); font-weight: 600; }
-.btn-barra { min-height: 34px; padding: 0 12px; font-size: 15px; }
+.btn-barra { min-height: 34px; padding: 0 10px; font-size: 15px; }
 .btn-barra.activa { background: var(--acento-suave); border-color: var(--acento-borde); color: var(--acento); }
 .btn-barra.activa .ico { color: var(--acento); }
-.estado-caja { display: inline-flex; align-items: center; gap: 6px; }
+.estado-caja { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .estado-caja .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); }
 .estado-caja.abierta .punto { background: var(--acento); }
-.reloj { color: var(--texto); min-width: 130px; }
+.reloj { color: var(--texto); min-width: 124px; }
+/* A 1366 px la barra completa no cabe en una linea: se omite el rotulo "Le atiende:" (el nombre sigue visible) */
+@media (max-width: 1499px) { .etiqueta-cajero { display: none; } }
 /* Vistas secundarias sobre la superficie alabastro; Ventas pinta su propio lienzo */
 .pagina { min-height: 0; overflow: hidden; background: var(--superficie); }
 .pagina-scroll { height: 100%; overflow-y: auto; padding: 16px; }
@@ -463,7 +465,7 @@ fieldset.panel { min-width: 0; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 36px 0 12px;
+  padding: 0 12px;
   background: var(--control);
   border: 1px solid var(--borde);
   border-bottom: 2px solid var(--borde-base);
@@ -471,6 +473,7 @@ fieldset.panel { min-width: 0; }
   text-align: left;
   cursor: pointer;
 }
+.selector-campo.con-valor { padding-right: 36px; }
 .selector-campo:hover { background: var(--pastilla); }
 .selector-campo:disabled { background: var(--deshabilitado); cursor: default; }
 .selector-valor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -603,3 +606,20 @@ fieldset.panel { min-width: 0; }
 .plegable > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; cursor: pointer; list-style: none; }
 .plegable > summary::-webkit-details-marker { display: none; }
 .plegable[open] > summary { margin-bottom: 10px; }
+
+/* Presentacion estructurada: cantidad + unidad como un solo control unido */
+.grupo-union { display: flex; }
+.grupo-union > input { flex: 1 1 auto; min-width: 0; border-radius: var(--radio) 0 0 var(--radio); }
+.grupo-union > select { flex: 0 0 128px; width: 128px; margin-left: -1px; border-radius: 0 var(--radio) var(--radio) 0; background: var(--pastilla); }
+.grupo-union > :focus { position: relative; z-index: 1; }
+.input-pres-cantidad { font-variant-numeric: tabular-nums; text-align: right; }
+input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.campo > span.vista-previa { font-size: 13px; color: var(--texto-2); min-height: 18px; }
+.vista-previa strong { color: var(--acento); font-variant-numeric: tabular-nums; }
+
+/* Dialogo de confirmacion */
+.confirmacion { display: flex; flex-direction: column; gap: 18px; }
+.confirmacion-mensaje { margin: 0; font-size: 17px; line-height: 1.4; }
+.confirmacion-botones { display: flex; gap: 10px; justify-content: flex-end; }
+.confirmacion-botones .btn { min-width: 150px; }

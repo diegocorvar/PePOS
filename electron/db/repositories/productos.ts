@@ -4,6 +4,13 @@
 import { sql, transaccion, normalizarTexto } from '../connection';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
+import {
+  MAX_CANTIDAD_PRESENTACION,
+  construirPresentacion,
+  parsearPresentacion,
+  redondearCantidadPresentacion,
+  unidadCanonica,
+} from '../../../src/utils/presentacion';
 import type {
   Catalogos,
   CodigoProducto,
@@ -173,7 +180,9 @@ function variantesDe(familiaIds: number[]): Map<number, VarianteResumen[]> {
      FROM v_productos_busqueda v
      JOIN productos p ON p.id = v.producto_id
      WHERE v.familia_id IN (SELECT value FROM json_each(?))
-     ORDER BY v.familia_id, COALESCE(v.presentacion, '') COLLATE NOCASE, COALESCE(v.sabor, '') COLLATE NOCASE, v.producto_id`,
+     ORDER BY v.familia_id,
+       COALESCE(p.presentacion_unidad, '~'), COALESCE(p.presentacion_cantidad, 0),  -- 250 ml, 500 ml, 1000 ml (no "1000" antes que "250"); texto libre al final
+       COALESCE(v.presentacion, '') COLLATE NOCASE, COALESCE(v.sabor, '') COLLATE NOCASE, v.producto_id`,
   ).all(JSON.stringify(familiaIds)) as FilaVariante[];
   const mapa = new Map<number, VarianteResumen[]>();
   for (const f of filas) {
@@ -228,8 +237,10 @@ export function listarFamilias(texto: string, limite = 150): FamiliaListado[] {
 
 export function obtenerProducto(id: number): ProductoDetalle {
   const p = sql(
-    `SELECT p.*, v.nombre_completo, m.nombre AS marca, d.nombre AS departamento
+    `SELECT p.*, pr.presentacion_cantidad, pr.presentacion_unidad, v.nombre_completo, m.nombre AS marca,
+            d.nombre AS departamento
      FROM v_productos p
+     JOIN productos pr           ON pr.id = p.id
      JOIN v_productos_busqueda v ON v.producto_id = p.id
      LEFT JOIN marcas m          ON m.id = p.marca_id
      LEFT JOIN departamentos d   ON d.id = p.departamento_id
@@ -245,6 +256,8 @@ export function obtenerProducto(id: number): ProductoDetalle {
         departamento_id: number | null;
         departamento: string | null;
         presentacion: string | null;
+        presentacion_cantidad: number | null;
+        presentacion_unidad: string | null;
         sabor: string | null;
         tipo_venta: TipoVenta;
         unidad_medida_id: number;
@@ -287,6 +300,8 @@ export function obtenerProducto(id: number): ProductoDetalle {
     departamentoId: p.departamento_id,
     departamento: p.departamento,
     presentacion: p.presentacion,
+    presentacionCantidad: p.presentacion_cantidad,
+    presentacionUnidad: p.presentacion_unidad,
     sabor: p.sabor,
     tipoVenta: p.tipo_venta,
     unidadMedidaId: p.unidad_medida_id,
@@ -390,6 +405,37 @@ function validarCodigos(codigos: CodigoProducto[]): CodigoProducto[] {
   return limpios;
 }
 
+interface PresentacionResuelta {
+  cantidad: number | null;
+  unidad: string | null;
+  texto: string | null;
+}
+
+/**
+ * Presentacion canonica de la variante. Con cantidad: "<cantidad> <unidad>" ("600 ml", "1.5 L"), siempre
+ * armada aqui. Sin cantidad: descripcion libre; si esa descripcion ya es "numero + unidad" ("600ml") se
+ * convierte a estructurada, asi no puede colarse un formato distinto.
+ */
+function resolverPresentacion(input: ProductoGuardarInput): PresentacionResuelta {
+  if (input.presentacionCantidad !== null && input.presentacionCantidad !== undefined) {
+    const cantidad = redondearCantidadPresentacion(input.presentacionCantidad);
+    if (cantidad === null) {
+      throw new ErrorNegocio(`La cantidad de la presentacion debe ser mayor que 0 (maximo ${MAX_CANTIDAD_PRESENTACION})`);
+    }
+    const unidad = unidadCanonica(input.presentacionUnidad ?? '');
+    if (unidad === null) throw new ErrorNegocio('Elige la unidad de la presentacion');
+    return { cantidad, unidad, texto: construirPresentacion(cantidad, unidad) };
+  }
+  const libre = (textoONulo(input.presentacion) ?? '').replace(/\s+/g, ' ');
+  if (libre === '') return { cantidad: null, unidad: null, texto: null };
+  if (libre.length > 60) throw new ErrorNegocio('La presentacion es demasiado larga (maximo 60 caracteres)');
+  const analizada = parsearPresentacion(libre);
+  if (analizada) {
+    return { cantidad: analizada.cantidad, unidad: analizada.unidad, texto: construirPresentacion(analizada.cantidad, analizada.unidad) };
+  }
+  return { cantidad: null, unidad: null, texto: libre };
+}
+
 /**
  * Guarda una variante y los atributos de su producto base en una sola
  * transaccion. Los atributos de familia (nombre, marca, departamento, tipo de
@@ -412,7 +458,8 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
     throw new ErrorNegocio('Un producto a granel requiere una unidad con decimales (KG o LT)');
   }
   const codigos = validarCodigos(input.codigos);
-  const presentacion = textoONulo(input.presentacion);
+  const pres = resolverPresentacion(input);
+  const presentacion = pres.texto;
   const sabor = textoONulo(input.sabor);
   // El paquete descuenta inventario de sus componentes, no de si mismo
   const controla = input.tipoVenta === 'paquete' ? 0 : input.controlaInventario ? 1 : 0;
@@ -469,6 +516,8 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
 
     // 3. Variante
     const variante = [
+      pres.cantidad,
+      pres.unidad,
       presentacion,
       sabor,
       input.precioCostoCentavos,
@@ -482,7 +531,7 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
     let productoId: number;
     if (input.id) {
       sql(
-        `UPDATE productos SET presentacion = ?, sabor = ?, precio_costo_centavos = ?, precio_venta_centavos = ?,
+        `UPDATE productos SET presentacion_cantidad = ?, presentacion_unidad = ?, presentacion = ?, sabor = ?, precio_costo_centavos = ?, precio_venta_centavos = ?,
            precio_mayoreo_centavos = ?, cantidad_mayoreo = ?, inventario_minimo = ?, es_acceso_rapido = ?, activo = ?
          WHERE id = ?`,
       ).run(...variante, input.id);
@@ -490,9 +539,10 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
     } else {
       productoId = Number(
         sql(
-          `INSERT INTO productos (presentacion, sabor, precio_costo_centavos, precio_venta_centavos,
-             precio_mayoreo_centavos, cantidad_mayoreo, inventario_minimo, es_acceso_rapido, activo, familia_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO productos (presentacion_cantidad, presentacion_unidad, presentacion, sabor, precio_costo_centavos,
+             precio_venta_centavos, precio_mayoreo_centavos, cantidad_mayoreo, inventario_minimo, es_acceso_rapido,
+             activo, familia_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(...variante, familiaId).lastInsertRowid,
       );
     }

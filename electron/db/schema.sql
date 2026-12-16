@@ -124,6 +124,11 @@ CREATE TABLE productos_familia (
 CREATE TABLE productos (
     id                       INTEGER PRIMARY KEY AUTOINCREMENT,
     familia_id               INTEGER NOT NULL REFERENCES productos_familia(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    -- Presentacion estructurada: cantidad numerica + unidad estandarizada (g, kg, ml, L, pza, paq, sobre, lata, botella, rollo).
+    -- `presentacion` es el texto canonico que genera el repositorio ('600 ml', '1.5 L'); si no hay cantidad numerica
+    -- conserva una descripcion libre ('Familiar') o NULL. Las columnas atomicas permiten ordenar y comparar.
+    presentacion_cantidad    REAL    CHECK (presentacion_cantidad IS NULL OR presentacion_cantidad > 0),
+    presentacion_unidad      TEXT,
     presentacion             TEXT,   -- '250 ml', '600 ml', '64 g'; NULL si no aplica
     sabor                    TEXT,   -- 'Mango', 'Guayaba', 'Original'; NULL si no aplica
     precio_costo_centavos    INTEGER NOT NULL DEFAULT 0 CHECK (precio_costo_centavos    >= 0),
