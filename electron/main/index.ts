@@ -74,6 +74,11 @@ async function arrancar(): Promise<void> {
   crearVentana();
 }
 
+/** POS_BACKGROUND=1 o --background: la ventana no roba el foco al arrancar (pruebas y capturas). */
+function arranqueEnSegundoPlano(): boolean {
+  return process.env.POS_BACKGROUND === '1' || process.argv.includes('--background');
+}
+
 function crearVentana(): void {
   ventana = new BrowserWindow({
     width: 1280,
@@ -97,7 +102,9 @@ function crearVentana(): void {
 
   ventana.once('ready-to-show', () => {
     ventana?.maximize();
-    ventana?.show();
+    // En segundo plano (pruebas visuales) la ventana se muestra sin robar el foco
+    if (arranqueEnSegundoPlano()) ventana?.showInactive();
+    else ventana?.show();
   });
 
   const wc = ventana.webContents;

@@ -64,6 +64,8 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
 
 `npm run dev` (Vite + Electron) · `npm run typecheck` · `npm run build` (typecheck + renderer + main/preload) · `npm run build:win` (instalador).
 
+**Regla obligatoria:** siempre que inicies la aplicación Electron para pruebas, capturas o verificaciones, ejecútala con `POS_BACKGROUND=1` para no robar el foco ni interrumpir al usuario.
+
 ## Mapa de carpetas
 
 - `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
