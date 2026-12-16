@@ -21,7 +21,7 @@ interface Props {
 }
 
 const W = 920;
-const H = 330;
+const H = 250;
 const MARGEN = { izq: 74, der: 10, sup: 10, inf: 30 };
 
 /** Escala "bonita": hasta 5 marcas con paso 1, 2, 2.5, 5 o 10 x 10^k pesos. Devuelve centavos. */
