@@ -699,3 +699,12 @@ BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
 CREATE TRIGGER trg_abono_turno_abierto BEFORE INSERT ON abonos_clientes
 WHEN NEW.turno_id IS NOT NULL AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
+
+-- =====================================================================
+-- Preferencias de la tienda (clave-valor). Viven en la BD para viajar con
+-- los respaldos; lo propio de cada PC (impresora) sigue en config.json.
+-- =====================================================================
+CREATE TABLE ajustes (
+    clave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+);

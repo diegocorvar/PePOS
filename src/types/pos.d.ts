@@ -678,8 +678,20 @@ export interface ConfigImpresora {
   destino: string;
   anchoPapel: 58 | 80;
   imprimirAutomatico: boolean;
+  /** Casilla anterior: solo decide el modo inicial mientras no haya AjustesCajon.aperturaAuto guardado. */
   abrirCajonConEfectivo: boolean;
   cortarPapel: boolean;
+}
+
+/** Cuando se abre el cajon sin pedirlo: nunca, al abrir el cobro (F12) o al registrar la venta. */
+export type AperturaCajon = 'manual' | 'f12' | 'al_cobrar';
+
+export interface AjustesCajon {
+  aperturaAuto: AperturaCajon;
+  /** Solo en 'al_cobrar': no abrir si la venta no lleva efectivo */
+  soloEfectivo: boolean;
+  /** Combinacion normalizada ('Ctrl+M', 'F9') o null sin atajo */
+  atajo: string | null;
 }
 
 export interface ConfigNegocio {

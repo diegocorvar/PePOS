@@ -203,3 +203,11 @@ export function migrarPresentacionEstructurada(db: DB, rutaBd: string): void {
     }
   })();
 }
+
+// ---------------------------------------------------------------------
+// v3 -> v4: preferencias de la tienda (clave-valor)
+// ---------------------------------------------------------------------
+export function migrarAjustes(db: DB, rutaBd: string): void {
+  respaldar(db, rutaBd, 4);
+  db.exec('CREATE TABLE ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL)');
+}

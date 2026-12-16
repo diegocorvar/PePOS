@@ -4,15 +4,16 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import { migrarAFamilias, migrarPresentacionEstructurada } from './migraciones';
+import { migrarAFamilias, migrarAjustes, migrarPresentacionEstructurada } from './migraciones';
 
 export type DB = Database.Database;
 
 /**
  * Version del esquema que esta app sabe manejar (PRAGMA user_version).
  * v1: productos plano. v2: productos_familia + variantes (presentacion + sabor).
+ * v3: presentacion estructurada. v4: tabla ajustes (preferencias del cajon).
  */
-export const VERSION_ESQUEMA = 3;
+export const VERSION_ESQUEMA = 4;
 
 let instancia: DB | null = null;
 let rutaActual = '';
@@ -127,6 +128,8 @@ function migrar(db: DB, opciones: OpcionesConexion): void {
       (c) => c.name === 'presentacion_cantidad',
     );
     if (!tienePresentacion) migrarPresentacionEstructurada(db, opciones.rutaBd);
+    const tieneAjustes = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ajustes'").pluck().get();
+    if (!tieneAjustes) migrarAjustes(db, opciones.rutaBd);
     db.pragma(`user_version = ${VERSION_ESQUEMA}`);
     return;
   }
