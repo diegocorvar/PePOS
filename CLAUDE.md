@@ -84,6 +84,10 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
 
 **Regla obligatoria:** siempre que inicies la aplicación Electron para pruebas, capturas o verificaciones, ejecútala con `POS_BACKGROUND=1` para no robar el foco ni interrumpir al usuario.
 
+**Aislar y cerrar las pruebas:** usa `POS_USER_DATA=<carpeta temporal>` (o `--user-data-dir`) además de `POS_DB_PATH`; sin él la prueba
+escribe en los respaldos reales y comparte candado de instancia única con PePOS. Cada carpeta distinta es otra instancia: al terminar,
+**cierra por PID todo Electron que hayas lanzado** (quedan como ventanas extra en `Alt+Tab`).
+
 ## Mapa de carpetas
 
 - `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
@@ -106,6 +110,8 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
 - **Hacer variante de otra familia** (`moverAFamilia`, permiso `productos.editar`; UI `MoverAFamiliaModal`): solo cambia
   `familia_id`, presentación y sabor del mismo `productos.id`, así códigos, precios, existencia e historial no se tocan; la
   familia origen vacía se elimina. Las reglas de compatibilidad están en `src/utils/familias.ts` (main y renderer).
+- `F10 Buscar` (`BuscadorModal`): texto + filtros sobre `productos:listar` (solo activos). `↑`/`↓`/`Enter` van por el bus de atajos
+  (`atajos` del `Modal`), no por `onKeyDown` del input; las filas hacen `preventDefault` en `mousedown` para no robar el foco.
 - `usarConfirmacion()` con `peligro: true` para acciones destructivas: el foco inicia en Cancelar y Enter no confirma solo.
 - **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
   sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se borra físicamente (y la familia si queda vacía);
