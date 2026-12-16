@@ -113,7 +113,8 @@ export function listarVentas(filtro: { turnoId: number } | { fecha: string | nul
 
 /** Un ticket cancelado o abierto no tiene comprobante que reimprimir. */
 export function exigirCobrado(ticketId: number): void {
-  const estado = sql('SELECT estado FROM tickets WHERE id = ?').pluck().get(ticketId) as string | undefined;
+  // .get() como en devoluciones.ts: la sentencia se cachea por texto y .pluck() se la cambiaria
+  const estado = (sql('SELECT estado FROM tickets WHERE id = ?').get(ticketId) as { estado: string } | undefined)?.estado;
   if (estado !== 'cerrado') throw new ErrorNegocio('Solo se reimprimen tickets cobrados');
 }
 
