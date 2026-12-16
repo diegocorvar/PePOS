@@ -2,7 +2,7 @@
 // Solo expone funciones concretas: nunca ipcRenderer completo.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CANAL } from '../canales';
-import type { PosAPI } from '../../src/types/pos';
+import type { EventoCierre, PosAPI } from '../../src/types/pos';
 
 type Respuesta<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -134,6 +134,23 @@ const api: PosAPI = {
     elegirArchivo: () => invocar(CANAL.respaldoElegirArchivo),
     inspeccionar: (origen) => invocar(CANAL.respaldoInspeccionar, origen),
     restaurar: (origen) => invocar(CANAL.respaldoRestaurar, origen),
+  },
+  cierre: {
+    suscribir: (callback) => {
+      const escuchas = (
+        [
+          [CANAL.cierreIniciado, 'iniciado'],
+          [CANAL.cierreProgreso, 'progreso'],
+          [CANAL.cierreTerminado, 'terminado'],
+        ] as const
+      ).map(([canal, tipo]) => {
+        const escucha = (_evento: IpcRendererEvent, datos: object) => callback({ tipo, ...datos } as EventoCierre);
+        ipcRenderer.on(canal, escucha);
+        return () => void ipcRenderer.removeListener(canal, escucha);
+      });
+      return () => escuchas.forEach((quitar) => quitar());
+    },
+    pantallaLista: () => invocar(CANAL.cierrePantallaLista),
   },
   config: {
     obtener: () => invocar(CANAL.configObtener),

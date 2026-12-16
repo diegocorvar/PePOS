@@ -751,6 +751,13 @@ export interface ListadoRespaldos {
   archivos: Respaldo[];
 }
 
+/** Avisos de main mientras respalda para cerrar */
+export type EventoCierre =
+  | { tipo: 'iniciado'; archivo: string }
+  /** Paginas copiadas; 100 solo cuando el respaldo ya quedo escrito */
+  | { tipo: 'progreso'; porcentaje: number }
+  | { tipo: 'terminado'; ok: boolean; archivo: string };
+
 export interface PosAPI {
   app: {
     info(): Promise<InfoApp>;
@@ -762,6 +769,12 @@ export interface PosAPI {
     esPantallaCompleta(): Promise<boolean>;
     /** Cierra el programa (respalda la base antes de salir) */
     cerrar(): Promise<void>;
+  };
+  /** Pantalla de respaldo al cerrar */
+  cierre: {
+    /** Devuelve la funcion de baja */
+    suscribir(callback: (evento: EventoCierre) => void): () => void;
+    pantallaLista(): Promise<void>;
   };
   atajos: {
     /** Mientras esta activa, main no intercepta teclas: todas llegan al grabador */

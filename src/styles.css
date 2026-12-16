@@ -1095,3 +1095,42 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .modal-cuerpo { padding: 10px 14px; gap: 8px; }
   .modal-pie { padding: 8px 14px; }
 }
+
+/* ---------- Respaldo al cerrar (opaco y plano; sin animaciones) ---------- */
+.cierre {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lienzo);
+  cursor: progress;
+  user-select: none;
+}
+.cierre-tarjeta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(92vw, 460px);
+  padding: 26px 24px 18px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  text-align: center;
+}
+.cierre-tarjeta svg { color: var(--acento); }
+.cierre-tarjeta.listo svg { color: var(--cobro); }
+.cierre-tarjeta.fallo svg { color: var(--peligro); }
+.cierre-tarjeta h2 { margin: 0; font-size: 21px; }
+.cierre-archivo { margin: 0; font-size: 14px; color: var(--texto-2); }
+.cierre-archivo span { font-family: var(--mono); }
+/* Alturas fijas: la tarjeta no brinca al cambiar los mensajes */
+.cierre-estado { display: flex; align-items: center; justify-content: center; min-height: 3em; margin: 0; line-height: 1.4; }
+.cierre-tarjeta.fallo .cierre-estado { color: var(--peligro); font-weight: 600; }
+.cierre-barra { width: 100%; height: 10px; overflow: hidden; background: var(--divisor); border-radius: 5px; }
+.cierre-barra div { height: 100%; background: var(--acento); }
+.cierre-tarjeta.listo .cierre-barra div { background: var(--cobro); }
+.cierre-tarjeta.fallo .cierre-barra div { background: var(--peligro); }
+.cierre-nota { min-height: 1.4em; margin: 0; font-size: 13px; line-height: 1.4; color: var(--texto-2); font-variant-numeric: tabular-nums; }

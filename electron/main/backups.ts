@@ -1,13 +1,13 @@
 // =====================================================================
 // Respaldos de la base de datos: un archivo por dia (respaldo_DDMMAA.db, con
-// la fecha LOCAL), retencion de los 7 mas recientes, respaldo al cerrar y
-// restauracion de un respaldo (de la carpeta o de un archivo externo).
+// la fecha LOCAL), retencion de los 7 mas recientes y restauracion de un
+// respaldo (de la carpeta o de un archivo externo). El del cierre lo lanza cierre.ts.
 // =====================================================================
 import { app, BrowserWindow, dialog, shell } from 'electron';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import { closeDatabase, getDb, hayBaseAbierta, rutaBaseDatos, VERSION_ESQUEMA } from '../db/connection';
+import { closeDatabase, getDb, rutaBaseDatos, VERSION_ESQUEMA } from '../db/connection';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio } from '../db/repositories/comun';
 import type { ListadoRespaldos, Respaldo, RespaldoCreado, ResumenRespaldo } from '../../src/types/pos';
 
@@ -16,6 +16,9 @@ const CONSERVAR = 7;
 const TABLAS_ESENCIALES = ['usuarios', 'productos', 'productos_familia', 'tickets', 'turnos_caja'];
 /** Codigo de salida con el que scripts/dev.mjs vuelve a abrir Electron (en desarrollo app.relaunch pierde Vite). */
 const CODIGO_REINICIO = 75;
+const PAGINAS_POR_PASO = 100;
+/** Una copia que no avanza en este tiempo (base bloqueada por otro programa) se da por fallida */
+const SIN_AVANCE_MS = 30_000;
 
 function asegurarCarpeta(): string {
   const carpeta = path.join(app.getPath('userData'), 'respaldos');
@@ -71,7 +74,7 @@ function depurar(carpeta: string, recienCreado: string): void {
 }
 
 /** En el programa instalado no hay consola: los fallos tambien quedan en respaldos/errores.log. */
-function registrarError(contexto: string, error: unknown): void {
+export function registrarError(contexto: string, error: unknown): void {
   const mensaje = error instanceof Error ? error.message : String(error);
   console.error(`[respaldo] ${contexto}: ${mensaje}`);
   try {
@@ -81,8 +84,32 @@ function registrarError(contexto: string, error: unknown): void {
   }
 }
 
+export function nombreRespaldoDeHoy(): string {
+  return nombreRespaldo(new Date());
+}
+
+/** Porcentaje de paginas copiadas; nunca 100: eso solo lo confirma la copia terminada. */
+type AlAvanzar = (porcentaje: number) => void;
+
+function seguirCopia(alAvanzar?: AlAvanzar): Database.BackupOptions {
+  let pendientes = -1;
+  let ultimoAvance = Date.now();
+  return {
+    progress: ({ totalPages, remainingPages }) => {
+      if (remainingPages !== pendientes) {
+        pendientes = remainingPages;
+        ultimoAvance = Date.now();
+      } else if (Date.now() - ultimoAvance > SIN_AVANCE_MS) {
+        throw new Error('la copia dejó de avanzar (¿otro programa tiene abierta la base?)');
+      }
+      if (totalPages > 0) alAvanzar?.(Math.min(99, Math.floor(((totalPages - remainingPages) * 100) / totalPages)));
+      return PAGINAS_POR_PASO;
+    },
+  };
+}
+
 /** Copia en caliente a un .tmp y, solo si quedo completa, la renombra sobre el respaldo del dia. */
-async function respaldar(): Promise<RespaldoCreado> {
+async function respaldar(alAvanzar?: AlAvanzar): Promise<RespaldoCreado> {
   let temporal = '';
   try {
     const carpeta = asegurarCarpeta();
@@ -90,7 +117,7 @@ async function respaldar(): Promise<RespaldoCreado> {
     const ruta = path.join(carpeta, nombre);
     temporal = path.join(carpeta, `.${nombre}.tmp`);
     borrar(temporal);
-    await getDb().backup(temporal);
+    await getDb().backup(temporal, seguirCopia(alAvanzar));
     const tamanoBytes = fs.statSync(temporal).size;
     if (tamanoBytes <= 0) throw new Error('el archivo quedó vacío');
     fs.renameSync(temporal, ruta);
@@ -112,8 +139,8 @@ async function respaldar(): Promise<RespaldoCreado> {
 // Uno a la vez: el manual y el de salida comparten el archivo temporal
 let cola: Promise<unknown> = Promise.resolve();
 
-export function crearRespaldo(): Promise<RespaldoCreado> {
-  const siguiente = cola.then(respaldar);
+export function crearRespaldo(alAvanzar?: AlAvanzar): Promise<RespaldoCreado> {
+  const siguiente = cola.then(() => respaldar(alAvanzar));
   cola = siguiente.catch(() => undefined);
   return siguiente;
 }
@@ -137,6 +164,14 @@ const elegidos = new Set<string>();
 /** La restauracion reinicia el programa: el respaldo de salida no debe pisar el del dia con la base recien restaurada */
 let omitirRespaldoSalida = false;
 let restaurando = false;
+
+export function omiteRespaldoDeSalida(): boolean {
+  return omitirRespaldoSalida;
+}
+
+export function restauracionEnCurso(): boolean {
+  return restaurando;
+}
 
 export async function elegirArchivoRespaldo(): Promise<string | null> {
   const opciones: Electron.OpenDialogOptions = {
@@ -286,31 +321,4 @@ export function restaurarRespaldo(origen: string): Promise<void> {
   const siguiente = cola.then(() => restaurar(origen)).finally(() => (restaurando = false));
   cola = siguiente.catch(() => undefined);
   return siguiente;
-}
-
-/**
- * Al cerrar (Salir, Alt+F4 o la ventana) respalda antes de terminar. El cierre
- * se detiene hasta que acaba; un fallo se registra y no impide salir.
- */
-export function respaldarAlSalir(): void {
-  let respaldoSalidaListo = false;
-  let enCurso = false;
-
-  app.on('before-quit', (evento) => {
-    if (respaldoSalidaListo || omitirRespaldoSalida || !hayBaseAbierta()) return;
-    evento.preventDefault();
-    if (enCurso) return;
-    enCurso = true;
-    void crearRespaldo()
-      .catch(() => undefined) // ya quedo registrado
-      .finally(() => {
-        try {
-          closeDatabase();
-        } catch (error) {
-          registrarError('No se pudo cerrar la base', error);
-        }
-        respaldoSalidaListo = true;
-        app.quit();
-      });
-  });
 }
