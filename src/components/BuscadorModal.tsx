@@ -21,6 +21,8 @@ export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar prod
   const [error, setError] = useState<string | null>(null);
   const filaSel = useRef<HTMLTableRowElement>(null);
   const consulta = useRef(0);
+  // Texto que produjo los resultados: con otro texto en el input, Enter no agrega nada
+  const textoResultados = useRef('');
 
   // Debounce corto: evita una consulta por tecla en CPU lenta
   useEffect(() => {
@@ -34,6 +36,7 @@ export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar prod
         .buscar(texto)
         .then((r) => {
           if (id !== consulta.current) return;
+          textoResultados.current = texto;
           setResultados(r);
           setSel(0);
           setError(null);
@@ -47,25 +50,23 @@ export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar prod
     filaSel.current?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
+  // Por el bus de atajos y no por el input: responden aunque el foco haya salido de el
+  const atajos = {
+    ArrowDown: () => setSel((s) => Math.max(0, Math.min(s + 1, resultados.length - 1))),
+    ArrowUp: () => setSel((s) => Math.max(s - 1, 0)),
+    Enter: (e: KeyboardEvent | null) => {
+      if (e?.repeat || textoResultados.current !== texto || !resultados[sel]) return;
+      onElegir(resultados[sel]);
+    },
+  };
+
   return (
-    <Modal titulo={titulo} ayuda={ayuda} onCerrar={onCerrar}>
+    <Modal titulo={titulo} ayuda={ayuda} onCerrar={onCerrar} atajos={atajos}>
       <input
         autoFocus
         placeholder="Marca, descripción, presentación o código…"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setSel((s) => Math.min(s + 1, resultados.length - 1));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setSel((s) => Math.max(s - 1, 0));
-          } else if (e.key === 'Enter' && resultados[sel]) {
-            e.preventDefault();
-            onElegir(resultados[sel]);
-          }
-        }}
       />
       {error && <div className="mensaje error">{error}</div>}
       <div className="lista-opciones scroll" style={{ height: '46vh' }}>
@@ -87,7 +88,10 @@ export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar prod
                   key={p.productoId}
                   ref={i === sel ? filaSel : undefined}
                   className={i === sel ? 'sel' : undefined}
-                  onMouseDown={() => setSel(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault(); // el foco se queda en el buscador
+                    setSel(i);
+                  }}
                   onDoubleClick={() => onElegir(p)}
                 >
                   <td>
