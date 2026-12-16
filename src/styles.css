@@ -376,19 +376,35 @@ fieldset.panel { min-width: 0; }
 .modal.angosto { width: min(520px, 94vw); }
 .modal-cabecera { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--borde); }
 .modal-cabecera .tenue { margin-left: auto; font-size: 13px; }
-.modal-cuerpo { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.modal-cuerpo { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .modal-pie { display: flex; gap: 10px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--borde); background: var(--lienzo); border-radius: 0 0 8px 8px; }
 
-.cobro-total { display: flex; justify-content: space-between; align-items: baseline; }
-.cobro-total .monto { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pago-fila { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 12px; }
-.pago-fila input { height: 50px; font-size: 22px; text-align: right; font-variant-numeric: tabular-nums; }
 .cobro-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cobro-resumen .caja-dato { background: var(--lienzo); border-radius: var(--radio); padding: 8px 12px; }
 .caja-dato .etiqueta { font-size: 13px; color: var(--texto-2); }
 .caja-dato .valor { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cobro-cabecera { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cobro-dato { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); }
+.cobro-dato .etiqueta { font-size: 13px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cobro-dato .valor { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cobro-dato.total { background: var(--control); border-color: var(--borde-base); }
+.cobro-dato.total .valor { font-size: 38px; }
+.cobro-dato.neutro .valor { color: var(--texto-3); }
+.cobro-dato.falta { background: var(--aviso-suave); border-color: var(--aviso-borde); }
+.cobro-dato.falta .valor { color: var(--aviso); }
+.cobro-dato.cambio { background: var(--acento-suave); border-color: var(--acento-borde); }
+.cobro-dato.cambio .valor { color: var(--acento); font-size: 32px; }
+.cobro-efectivo { display: grid; grid-template-columns: 150px 1fr 56px; align-items: center; gap: 10px; }
+.cobro-efectivo input { height: 56px; font-size: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+.cobro-efectivo .btn { min-height: 56px; padding: 0; }
+.cobro-metodos { display: grid; gap: 10px; }
+.metodo-pago { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.metodo-pago label { font-size: 13px; color: var(--texto-2); }
+.metodo-pago .entrada { display: flex; gap: 6px; }
+.metodo-pago input { flex: 1; min-width: 0; height: 40px; font-size: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.metodo-pago .btn { flex: none; min-height: 40px; padding: 0 10px; }
 .billetes { display: flex; gap: 8px; }
-.billetes .btn { flex: 1; min-height: 40px; }
+.billetes .btn { flex: 1; min-height: 40px; padding: 0 8px; }
 .lista-opciones { max-height: 46vh; border: 1px solid var(--borde); border-radius: var(--radio); }
 
 .cambio-pantalla { text-align: center; padding: 24px; }
