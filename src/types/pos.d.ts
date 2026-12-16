@@ -678,8 +678,20 @@ export interface ConfigImpresora {
   destino: string;
   anchoPapel: 58 | 80;
   imprimirAutomatico: boolean;
+  /** Casilla anterior: solo decide el modo inicial mientras no haya AjustesCajon.aperturaAuto guardado. */
   abrirCajonConEfectivo: boolean;
   cortarPapel: boolean;
+}
+
+/** Cuando se abre el cajon sin pedirlo: nunca, al abrir el cobro (F12) o al registrar la venta. */
+export type AperturaCajon = 'manual' | 'f12' | 'al_cobrar';
+
+export interface AjustesCajon {
+  aperturaAuto: AperturaCajon;
+  /** Solo en 'al_cobrar': no abrir si la venta no lleva efectivo */
+  soloEfectivo: boolean;
+  /** Combinacion normalizada ('Ctrl+M', 'F9') o null sin atajo */
+  atajo: string | null;
 }
 
 export interface ConfigNegocio {
@@ -752,6 +764,8 @@ export interface PosAPI {
     cerrar(): Promise<void>;
   };
   atajos: {
+    /** Mientras esta activa, main no intercepta teclas: todas llegan al grabador */
+    capturar(activo: boolean): Promise<void>;
     /** Atajos que main intercepta (F5, F11, F12, Ctrl+P) y reenvia. Devuelve la funcion de baja. */
     suscribir(callback: (atajo: string) => void): () => void;
   };
@@ -870,6 +884,10 @@ export interface PosAPI {
   caja: {
     abrirCajon(): Promise<void>;
     imprimirPrueba(): Promise<void>;
+    /** Apertura del modo 'f12'; en los demas modos no hace nada */
+    abrirCajonAlCobrar(ticketId: number): Promise<void>;
+    ajustesCajon(): Promise<AjustesCajon>;
+    guardarAjustesCajon(ajustes: AjustesCajon): Promise<AjustesCajon>;
   };
   respaldos: {
     /** Crea o actualiza el respaldo de hoy y conserva los 7 mas recientes */

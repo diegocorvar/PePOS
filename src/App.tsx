@@ -11,7 +11,9 @@ import AjustesPage from './pages/AjustesPage';
 import Reloj from './components/Reloj';
 import ControlesVentana from './components/ControlesVentana';
 import SalirModal from './components/SalirModal';
-import { usarAtajos } from './utils/atajos';
+import { fijarAtajoCajon, usarAtajos, type Manejador } from './utils/atajos';
+import type { TeclaPePOS } from './utils/atajoCajon';
+import { abrirCajonManual, type AvisoCajon } from './utils/cajon';
 import type { Sesion } from './types/pos';
 
 type Pagina = 'caja' | 'clientes' | 'catalogo' | 'inventario' | 'turno' | 'ajustes';
@@ -70,9 +72,42 @@ export default function App() {
     setPagina(destino.clave);
   };
 
+  // Atajo configurable del cajon: se lee al iniciar sesion; Configuracion lo actualiza en vivo
+  const usuarioId = sesion?.usuario.id;
+  useEffect(() => {
+    if (usuarioId === undefined) return;
+    window.posAPI.caja
+      .ajustesCajon()
+      .then((a) => fijarAtajoCajon(a.atajo))
+      .catch(() => undefined);
+  }, [usuarioId]);
+
+  // Fuera de Ventas (que tiene sus propios avisos) el atajo del cajon avisa aqui
+  const [avisoCajon, setAvisoCajon] = useState<AvisoCajon | null>(null);
+  // Al cambiar de modulo se descarta: no debe encimarse con los avisos de Ventas
+  useEffect(() => setAvisoCajon(null), [pagina]);
+  useEffect(() => {
+    if (!avisoCajon) return;
+    const t = window.setTimeout(() => setAvisoCajon(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [avisoCajon]);
+  usarAtajos(
+    {
+      Cajon: () => {
+        void abrirCajonManual(sesion?.permisos.includes('caja.abrir_cajon') === true).then(setAvisoCajon);
+      },
+    },
+    { nivel: 0, activo: !!sesion?.turno },
+  );
+
   // F1-F4: navegacion entre modulos (nivel de aplicacion: los modales abiertos la bloquean)
   usarAtajos(
-    { F1: () => ir('F1'), F2: () => ir('F2'), F3: () => ir('F3'), F4: () => ir('F4') },
+    {
+      F1: () => ir('F1'),
+      F2: () => ir('F2'),
+      F3: () => ir('F3'),
+      F4: () => ir('F4'),
+    } satisfies Partial<Record<TeclaPePOS, Manejador>>,
     { nivel: 0, activo: sesion !== null },
   );
 
@@ -171,6 +206,9 @@ export default function App() {
         {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
         {pagina === 'ajustes' && <AjustesPage sesion={sesion} />}
       </main>
+      <div className="toast-zona" role="status" aria-live="polite">
+        {avisoCajon && <div className={`toast ${avisoCajon.tipo}`}>{avisoCajon.texto}</div>}
+      </div>
       {saliendo && <SalirModal onCerrarSesion={() => void salir()} onCancelar={() => setSaliendo(false)} />}
     </div>
   );

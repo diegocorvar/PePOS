@@ -460,6 +460,14 @@ fieldset.panel { min-width: 0; }
 
 /* ---------- Configuracion y respaldos ---------- */
 .ancho-ajustes { max-width: 900px; }
+.opcion { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; background: var(--control); border: 1px solid var(--borde); border-bottom: 2px solid var(--borde-base); border-radius: var(--radio); cursor: pointer; }
+.opcion.activa { background: var(--acento-suave); border-color: var(--acento-borde); border-bottom-color: var(--acento); }
+.opcion input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--acento); }
+.opcion > span { display: flex; flex-direction: column; }
+.opcion small { font-size: 13px; color: var(--texto-2); }
+.opcion-sub { margin-left: 30px; }
+.atajo-actual { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.atajo-actual > strong { min-width: 130px; padding: 8px 14px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); text-align: center; }
 .ruta { padding: 10px 12px; background: var(--lienzo); border: 1px solid var(--borde); border-radius: var(--radio); font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; user-select: text; }
 .acciones-respaldo { flex-wrap: wrap; }
 .tabla-respaldos { padding: 0; }

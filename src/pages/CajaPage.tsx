@@ -31,7 +31,9 @@ import MovimientoEfectivoModal from '../components/MovimientoEfectivoModal';
 import VentasDiaModal from '../components/VentasDiaModal';
 import type { CobroResultado, LineaTicket, ProductoBusqueda, Sesion, TicketEnEspera, TicketVista, UltimaVenta } from '../types/pos';
 import { formatoCantidad, formatoMoneda, textoACantidad } from '../utils/format';
-import { hayModalAbierto, usarAtajos } from '../utils/atajos';
+import { hayModalAbierto, usarAtajoCajon, usarAtajos, type Manejador } from '../utils/atajos';
+import type { TeclaPePOS } from '../utils/atajoCajon';
+import { abrirCajonManual } from '../utils/cajon';
 import { mensajeError, pitido } from '../utils/ui';
 
 interface Props {
@@ -421,9 +423,19 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       .catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }));
   };
 
+  const atajoCajon = usarAtajoCajon();
   const abrirCajon = () => {
-    window.posAPI.caja.abrirCajon().catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }));
+    void abrirCajonManual(puede('caja.abrir_cajon')).then((aviso) => aviso && setMensaje(aviso));
   };
+
+  // Modo 'f12' (main decide): una vez por cada apertura del cobro, sin esperar al cajon
+  const cobroAbierto = modal?.tipo === 'cobro';
+  useEffect(() => {
+    if (!cobroAbierto || !ticketRef.current) return;
+    window.posAPI.caja
+      .abrirCajonAlCobrar(ticketRef.current.id)
+      .catch((e) => setMensaje({ tipo: 'aviso', texto: `No se abrió el cajón: ${mensajeError(e)}` }));
+  }, [cobroAbierto]);
 
   // ------------------------------------------------------------------
   // Teclado: mapa Eleventa. Los modales abiertos bloquean todo este mapa.
@@ -453,7 +465,8 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         setEntrada('');
         setMensaje(null);
       },
-    },
+      Cajon: abrirCajon,
+    } satisfies Partial<Record<TeclaPePOS | 'Cajon', Manejador>>,
     { nivel: 1, activo: activa && !!sesion.turno },
   );
 
@@ -600,9 +613,11 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
               tabIndex={-1}
               disabled={!puede('caja.abrir_cajon')}
               onMouseDown={(e) => e.preventDefault()}
+              title={atajoCajon ? `Abrir cajón (${atajoCajon})` : 'Abrir cajón'}
               onClick={abrirCajon}
             >
               <Icono de={Inbox} />
+              {atajoCajon && <kbd>{atajoCajon}</kbd>}
               Abrir cajón
             </button>
           </div>

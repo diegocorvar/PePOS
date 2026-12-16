@@ -150,6 +150,18 @@ function totalesTicket(ticketId: number): Omit<TotalesTicket, 'articulos'> {
   };
 }
 
+/** Ticket del turno, abierto y con productos: es el unico caso en que F12 muestra el cobro. */
+export function ticketCobrable(ticketId: number, turnoId: number): boolean {
+  return (
+    sql(
+      `SELECT 1 FROM tickets t WHERE t.id = ? AND t.turno_id = ? AND t.estado = 'abierto'
+        AND EXISTS (SELECT 1 FROM ticket_detalles d WHERE d.ticket_id = t.id)`,
+    )
+      .pluck()
+      .get(ticketId, turnoId) === 1
+  );
+}
+
 export function obtenerTicket(ticketId: number): TicketVista {
   const t = filaTicket(ticketId);
   const filas = sql(

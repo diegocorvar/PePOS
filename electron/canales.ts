@@ -86,6 +86,12 @@ export const CANAL = {
 
   cajaAbrirCajon: 'caja:abrir-cajon',
   cajaImprimirPrueba: 'caja:imprimir-prueba',
+  cajaAbrirCajonCobro: 'caja:abrir-cajon-cobro',
+  cajaAjustesCajon: 'caja:ajustes-cajon',
+  cajaGuardarAjustesCajon: 'caja:guardar-ajustes-cajon',
+
+  /** renderer -> main: el grabador de atajos esta escuchando */
+  atajoCapturar: 'ui:atajo-capturar',
 
   respaldoCrear: 'respaldos:crear',
   respaldoListar: 'respaldos:listar',

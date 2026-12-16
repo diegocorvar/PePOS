@@ -23,6 +23,7 @@ const api: PosAPI = {
     cerrar: () => invocar(CANAL.ventanaCerrar),
   },
   atajos: {
+    capturar: (activo) => invocar(CANAL.atajoCapturar, activo),
     suscribir: (callback) => {
       const escucha = (_evento: IpcRendererEvent, atajo: unknown) => {
         if (typeof atajo === 'string') callback(atajo);
@@ -122,6 +123,9 @@ const api: PosAPI = {
   caja: {
     abrirCajon: () => invocar(CANAL.cajaAbrirCajon),
     imprimirPrueba: () => invocar(CANAL.cajaImprimirPrueba),
+    abrirCajonAlCobrar: (ticketId) => invocar(CANAL.cajaAbrirCajonCobro, ticketId),
+    ajustesCajon: () => invocar(CANAL.cajaAjustesCajon),
+    guardarAjustesCajon: (ajustes) => invocar(CANAL.cajaGuardarAjustesCajon, ajustes),
   },
   respaldos: {
     crear: () => invocar(CANAL.respaldoCrear),

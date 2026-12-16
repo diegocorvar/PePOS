@@ -23,6 +23,7 @@ import { lineasDevolvibles, registrarDevolucion } from '../../db/repositories/de
 import { contextoVenta, requierePermiso, requiereTurno, requiereUsuario } from '../session';
 import { obtenerConfig } from '../config';
 import { abrirCajon, impresoraConfigurada, imprimirTicket } from '../impresion';
+import { ajustesCajon } from '../cajon';
 import type { CobroResultado, DevolucionInput, MetodoPago, MetodoReembolso, PagoInput } from '../../../src/types/pos';
 
 export function registrarTickets(): void {
@@ -94,18 +95,18 @@ export function registrarTickets(): void {
       contextoVenta(),
     );
 
-    // La venta ya esta confirmada en la BD; la impresion es un efecto posterior.
+    // La venta ya esta confirmada en la BD; impresion y cajon son efectos posteriores.
     let avisoImpresion: string | null = null;
-    const { impresora } = obtenerConfig();
-    const conEfectivo = pagos.some((p) => p.metodo === 'efectivo' && p.montoCentavos > 0);
-    const conPulso = conEfectivo && impresora.abrirCajonConEfectivo;
-    if (impresora.tipo !== 'ninguna' && (impresora.imprimirAutomatico || conPulso)) {
-      try {
-        if (impresora.imprimirAutomatico) await imprimirTicket(r.ticketId, conPulso);
-        else await abrirCajon();
-      } catch (error) {
-        avisoImpresion = `Venta registrada, pero fallo la impresora: ${error instanceof Error ? error.message : String(error)}`;
-      }
+    try {
+      const { impresora } = obtenerConfig();
+      const cajon = ajustesCajon();
+      const conEfectivo = pagos.some((p) => p.metodo === 'efectivo' && p.montoCentavos > 0);
+      const conPulso = cajon.aperturaAuto === 'al_cobrar' && (conEfectivo || !cajon.soloEfectivo);
+      // Si se imprime, el pulso viaja en el mismo documento que el ticket
+      if (impresora.tipo !== 'ninguna' && impresora.imprimirAutomatico) await imprimirTicket(r.ticketId, conPulso);
+      else if (conPulso) await abrirCajon();
+    } catch (error) {
+      avisoImpresion = `Venta registrada, pero falló la impresora o el cajón: ${error instanceof Error ? error.message : String(error)}`;
     }
     return { ...r, avisoImpresion };
   });

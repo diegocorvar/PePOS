@@ -12,7 +12,8 @@
 // F5, F11, F12 y Ctrl+P las intercepta el proceso main (before-input-event)
 // y llegan por IPC con el mismo nombre; el resto llega por el DOM.
 // =====================================================================
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { comboDeEvento } from './atajoCajon';
 
 /** Devolver false = "no lo atiendo": no se cancela el comportamiento normal de la tecla. */
 export type Manejador = (evento: KeyboardEvent | null) => void | false;
@@ -67,15 +68,51 @@ export function hayModalAbierto(): boolean {
   return pila.some((e) => e.bloquea);
 }
 
+// Atajo configurable del cajon: llega a los mapas como 'Cajon', sin importar la tecla elegida
+let atajoCajon: string | null = null;
+const observadores = new Set<() => void>();
+
+export function fijarAtajoCajon(combo: string | null): void {
+  atajoCajon = combo;
+  observadores.forEach((avisar) => avisar());
+}
+
+/** El atajo vigente; re-renderiza cuando cambia en Configuracion. */
+export function usarAtajoCajon(): string | null {
+  return useSyncExternalStore(
+    (avisar) => {
+      observadores.add(avisar);
+      return () => observadores.delete(avisar);
+    },
+    () => atajoCajon,
+  );
+}
+
+// Grabador de atajos: mientras escucha, el bus queda en pausa y recibe todas las teclas
+let captura: ((e: KeyboardEvent) => void) | null = null;
+
+export function capturarTeclado(fn: (e: KeyboardEvent) => void): () => void {
+  captura = fn;
+  return () => {
+    if (captura === fn) captura = null;
+  };
+}
+
 /**
  * Instala el listener global del DOM y la suscripcion a los atajos que
  * reenvia el proceso main. Devuelve la funcion de limpieza.
  */
 export function instalarAtajos(): () => void {
   const alTeclear = (e: KeyboardEvent) => {
-    const nombre = nombreAtajo(e);
+    if (captura) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) captura(e);
+      return;
+    }
+    const nombre = atajoCajon !== null && comboDeEvento(e) === atajoCajon ? 'Cajon' : nombreAtajo(e);
     if (!nombre) return;
-    const esFuncion = RE_FUNCION.test(nombre) || nombre === 'Ctrl+P';
+    const esFuncion = RE_FUNCION.test(nombre) || nombre === 'Ctrl+P' || nombre === 'Cajon';
     if (e.repeat && esFuncion) {
       e.preventDefault(); // un dedo pesado no debe cobrar dos veces
       return;
@@ -88,12 +125,18 @@ export function instalarAtajos(): () => void {
       e.preventDefault(); // F-teclas sin funcion: que Chromium no haga nada
     }
   };
+  // Espacio activa un boton al soltarlo: tambien se frena mientras se graba
+  const alSoltar = (e: KeyboardEvent) => {
+    if (captura) e.preventDefault();
+  };
   window.addEventListener('keydown', alTeclear, true);
+  window.addEventListener('keyup', alSoltar, true);
   const desuscribir = window.posAPI?.atajos.suscribir((nombre) => {
-    despachar(nombre, null);
+    if (!captura) despachar(nombre, null);
   });
   return () => {
     window.removeEventListener('keydown', alTeclear, true);
+    window.removeEventListener('keyup', alSoltar, true);
     desuscribir?.();
   };
 }

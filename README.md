@@ -114,6 +114,7 @@ Mapa de teclas idéntico al de Eleventa (Abarrotes PDV), para conservar la memor
 | `F6` | Deja el ticket pendiente (alias opcional) y abre uno nuevo |
 | `F12` | Cobrar: efectivo con cambio, tarjeta, transferencia, crédito y pagos mixtos; `Enter` con los campos vacíos cobra el total exacto en efectivo |
 | `Esc` | Cierra el modal abierto (con un modal abierto, el resto de los atajos se desactivan) |
+| Configurable | Abrir el cajón (sin asignar de fábrica; se elige en **Ajustes → Cajón de dinero**, p. ej. `Ctrl+M` o `F9`) |
 
 `F5`, `F11`, `F12` y `Ctrl+P` tienen comportamiento nativo en Chromium (recargar, pantalla completa,
 DevTools, imprimir). El proceso principal los intercepta con `before-input-event` y los reenvía al renderer
@@ -130,8 +131,9 @@ En **Ajustes** se configura la impresora:
 - **Red**: `IP:9100`.
 - **Archivo**: para hacer pruebas sin impresora.
 
-El cajón se abre con un pulso por el conector RJ11 de la impresora. Si la impresora falla, la venta
-queda registrada de todos modos y la caja muestra un aviso.
+El cajón se abre con un pulso por el conector RJ11 de la impresora. En **Ajustes → Cajón de dinero** se elige
+cuándo abrirlo solo: nunca, al presionar `F12` o al completar la venta (por defecto, y solo si incluye efectivo).
+Si la impresora falla, la venta queda registrada de todos modos y la caja muestra un aviso.
 
 ## Estructura
 

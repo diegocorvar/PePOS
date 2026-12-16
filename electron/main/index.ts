@@ -8,6 +8,7 @@ import path from 'node:path';
 import { closeDatabase, initDatabase } from '../db/connection';
 import { CANAL } from '../canales';
 import { respaldarAlSalir } from './backups';
+import { enCaptura, fijarCaptura } from './captura';
 import { cargarConfig } from './config';
 import { registrarIpc } from './ipc';
 import { fijarPantallaCompleta, seguirCambiosDePantalla } from './pantalla';
@@ -155,7 +156,7 @@ function crearVentana(): void {
   // renderer por IPC (mismo nombre que usa su bus de atajos). Mapa Eleventa:
   // F5 Cambiar ticket, F11 Mayoreo, F12 Cobrar, Ctrl+P Articulo comun.
   wc.on('before-input-event', (evento, input) => {
-    if (input.type !== 'keyDown') return;
+    if (input.type !== 'keyDown' || enCaptura()) return;
     const tecla = input.key.toLowerCase();
     const sinModificador = !input.control && !input.alt && !input.shift && !input.meta;
 
@@ -180,6 +181,9 @@ function crearVentana(): void {
 
     if (atajo && !input.isAutoRepeat && !wc.isDestroyed()) wc.send(CANAL.atajo, atajo);
   });
+
+  // Una recarga (HMR o caida del renderer) no debe dejar los atajos sin interceptar
+  wc.on('did-start-loading', () => fijarCaptura(false));
 
   wc.on('render-process-gone', (_e, detalle) => {
     console.error('[renderer] proceso terminado', detalle.reason);

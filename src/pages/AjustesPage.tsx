@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import CajonAjustes from '../components/ajustes/CajonAjustes';
 import Respaldos from '../components/ajustes/Respaldos';
 import type { ConfigApp, InfoApp, Sesion, TipoImpresora } from '../types/pos';
 import { mensajeError } from '../utils/ui';
@@ -134,10 +135,6 @@ export default function AjustesPage({ sesion }: Props) {
                   Imprimir ticket al cobrar
                 </label>
                 <label className="check fijo">
-                  <input type="checkbox" checked={imp.abrirCajonConEfectivo} onChange={(e) => fijarImpresora({ abrirCajonConEfectivo: e.target.checked })} />
-                  Abrir cajón en pagos con efectivo
-                </label>
-                <label className="check fijo">
                   <input type="checkbox" checked={imp.cortarPapel} onChange={(e) => fijarImpresora({ cortarPapel: e.target.checked })} />
                   Cortar papel
                 </label>
@@ -172,6 +169,8 @@ export default function AjustesPage({ sesion }: Props) {
                 </button>
               </div>
             </div>
+
+            <CajonAjustes />
 
             <div className="panel seccion">
               <h2>Rendimiento</h2>
