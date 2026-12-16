@@ -8,7 +8,7 @@ interface Props {
   onCerrar: () => void;
   children: ReactNode;
   pie?: ReactNode;
-  /** Atajos propios del modal (ej. F12 en el cobro). Esc siempre cierra. */
+  /** Atajos propios del modal (ej. F12 en el cobro). Esc cierra, salvo que el modal defina su propio Escape (modales con pasos). */
   atajos?: MapaAtajos;
 }
 
@@ -19,7 +19,7 @@ interface Props {
  * aunque el foco no este dentro del modal.
  */
 export default function Modal({ titulo, ayuda, angosto, onCerrar, children, pie, atajos }: Props) {
-  usarAtajos({ ...atajos, Escape: onCerrar }, { nivel: 2, bloquea: true });
+  usarAtajos({ Escape: onCerrar, ...atajos }, { nivel: 2, bloquea: true });
   return (
     <div
       className="modal-fondo"

@@ -381,6 +381,8 @@ fieldset.panel { min-width: 0; }
 
 .cobro-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cobro-resumen .caja-dato { background: var(--lienzo); border-radius: var(--radio); padding: 8px 12px; }
+.cobro-resumen.tres { grid-template-columns: repeat(3, 1fr); }
+.cobro-resumen.tres .caja-dato .valor { font-size: 22px; }
 .caja-dato .etiqueta { font-size: 13px; color: var(--texto-2); }
 .caja-dato .valor { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cobro-cabecera { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -694,3 +696,22 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .confirmacion-mensaje { margin: 0; font-size: 17px; line-height: 1.4; }
 .confirmacion-botones { display: flex; gap: 10px; justify-content: flex-end; }
 .confirmacion-botones .btn { min-width: 150px; }
+
+/* ---------- F4: acciones rapidas y modales de captura rapida ---------- */
+.acciones-rapidas .btn { min-height: 44px; font-size: 16px; }
+.acciones-rapidas .btn.btn-grande { min-height: 48px; font-size: 17px; }
+.lista-rapida { max-height: 40vh; }
+.opcion-rapida { min-height: 52px; padding-top: 4px; padding-bottom: 4px; }
+.opcion-rapida .opcion-texto { white-space: normal; }
+.opcion-datos { flex: none; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.opcion-datos .sub { font-weight: 400; }
+.rapido-producto { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: var(--radio); background: var(--lienzo); }
+.rapido-producto strong { font-size: 19px; font-weight: 600; }
+.rapido-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rapido-campos .campo-precio input, .rapido-campos .campo input.input-cantidad { height: 64px; font-size: 1.6rem; }
+.rapido-campos .campo-precio .prefijo { font-size: 1.4rem; }
+.rapido-campos .campo-precio input.venta { height: 64px; font-size: 1.6rem; }
+.historial-rapido .etiqueta { font-size: 13px; color: var(--texto-2); margin-bottom: 4px; }
+.historial-rapido ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.historial-rapido li { padding: 6px 12px; font-size: 14px; border-bottom: 1px solid var(--divisor); font-variant-numeric: tabular-nums; }
+.historial-rapido li:last-child { border-bottom: none; }
