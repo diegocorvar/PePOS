@@ -165,6 +165,79 @@ export interface ListadoPagosProveedor {
 
 export type GranularidadReporte = 'hora' | 'dia' | 'mes';
 
+/** Los tres catalogos que se administran juntos en F3 > "Marcas, Deptos. y Proveedores" */
+export type TipoCatalogo = 'marca' | 'departamento' | 'proveedor';
+
+export interface EntradaCatalogo {
+  id: number;
+  nombre: string;
+  activo: boolean;
+  /** Variantes (SKU) activas vinculadas ("14 productos") */
+  productosActivos: number;
+  /** Productos vinculados, activos o no: con alguno (o con pagos) no se puede eliminar, solo desactivar */
+  productosVinculados: number;
+  /** Solo proveedores: pagos registrados desde caja */
+  pagos: number;
+  /** Solo proveedores */
+  telefono: string | null;
+  direccion: string | null;
+}
+
+export interface EntradaCatalogoInput {
+  id?: number;
+  nombre: string;
+  /** Solo proveedores */
+  telefono?: string;
+  direccion?: string;
+}
+
+export interface FiltroAnalitica {
+  desde: string;
+  hasta: string;
+  /** null = todos los departamentos */
+  departamentoId: number | null;
+}
+
+export interface FilaAnalitica {
+  productoId: number;
+  nombre: string;
+  /** Unidades base vendidas (kg, l, pzas) */
+  unidades: number;
+  ingresosCentavos: number;
+  gananciaCentavos: number;
+  existencia: number;
+  /** El producto se vende a granel (cantidades con decimales) */
+  granel: boolean;
+}
+
+export interface AnaliticaProductos {
+  totales: { unidades: number; ingresosCentavos: number; gananciaCentavos: number; productosVendidos: number };
+  /** Top 10 por unidades vendidas */
+  masVendidos: FilaAnalitica[];
+  /** Top 10 por ganancia en pesos */
+  masRentables: FilaAnalitica[];
+  /** 10 productos activos con menor rotacion (incluye los de 0 ventas) */
+  rezago: FilaAnalitica[];
+}
+
+export interface PuntoProducto {
+  clave: string;
+  unidades: number;
+  ingresosCentavos: number;
+  gananciaCentavos: number;
+}
+
+export interface EvolucionProducto {
+  productoId: number;
+  nombre: string;
+  existencia: number;
+  granel: boolean;
+  granularidad: GranularidadReporte;
+  /** Solo los puntos con ventas; el renderer rellena con ceros el resto del intervalo */
+  puntos: PuntoProducto[];
+}
+
+
 /** Un punto del intervalo: clave 'HH' (hora), 'YYYY-MM-DD' (dia) o 'YYYY-MM' (mes). */
 export interface PuntoReporte {
   clave: string;
@@ -630,6 +703,20 @@ export interface PosAPI {
     listar(): Promise<Proveedor[]>;
     guardar(input: ProveedorInput): Promise<Proveedor>;
     pagos(filtro: FiltroPagosProveedor): Promise<ListadoPagosProveedor>;
+  };
+  catalogosAdmin: {
+    /** Todos los registros (activos e inactivos) con sus productos vinculados */
+    listar(tipo: TipoCatalogo): Promise<EntradaCatalogo[]>;
+    guardar(tipo: TipoCatalogo, input: EntradaCatalogoInput): Promise<EntradaCatalogo>;
+    activar(tipo: TipoCatalogo, id: number, activo: boolean): Promise<EntradaCatalogo>;
+    /** Solo si no tiene productos ni pagos vinculados */
+    eliminar(tipo: TipoCatalogo, id: number): Promise<void>;
+  };
+  analitica: {
+    /** KPIs, rankings y rezago de productos de tickets cerrados en el intervalo */
+    productos(filtro: FiltroAnalitica): Promise<AnaliticaProductos>;
+    /** Serie de ventas de una variante en el intervalo, agrupada por hora, dia o mes */
+    evolucion(productoId: number, desde: string, hasta: string, granularidad: GranularidadReporte): Promise<EvolucionProducto>;
   };
   reportes: {
     /** Series y totales de ventas, ganancia, pagos a proveedores y salidas en el intervalo (fechas 'YYYY-MM-DD') */

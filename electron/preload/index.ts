@@ -52,6 +52,16 @@ const api: PosAPI = {
     guardar: (input) => invocar(CANAL.proveedorGuardar, input),
     pagos: (filtro) => invocar(CANAL.proveedorPagos, filtro),
   },
+  catalogosAdmin: {
+    listar: (tipo) => invocar(CANAL.catalogoListar, tipo),
+    guardar: (tipo, input) => invocar(CANAL.catalogoGuardar, tipo, input),
+    activar: (tipo, id, activo) => invocar(CANAL.catalogoActivar, tipo, id, activo),
+    eliminar: (tipo, id) => invocar(CANAL.catalogoEliminar, tipo, id),
+  },
+  analitica: {
+    productos: (filtro) => invocar(CANAL.analiticaProductos, filtro),
+    evolucion: (productoId, desde, hasta, granularidad) => invocar(CANAL.analiticaEvolucion, productoId, desde, hasta, granularidad),
+  },
   reportes: {
     finanzas: (desde, hasta, granularidad) => invocar(CANAL.reporteFinanzas, desde, hasta, granularidad),
   },
