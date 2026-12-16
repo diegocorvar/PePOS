@@ -16,7 +16,18 @@ const esDesarrollo = !app.isPackaged;
 
 let ventana: BrowserWindow | null = null;
 
-// Una sola instancia: dos procesos sobre la misma BD y el mismo cajon = problemas
+// Mismo ID que appId en electron-builder.yml: Windows agrupa la ventana con su acceso directo
+app.setAppUserModelId('mx.pepos.app');
+
+// Pruebas: datos aislados (BD, respaldos, config y candado propios). Debe fijarse antes de pedir el candado.
+if (esDesarrollo && process.env.POS_USER_DATA) {
+  const carpeta = path.resolve(process.env.POS_USER_DATA);
+  fs.mkdirSync(carpeta, { recursive: true });
+  app.setPath('userData', carpeta);
+}
+
+// Una sola instancia: dos procesos sobre la misma BD y el mismo cajon = problemas.
+// La segunda sale aqui mismo, sin abrir SQLite, sin ventana y sin respaldo de salida.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -26,8 +37,14 @@ if (!app.requestSingleInstanceLock()) {
   if (!config.aceleracionGpu) app.disableHardwareAcceleration();
 
   app.on('second-instance', () => {
-    if (!ventana) return;
+    console.info('[pepos] otro intento de abrir PePOS: se muestra la ventana actual');
+    if (!ventana || ventana.isDestroyed()) return;
     if (ventana.isMinimized()) ventana.restore();
+    if (arranqueEnSegundoPlano()) {
+      ventana.showInactive(); // pruebas: sin robar el foco
+      return;
+    }
+    ventana.show();
     ventana.focus();
   });
 
@@ -88,6 +105,7 @@ function arranqueEnSegundoPlano(): boolean {
 }
 
 function crearVentana(): void {
+  if (ventana && !ventana.isDestroyed()) return; // nunca una segunda ventana
   const segundoPlano = arranqueEnSegundoPlano();
   ventana = new BrowserWindow({
     width: 1280,
@@ -141,7 +159,9 @@ function crearVentana(): void {
     const sinModificador = !input.control && !input.alt && !input.shift && !input.meta;
 
     if (esDesarrollo && input.control && input.shift && tecla === 'i') {
-      wc.toggleDevTools(); // DevTools solo en desarrollo, ahora en Ctrl+Shift+I
+      // DevTools solo en desarrollo (Ctrl+Shift+I), siempre acoplado: suelto seria otra ventana en Alt+Tab
+      if (wc.isDevToolsOpened()) wc.closeDevTools();
+      else wc.openDevTools({ mode: 'bottom' });
       evento.preventDefault();
       return;
     }
