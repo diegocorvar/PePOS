@@ -71,12 +71,19 @@ Los colores son variables CSS en `src/styles.css` (único archivo de estilos); n
 - `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
 - `electron/db/` — `schema.sql`, `seed.sql`, `demo.sql`, `connection.ts` y `repositories/*.ts` (tickets, productos, inventario, clientes, turnos, devoluciones…).
 - `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — servicios auxiliares.
-- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `CatalogoPage` (Productos), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage`, `LoginPage`.
+- `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage`, `LoginPage`.
 - `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`, y los de captura rápida de F4: `RapidPriceModal` y `RapidStockEntryModal`, que comparten `RapidoComun`),
   `TicketTabla`, `AccesoRapido`, `Modal`, `Reloj`; `components/corte/` — sub-pestañas de Corte (`HistorialCortes`, `ProveedoresPagos`, `GraficasCorte` con SVG nativo).
+  `components/productos/` — sub-pestañas de F3: `CatalogosAdmin` (marcas, deptos. y proveedores) y `AnaliticaProductos` (+ `GraficaPastel`, `GraficaLinea`, `BarrasRentabilidad`, SVG nativo).
 - `src/utils/` — `atajos.ts`, `format.ts`, `ui.ts` · `src/types/pos.d.ts` — contrato IPC · `etl/` — migración desde Eleventa.
 
 ## Permisos y convenciones útiles
+
+- **F3 Productos en sub-pestañas** (`ProductosPage`): `Catálogo` nunca se desmonta (solo `display: none`) para conservar el borrador sin guardar;
+  al volver a mostrarse recarga catálogos y lista sin tocar el formulario. `Marcas, Deptos. y Proveedores` usa `catalogosAdmin.*`
+  (`repositories/catalogos.ts`; proveedores = misma tabla que Corte; solo se elimina lo que no tiene productos ni pagos, si no se desactiva).
+  `Gráficas y análisis` usa `analitica.*` (`repositories/analitica.ts`) sobre tickets cerrados + `v_detalle_totales`; exige `caja.corte` o `reportes.ver`.
+  Ingresos = `total_centavos` de la línea; margen = ganancia ÷ ingresos; el artículo común no entra en los rankings.
 
 - Permisos por rol (`ventas.cobrar`, `ventas.cancelar`, `inventario.ajustar`, `caja.movimientos`, …); devoluciones reutilizan `ventas.cancelar`.
 - `cantidad_mayoreo = 0` significa mayoreo solo manual (F11). El artículo común usa un producto interno oculto (`__ARTICULO_COMUN__`).
