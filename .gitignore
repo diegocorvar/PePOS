@@ -15,3 +15,7 @@ etl/catalogo_normalizado.json
 etl/__pycache__/
 etl/*.fdb
 etl/*.FDB
+
+# Credenciales de pruebas contra Supabase (nunca se commitean)
+.env.staging.local
+.env.*.local
