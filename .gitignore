@@ -19,3 +19,4 @@ etl/*.FDB
 # Credenciales de pruebas contra Supabase (nunca se commitean)
 .env.staging.local
 .env.*.local
+.env.prod.local

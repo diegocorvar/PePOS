@@ -108,6 +108,17 @@ export const CANAL = {
   respaldoInspeccionar: 'respaldos:inspeccionar',
   respaldoRestaurar: 'respaldos:restaurar',
 
+  /** Sincronizacion con la nube (fase 3: solo subida) */
+  syncResumen: 'sync:resumen',
+  syncEstado: 'sync:estado',
+  syncGuardarConfig: 'sync:guardar-config',
+  syncConectar: 'sync:conectar',
+  syncCerrarSesion: 'sync:cerrar-sesion',
+  syncAhora: 'sync:ahora',
+  syncUso: 'sync:uso',
+  syncMarcarRevisado: 'sync:marcar-revisado',
+  syncPausarCobro: 'sync:pausar-cobro',
+
   /** main -> renderer: pantalla de respaldo al cerrar */
   cierreIniciado: 'respaldo:cierreIniciado',
   cierreProgreso: 'respaldo:cierreProgreso',

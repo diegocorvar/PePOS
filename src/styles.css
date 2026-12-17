@@ -94,7 +94,7 @@ kbd {
 .ico-rojo { color: var(--peligro); }
 
 /* ---------- Controles (blancos, con borde inferior) ---------- */
-input[type='text'], input[type='password'], input[type='number'], input[type='date'], input:not([type]), select, textarea {
+input[type='text'], input[type='password'], input[type='email'], input[type='number'], input[type='date'], input:not([type]), select, textarea {
   background: var(--control);
   border: 1px solid var(--borde);
   border-bottom: 2px solid var(--borde-base);
@@ -258,6 +258,20 @@ fieldset.panel { min-width: 0; }
 .btn-barra { min-height: 34px; padding: 0 10px; font-size: 15px; }
 .btn-barra.activa { background: var(--acento-suave); border-color: var(--acento-borde); color: var(--acento); }
 .btn-barra.activa .ico { color: var(--acento); }
+/* Indicador de la nube (barra superior): solo color y borde, sin animaciones */
+.btn-sync { position: relative; gap: 4px; }
+.btn-sync.sync-neutro .ico { color: var(--texto-3); }
+.btn-sync.sync-ok .ico { color: var(--cobro); }
+.btn-sync.sync-aviso { border-color: var(--aviso-borde); background: var(--aviso-suave); }
+.btn-sync.sync-aviso .ico { color: var(--aviso); }
+.btn-sync.sync-error { border-color: var(--peligro-borde); background: var(--peligro-suave); }
+.btn-sync.sync-error .ico { color: var(--peligro); }
+.sync-insignia { font-size: 12px; font-weight: 700; color: var(--texto); font-variant-numeric: tabular-nums; }
+/* Medidor plano del espacio en la nube */
+.medidor { height: 14px; border: 1px solid var(--borde-base); background: var(--control); border-radius: var(--radio); overflow: hidden; }
+.medidor-lleno { height: 100%; background: var(--acento); }
+.medidor.alerta .medidor-lleno { background: var(--aviso); }
+.medidor.critico .medidor-lleno { background: var(--peligro); }
 .estado-caja { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .estado-caja .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--aviso); }
 .cajero { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }

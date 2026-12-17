@@ -198,3 +198,44 @@ y revisa `sync_uso_espacio()` (`alerta_70`).
 4. **Reintentos.** `duplicado_ok` y `ok` sacan el evento de la cola; `error` con `id_duplicado_hash_distinto` detiene la sincronización de esa caja; `conflicto` se muestra al administrador (`conflictos_pendientes`).
 5. **Carga inicial.** `service_role` puede llamar `sync_push` con `"terminal_origen": N` y crear ids de cualquier terminal e ids negativos del sistema (artículo común `-1`).
 6. **Vistas web** (`v_web_*`) corren con los permisos de su dueño y filtran con `jwt_es_web()`; el asesor de Supabase las marcará como *security definer view* — es intencional (las tablas siguen cerradas por RLS).
+
+## Fase 3 · carga inicial (seed) y subida
+
+Solo **subida**: las cajas empujan a la nube; `sync_pull` y aplicar cambios remotos en SQLite son la Fase 4.
+
+### Qué siembra `npm run sync:seed`
+
+| Dato | Alcance |
+|---|---|
+| Catálogo y configuración (roles, permisos, usuarios, cajas, unidades, impuestos, marcas, departamentos, proveedores, familias, productos, códigos, clientes, promociones, combos) | completo |
+| `ajustes` | solo `negocio_*` (nunca `impresora_*` / `cajon_*`) |
+| `existencias` | de `productos.inventario_actual` real (`productos` sube sin esa columna) |
+| `resumen_ventas_dia`, `resumen_producto_dia` | **todo el historial**, calculado desde SQLite (no pasa por `sync_push`) |
+| Tickets cerrados/cancelados, líneas, impuestos, componentes, pagos, devoluciones, movimientos de caja, abonos, turnos, kardex | últimos N meses (12 por omisión) |
+
+Con `payload_hash` calculado con la misma función que el worker (`electron/main/sync/hashPayload.ts`, réplica de `_hash()` del servidor; verificada contra Postgres en `tests/sync.test.ts`).
+Comprobado en staging real: reenviar 150 tickets sembrados con `sync_push` responde `duplicado_ok` en los 150.
+
+**`servidor_seq` queda `NULL` en lo sembrado:** no entra en `sync_log`, así que `sync_pull` no lo publica. Una caja secundaria nueva no lo recibe por la red: debe arrancar de una copia de `pos.db` de la caja
+principal (la Fase 4 puede ofrecer una descarga inicial). Por la misma razón el seed se niega a correr si `sync_log` ya tiene actividad (pisaría los resúmenes de otras cajas); `--forzar` lo salta.
+
+### Flujo recomendado
+
+```
+npm run sync:preparar-copia -- --origen <pos.db> --destino <copia_v5.db>     # copia migrada a v5; el original no se toca
+npm run sync:seed -- --entorno staging --db <copia_v5.db> --dry-run          # filas, rango, total histórico, peso estimado (sin red)
+npm run sync:seed -- --entorno staging --db <copia_v5.db>                    # siembra + verificación (cuadre al centavo, MB reales)
+npm run sync:seed -- --entorno prod --db <copia_v5.db> --confirmar-prod      # produccion (.env.prod.local; confirmación interactiva si omites el flag)
+# con PePOS CERRADO:
+npm run sync:seed -- --marcar-baseline <copia_v5.db.seed-baseline.json> --db <pos.db> --confirmar
+```
+
+- `--db` se abre **solo lectura** y exige esquema v5. Nunca migres la base real solo para sembrar.
+- `--marcar-baseline` alinea `sync_pendiente` de la base real: quita lo que sigue idéntico a lo sembrado y conserva lo cambiado o creado después de la copia (hace un `VACUUM INTO` previo).
+- `npm run sync:seed -- --limpiar-staging --entorno staging` vacía `pepos-staging` (exige `PEPOS_ENTORNO_PRUEBAS=staging`; nunca existe para prod).
+- Plantillas: `supabase/env.staging.ejemplo` y `supabase/env.prod.ejemplo` → `.env.staging.local` / `.env.prod.local` (ignorados por git). La `service_role` solo la lee el script, en la PC del administrador.
+
+### Medición real (staging, copia de `pos_eleventa.db`)
+
+94,201 tickets históricos, 51,600 de los últimos 12 meses: **98.7 MB de 500 MB (19.7 %)**, frente a 149.2 MB estimados (el factor de la estimación se recalibró a 1.1).
+Cuadre al centavo: **$5,896,955.47**. Siembra: ~2 min.

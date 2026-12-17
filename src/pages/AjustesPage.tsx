@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react';
 import ImpresoraYCajon from '../components/ajustes/ImpresoraYCajon';
 import Respaldos from '../components/ajustes/Respaldos';
+import Sincronizacion from '../components/ajustes/Sincronizacion';
 import type { ConfigApp, InfoApp, Sesion } from '../types/pos';
 import { mensajeError } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
+  /** Pestaña con la que abre (el indicador de la nube lleva directo a «sincronizacion») */
+  pestanaInicial?: Pestana;
 }
 
-type Pestana = 'general' | 'dispositivos' | 'respaldos';
+export type Pestana = 'general' | 'dispositivos' | 'respaldos' | 'sincronizacion';
 
 const PESTANAS: { id: Pestana; etiqueta: string }[] = [
   { id: 'general', etiqueta: 'General' },
   { id: 'dispositivos', etiqueta: 'Impresora y cajón' },
   { id: 'respaldos', etiqueta: 'Respaldos' },
+  { id: 'sincronizacion', etiqueta: 'Sincronización' },
 ];
 
-export default function AjustesPage({ sesion }: Props) {
-  const [pestana, setPestana] = useState<Pestana>('general');
+export default function AjustesPage({ sesion, pestanaInicial = 'general' }: Props) {
+  const [pestana, setPestana] = useState<Pestana>(pestanaInicial);
   const puedeConfig = sesion.permisos.includes('config.editar');
   const [config, setConfig] = useState<ConfigApp | null>(null);
   const [info, setInfo] = useState<InfoApp | null>(null);
@@ -154,7 +158,7 @@ export default function AjustesPage({ sesion }: Props) {
         ))}
       </div>
       <div className="corte-contenido">
-        {pestana === 'respaldos' ? <Respaldos /> : pestana === 'dispositivos' ? <ImpresoraYCajon /> : general}
+        {pestana === 'respaldos' ? <Respaldos /> : pestana === 'sincronizacion' ? <Sincronizacion /> : pestana === 'dispositivos' ? <ImpresoraYCajon /> : general}
       </div>
     </div>
   );

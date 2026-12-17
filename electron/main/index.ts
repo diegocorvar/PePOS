@@ -16,6 +16,7 @@ import { fijarPantallaCompleta, seguirCambiosDePantalla } from './pantalla';
 import { ajustesCajon } from './cajon';
 import { ajustesImpresora } from './impresora';
 import { calentarRaw, cerrarRaw, prepararRaw } from './rawPrinterWindows';
+import { detenerSync, iniciarSync } from './sync/servicio';
 
 const URL_DESARROLLO = process.env.VITE_DEV_SERVER_URL;
 const esDesarrollo = !app.isPackaged;
@@ -62,6 +63,7 @@ if (!app.requestSingleInstanceLock()) {
   registrarCierre();
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
+    detenerSync();
     cerrarRaw();
     closeDatabase();
   });
@@ -110,6 +112,7 @@ async function arrancar(): Promise<void> {
 
   prepararRaw(app.getPath('userData'));
   registrarIpc(origenPermitido);
+  iniciarSync();
   crearVentana();
   calentarSiHaceFalta();
 }

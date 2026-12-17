@@ -646,15 +646,22 @@ test('identidad: primera PC se inicializa 0/A; sin identidad valida no se abre s
   }
 });
 
-test('sync.json: rechaza service_role, http y entornos mal formados; el codigo no lleva URLs ni llaves', () => {
+test('sync.json: rechaza service_role/secret, http y campos mal formados; el codigo no lleva URLs ni llaves', () => {
   const llave = 'x'.repeat(40);
-  const ok = validarConfigSync({ entornos: { produccion: { url: 'https://abc.supabase.co/', anonKey: llave }, staging: { url: 'https://def.supabase.co', anonKey: llave } } });
-  assert.ok(ok.produccion && ok.staging);
-  assert.throws(() => validarConfigSync({ entornos: { produccion: { url: 'https://abc.supabase.co', anonKey: llave, service_role: llave } } }), /service_role/);
-  assert.throws(() => validarConfigSync({ entornos: { produccion: { url: 'http://abc.supabase.co', anonKey: llave } } }));
-  assert.throws(() => validarConfigSync({ entornos: { produccion: { url: 'https://abc.supabase.co', anonKey: 'corta' } } }));
-  assert.throws(() => validarConfigSync({ entornos: { otro: { url: 'https://abc.supabase.co', anonKey: llave } } }));
-  assert.throws(() => validarConfigSync({}));
+  const ok = validarConfigSync({ habilitado: true, entorno: 'staging', url: 'https://abc.supabase.co/', publishable_key: llave, correo: 'caja0@ejemplo.mx' });
+  assert.deepEqual(ok, { habilitado: true, entorno: 'staging', url: 'https://abc.supabase.co', publishable_key: llave, correo: 'caja0@ejemplo.mx' });
+  assert.equal(validarConfigSync({}).habilitado, false); // por omision: nada configurado, nada habilitado
+  assert.equal(validarConfigSync({}).url, '');
+  const base = { habilitado: true, url: 'https://abc.supabase.co', publishable_key: llave, correo: 'a@b.mx' };
+  assert.throws(() => validarConfigSync({ ...base, publishable_key: 'sb_secret_' + 'a'.repeat(30) }), /servicio|service_role|secret/);
+  assert.throws(() => validarConfigSync({ ...base, service_role: llave }), /service_role|secret/);
+  const jwtServicio = ['e30', Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url'), 'firma'].join('.');
+  assert.throws(() => validarConfigSync({ ...base, publishable_key: jwtServicio }), /service_role/);
+  assert.throws(() => validarConfigSync({ ...base, url: 'http://abc.supabase.co' }), /https/);
+  assert.throws(() => validarConfigSync({ ...base, publishable_key: 'corta' }));
+  assert.throws(() => validarConfigSync({ ...base, entorno: 'otro' }));
+  assert.throws(() => validarConfigSync({ ...base, correo: '' }));
+  assert.throws(() => validarConfigSync([]));
   const fuente = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main', 'configSync.ts'), 'utf8');
   assert.equal(/eyJ[A-Za-z0-9_-]{20,}/.test(fuente.replace(/\/\/.*$/gm, '')) || /https:\/\/[a-z0-9]{15,}\.supabase\.co/.test(fuente), false);
 });

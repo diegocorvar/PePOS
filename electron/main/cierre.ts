@@ -10,6 +10,7 @@
 import { app, type BrowserWindow, type WebContents } from 'electron';
 import { CANAL } from '../canales';
 import { closeDatabase, hayBaseAbierta } from '../db/connection';
+import { detenerSync } from './sync/servicio';
 import { crearRespaldo, nombreRespaldoDeHoy, omiteRespaldoDeSalida, registrarError, restauracionEnCurso } from './backups';
 
 /** Lo minimo que la pantalla de respaldo permanece a la vista */
@@ -57,6 +58,7 @@ export function iniciarCierreConRespaldo(): void {
   // La restauracion ya termina reiniciando el programa
   if (restauracionEnCurso()) return;
   cierreEnCurso = true;
+  detenerSync(); // cancela cualquier envio en vuelo: cerrar nunca espera a la red; lo pendiente queda en la cola
   void cerrarConRespaldo();
 }
 

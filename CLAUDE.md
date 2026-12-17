@@ -46,6 +46,11 @@ El idioma de la UI, los commits y los comentarios es español.
     (`app_metadata.terminal_id`, nunca `user_metadata`); no hay acceso directo a tablas. Guía, protocolo del lote y diferencias con SQLite en `supabase/README.md`.
     Pruebas: `npm run test:supabase:local` (PGlite, sin credenciales) y `npm run test:supabase` (staging real, lee `.env.staging.local`, ignorado por git).
     **Nunca** commitear URLs, llaves ni contraseñas de Supabase; la `service_role` no sale de la PC del administrador.
+  - **Subida a la nube (fase 3, `electron/main/sync/`, solo push):** motor con `fetch` nativo, sin dependencias. Config en `userData/sync.json` `{habilitado, entorno, url, publishable_key, correo}`
+    (manda sobre `terminal.json.entorno`; solo llave publicable/anon, se rechaza `service_role`/`sb_secret_`); el refresh_token va cifrado con `safeStorage` (`sync-sesion.bin`) y la contraseña no se guarda.
+    El JWT debe traer `app_metadata.terminal_id` igual al de `terminal.json`. `armarLote` (≤50 eventos, orden por FK) saca de la cola solo lo confirmado y no borra si la fila cambió en vuelo; `ficha` envía también `precios`.
+    Nunca suben tickets abiertos, `inventario_actual` ni `impresora_*`/`cajon_*`. Backoff 5 s→5 min; el desfase de reloj (> 5 min) solo avisa, jamás bloquea una venta. UI: `SyncIndicador` (barra) y Configuración → Sincronización (`config.editar`).
+    Todo cambio de IPC notifica al motor (`registro.ts`); el cobro lo pausa (`sync:pausar-cobro`); `detenerSync()` corre al cerrar. Carga inicial: `npm run sync:seed` / `sync:preparar-copia` (guía y flujo en `supabase/README.md`).
   - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
     para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.

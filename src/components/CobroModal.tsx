@@ -34,6 +34,11 @@ const METODOS_SECUNDARIOS = METODOS.filter((m) => m.clave !== 'efectivo');
  * exacto en efectivo. Mientras esta abierto, F1/F2 no cambian de modulo.
  */
 export default function CobroModal({ ticket, puedeCredito, onCobrado, onCerrar }: Props) {
+  // Mientras se cobra, la sincronizacion en segundo plano espera (no compite con la venta)
+  useEffect(() => {
+    window.posAPI.sync.pausarCobro(true).catch(() => undefined);
+    return () => void window.posAPI.sync.pausarCobro(false).catch(() => undefined);
+  }, []);
   const [valores, setValores] = useState<Record<MetodoPago, string>>({
     efectivo: '',
     tarjeta: '',

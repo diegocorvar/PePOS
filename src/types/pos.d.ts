@@ -910,6 +910,67 @@ export type EventoCierre =
   | { tipo: 'progreso'; porcentaje: number }
   | { tipo: 'terminado'; ok: boolean; archivo: string };
 
+// ---------------------------------------------------------------------
+// Sincronizacion con la nube (fase 3: solo subida)
+// ---------------------------------------------------------------------
+export type FaseSync = 'desactivado' | 'sin_sesion' | 'al_dia' | 'sincronizando' | 'sin_red' | 'error' | 'bloqueado';
+
+/** Lo minimo que ve cualquier usuario en el indicador de la barra superior */
+export interface ResumenSync {
+  habilitado: boolean;
+  configurado: boolean;
+  fase: FaseSync;
+  mensaje: string | null;
+  pendientes: number;
+  /** Conflictos por revisar que no son errores */
+  conflictos: number;
+  /** Registros que el servidor rechazo (siguen en la cola) */
+  errores: number;
+  relojDesfasado: boolean;
+  /** 'YYYY-MM-DD HH:MM:SS' local del ultimo envio exitoso */
+  ultimoOk: string | null;
+}
+
+export interface UsoNubeInfo {
+  dbBytes: number;
+  limiteBytes: number;
+  porcentaje: number;
+  alerta70: boolean;
+  consultadoEn: number;
+}
+
+export interface ConflictoSyncInfo {
+  id: number;
+  tabla: string;
+  filaId: number | null;
+  tipo: string;
+  detalle: string | null;
+  creadoEn: string;
+  esError: boolean;
+}
+
+export interface EstadoSyncCompleto extends ResumenSync {
+  tieneSesion: boolean;
+  entorno: 'produccion' | 'staging';
+  url: string;
+  correo: string;
+  terminal: { terminalId: number; cajaId: number; serie: string } | null;
+  lista: ConflictoSyncInfo[];
+  desfaseSeg: number | null;
+  proximoIntentoEnSeg: number | null;
+  uso: UsoNubeInfo | null;
+  /** Problema con sync.json (invalido o con una llave de servicio) */
+  errorConfig: string | null;
+}
+
+export interface ConfigSyncEntrada {
+  habilitado: boolean;
+  entorno: 'produccion' | 'staging';
+  url: string;
+  publishableKey: string;
+  correo: string;
+}
+
 export interface PosAPI {
   app: {
     info(): Promise<InfoApp>;
@@ -1082,6 +1143,22 @@ export interface PosAPI {
   config: {
     obtener(): Promise<ConfigApp>;
     guardar(config: ConfigApp): Promise<ConfigApp>;
+  };
+  sync: {
+    /** Cualquier usuario: indicador de la barra superior */
+    resumen(): Promise<ResumenSync>;
+    /** config.editar */
+    estado(): Promise<EstadoSyncCompleto>;
+    guardarConfig(config: ConfigSyncEntrada): Promise<EstadoSyncCompleto>;
+    /** Inicia sesion con la cuenta de la terminal (la contrasena no se guarda) */
+    conectar(password: string): Promise<EstadoSyncCompleto>;
+    cerrarSesion(): Promise<EstadoSyncCompleto>;
+    ahora(): Promise<EstadoSyncCompleto>;
+    /** Consulta el espacio usado en la nube */
+    uso(): Promise<UsoNubeInfo | null>;
+    marcarRevisado(id: number): Promise<EstadoSyncCompleto>;
+    /** El modal de cobro avisa que esta abierto: el motor no compite con la venta */
+    pausarCobro(abierto: boolean): Promise<void>;
   };
 }
 
