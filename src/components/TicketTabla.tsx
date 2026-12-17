@@ -19,6 +19,18 @@ function precioMostrado(l: LineaTicket): number {
   return l.factor !== 1 ? Math.round(l.importeCentavos / (l.cantidad / l.factor)) : l.precioUnitarioCentavos;
 }
 
+/**
+ * Indicador discreto de existencia (no bloquea la venta): rojo si ya no hay, ambar si el ticket pide mas
+ * de lo registrado. `pedida` = unidades base de ese producto en todo el ticket.
+ */
+function avisoExistencia(l: LineaTicket, pedida: number): { clase: string; titulo?: string } {
+  if (l.existencia === null || (l.existencia > 0 && pedida <= l.existencia)) return { clase: ' tenue' };
+  const queda = formatoCantidad(Math.round((l.existencia - pedida) * 1e6) / 1e6 || 0, l.tipoVenta === 'granel');
+  return l.existencia <= 0
+    ? { clase: ' error-texto', titulo: `Sin existencia registrada (quedará en ${queda})` }
+    : { clase: ' aviso-texto', titulo: `Supera la existencia registrada (quedará en ${queda})` };
+}
+
 /** Misma disposicion de columnas que Eleventa: Codigo | Descripcion | Precio | Cant. | Importe | Existencia. */
 function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
   const filaSel = useRef<HTMLTableRowElement>(null);
@@ -26,6 +38,9 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
   useEffect(() => {
     filaSel.current?.scrollIntoView({ block: 'nearest' });
   }, [seleccion, lineas.length]);
+
+  const pedidas = new Map<number, number>();
+  for (const l of lineas) pedidas.set(l.productoId, (pedidas.get(l.productoId) ?? 0) + l.cantidad);
 
   return (
     <div className="tabla-ticket scroll">
@@ -49,7 +64,9 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
           </tr>
         </thead>
         <tbody>
-          {lineas.map((l, i) => (
+          {lineas.map((l, i) => {
+            const aviso = avisoExistencia(l, pedidas.get(l.productoId) ?? l.cantidad);
+            return (
             <tr
               key={l.id}
               ref={i === seleccion ? filaSel : undefined}
@@ -66,11 +83,12 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
               <td className="num">{formatoMoneda(precioMostrado(l))}</td>
               <td className="num">{cantidadTexto(l)}</td>
               <td className="num col-importe">{formatoMoneda(l.importeCentavos)}</td>
-              <td className={`num${l.existencia !== null && l.existencia <= 0 ? ' error-texto' : ' tenue'}`}>
+              <td className={`num${aviso.clase}`} title={aviso.titulo}>
                 {l.existencia === null ? '—' : formatoCantidad(l.existencia, l.tipoVenta === 'granel')}
               </td>
             </tr>
-          ))}
+            );
+          })}
           {lineas.length === 0 && (
             <tr className="fila-vacia">
               <td />

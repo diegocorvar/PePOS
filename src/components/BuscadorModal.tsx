@@ -258,9 +258,16 @@ export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar prod
                     {formatoMoneda(p.precioVentaCentavos)}
                     {p.tipoVenta === 'granel' ? `/${p.unidadClave}` : ''}
                   </td>
-                  <td className={`num${p.inventarioActual <= 0 ? ' error-texto' : ''}`}>
-                    {p.tipoVenta === 'paquete' ? '—' : formatoCantidad(p.inventarioActual)}
-                  </td>
+                  {p.tipoVenta === 'paquete' || !p.controlaInventario ? (
+                    <td className="num tenue">—</td>
+                  ) : (
+                    <td
+                      className={`num${p.inventarioActual <= 0 ? ' error-texto' : ''}`}
+                      title={p.inventarioActual <= 0 ? 'Sin existencia registrada; se puede vender' : undefined}
+                    >
+                      {formatoCantidad(p.inventarioActual, p.tipoVenta === 'granel')}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
