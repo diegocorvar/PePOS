@@ -635,14 +635,16 @@ BEGIN SELECT RAISE(ABORT, 'historial_inventario es inmutable'); END;
 CREATE TRIGGER trg_kardex_no_delete BEFORE DELETE ON historial_inventario
 BEGIN SELECT RAISE(ABORT, 'historial_inventario es inmutable'); END;
 
+-- Las reglas de integridad de abajo (turno abierto, ticket editable, devolucion valida) las cumplio la caja que
+-- genero cada dato: mientras se aplican cambios bajados de la nube (`sync_estado.aplicando = 1`, v6) se omiten.
 -- Un ticket solo puede crearse en un turno abierto
 CREATE TRIGGER trg_ticket_turno_abierto BEFORE INSERT ON tickets
-WHEN (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
 
 -- Lineas, impuestos y pagos solo se modifican mientras el ticket esta 'abierto'
 CREATE TRIGGER trg_det_lock_ins BEFORE INSERT ON ticket_detalles
-WHEN (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'abierto'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
 CREATE TRIGGER trg_det_lock_upd BEFORE UPDATE ON ticket_detalles
 WHEN (SELECT estado FROM tickets WHERE id = OLD.ticket_id) <> 'abierto'
@@ -652,7 +654,7 @@ WHEN (SELECT estado FROM tickets WHERE id = OLD.ticket_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
 
 CREATE TRIGGER trg_detimp_lock_ins BEFORE INSERT ON ticket_detalle_impuestos
-WHEN (SELECT t.estado FROM ticket_detalles d JOIN tickets t ON t.id = d.ticket_id WHERE d.id = NEW.ticket_detalle_id) <> 'abierto'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT t.estado FROM ticket_detalles d JOIN tickets t ON t.id = d.ticket_id WHERE d.id = NEW.ticket_detalle_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
 CREATE TRIGGER trg_detimp_lock_upd BEFORE UPDATE ON ticket_detalle_impuestos
 WHEN (SELECT t.estado FROM ticket_detalles d JOIN tickets t ON t.id = d.ticket_id WHERE d.id = OLD.ticket_detalle_id) <> 'abierto'
@@ -662,7 +664,7 @@ WHEN (SELECT t.estado FROM ticket_detalles d JOIN tickets t ON t.id = d.ticket_i
 BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
 
 CREATE TRIGGER trg_pago_lock_ins BEFORE INSERT ON ticket_pagos
-WHEN (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'abierto'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
 CREATE TRIGGER trg_pago_lock_upd BEFORE UPDATE ON ticket_pagos
 WHEN (SELECT estado FROM tickets WHERE id = OLD.ticket_id) <> 'abierto'
@@ -693,10 +695,11 @@ BEGIN SELECT RAISE(ABORT, 'Estado de ticket final'); END;
 
 -- Devoluciones: ticket cerrado, linea del mismo ticket y sin exceder lo vendido
 CREATE TRIGGER trg_devolucion_ticket_cerrado BEFORE INSERT ON devoluciones
-WHEN (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'cerrado'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'cerrado'
 BEGIN SELECT RAISE(ABORT, 'Solo se devuelve sobre tickets cerrados'); END;
 
 CREATE TRIGGER trg_devolucion_detalle_valida BEFORE INSERT ON devolucion_detalles
+WHEN (SELECT aplicando FROM sync_estado) = 0
 BEGIN
     SELECT RAISE(ABORT, 'La linea no pertenece al ticket de la devolucion')
     WHERE (SELECT ticket_id FROM ticket_detalles WHERE id = NEW.ticket_detalle_id)
@@ -712,10 +715,10 @@ BEGIN SELECT RAISE(ABORT, 'Reembolso a credito requiere cliente'); END;
 
 -- Turno cerrado no admite movimientos ni abonos
 CREATE TRIGGER trg_mov_turno_abierto BEFORE INSERT ON movimientos_caja
-WHEN (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
 CREATE TRIGGER trg_abono_turno_abierto BEFORE INSERT ON abonos_clientes
-WHEN NEW.turno_id IS NOT NULL AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND NEW.turno_id IS NOT NULL AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
 BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
 
 -- =====================================================================
@@ -739,7 +742,13 @@ CREATE TABLE sync_estado (
     aplicando   INTEGER NOT NULL DEFAULT 0 CHECK (aplicando IN (0,1)),
     ultimo_seq  INTEGER NOT NULL DEFAULT 0,
     epoca       TEXT    NOT NULL,
-    ultimo_ok   TEXT
+    ultimo_ok   TEXT,
+    -- v6: lo ultimo que bajo `sync_pull` (para Configuracion > Sincronizacion) y un aviso informativo
+    -- (p. ej. contadores adelantados tras restaurar un respaldo) hasta que alguien lo descarte.
+    ultimo_pull          TEXT,
+    ultimo_pull_cambios  INTEGER NOT NULL DEFAULT 0,
+    bajados_total        INTEGER NOT NULL DEFAULT 0,
+    aviso                TEXT
 );
 INSERT INTO sync_estado (id, epoca) VALUES (1, lower(hex(randomblob(8))));
 

@@ -4,7 +4,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import { migrarAFamilias, migrarAjustes, migrarPresentacionEstructurada, migrarSincronizacion } from './migraciones';
+import { migrarAFamilias, migrarAjustes, migrarPresentacionEstructurada, migrarSincronizacion, migrarAplicacionRemota } from './migraciones';
 
 export type DB = Database.Database;
 
@@ -14,7 +14,7 @@ export type DB = Database.Database;
  * v3: presentacion estructurada. v4: tabla ajustes (preferencias del cajon).
  * v5: sincronizacion multi-caja (ids globales, serie de folios, borrado logico, cola sync_*).
  */
-export const VERSION_ESQUEMA = 5;
+export const VERSION_ESQUEMA = 6;
 
 let instancia: DB | null = null;
 let rutaActual = '';
@@ -133,6 +133,7 @@ function migrar(db: DB, opciones: OpcionesConexion): void {
     if (!tieneAjustes) migrarAjustes(db, opciones.rutaBd);
     const tieneSync = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_estado'").pluck().get();
     if (!tieneSync) migrarSincronizacion(db, opciones.rutaBd);
+    if (version < 6) migrarAplicacionRemota(db, opciones.rutaBd);
     db.pragma(`user_version = ${VERSION_ESQUEMA}`);
     return;
   }

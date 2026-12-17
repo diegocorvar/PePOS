@@ -658,3 +658,68 @@ export function migrarSincronizacion(db: DB, rutaBd: string): void {
     db.pragma('foreign_keys = ON');
   }
 }
+
+
+// ---------------------------------------------------------------------
+// v6: la nube puede entregar datos que la regla de integridad de otra caja ya valido (ticket de un turno que ya
+// cerro, devolucion de una linea vendida en otra PC, ...). Los triggers de integridad se omiten solo mientras
+// `sync_estado.aplicando = 1`; para las ediciones normales del cajero siguen igual. El texto es identico al de schema.sql.
+// ---------------------------------------------------------------------
+const TRIGGERS_V6 = `
+CREATE TRIGGER trg_ticket_turno_abierto BEFORE INSERT ON tickets
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
+BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
+
+CREATE TRIGGER trg_det_lock_ins BEFORE INSERT ON ticket_detalles
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'abierto'
+BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
+
+CREATE TRIGGER trg_detimp_lock_ins BEFORE INSERT ON ticket_detalle_impuestos
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT t.estado FROM ticket_detalles d JOIN tickets t ON t.id = d.ticket_id WHERE d.id = NEW.ticket_detalle_id) <> 'abierto'
+BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
+
+CREATE TRIGGER trg_pago_lock_ins BEFORE INSERT ON ticket_pagos
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'abierto'
+BEGIN SELECT RAISE(ABORT, 'Ticket no editable'); END;
+
+CREATE TRIGGER trg_devolucion_ticket_cerrado BEFORE INSERT ON devoluciones
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM tickets WHERE id = NEW.ticket_id) <> 'cerrado'
+BEGIN SELECT RAISE(ABORT, 'Solo se devuelve sobre tickets cerrados'); END;
+
+CREATE TRIGGER trg_devolucion_detalle_valida BEFORE INSERT ON devolucion_detalles
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    SELECT RAISE(ABORT, 'La linea no pertenece al ticket de la devolucion')
+    WHERE (SELECT ticket_id FROM ticket_detalles WHERE id = NEW.ticket_detalle_id)
+       <> (SELECT ticket_id FROM devoluciones   WHERE id = NEW.devolucion_id);
+    SELECT RAISE(ABORT, 'Cantidad devuelta excede lo vendido')
+    WHERE NEW.cantidad > (SELECT cantidad_disponible FROM v_detalle_devuelto WHERE ticket_detalle_id = NEW.ticket_detalle_id);
+END;
+
+CREATE TRIGGER trg_mov_turno_abierto BEFORE INSERT ON movimientos_caja
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
+BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
+
+CREATE TRIGGER trg_abono_turno_abierto BEFORE INSERT ON abonos_clientes
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND NEW.turno_id IS NOT NULL AND (SELECT estado FROM turnos_caja WHERE id = NEW.turno_id) <> 'abierto'
+BEGIN SELECT RAISE(ABORT, 'El turno no esta abierto'); END;
+`;
+
+const NOMBRES_TRIGGERS_V6 = ['trg_ticket_turno_abierto', 'trg_det_lock_ins', 'trg_detimp_lock_ins', 'trg_pago_lock_ins', 'trg_devolucion_ticket_cerrado', 'trg_devolucion_detalle_valida', 'trg_mov_turno_abierto', 'trg_abono_turno_abierto'];
+
+/** v5 -> v6: triggers de integridad con la guarda `aplicando` y columnas de estado del `sync_pull` en `sync_estado`. */
+export function migrarAplicacionRemota(db: DB, rutaBd: string): void {
+  respaldar(db, rutaBd, 6);
+  db.transaction(() => {
+    for (const n of NOMBRES_TRIGGERS_V6) db.exec(`DROP TRIGGER IF EXISTS "${n}"`);
+    db.exec(TRIGGERS_V6);
+    const columnas = (db.pragma('table_info(sync_estado)') as { name: string }[]).map((c) => c.name);
+    const nuevas: [string, string][] = [
+      ['ultimo_pull', 'TEXT'],
+      ['ultimo_pull_cambios', 'INTEGER NOT NULL DEFAULT 0'],
+      ['bajados_total', 'INTEGER NOT NULL DEFAULT 0'],
+      ['aviso', 'TEXT'],
+    ];
+    for (const [nombre, tipo] of nuevas) if (!columnas.includes(nombre)) db.exec(`ALTER TABLE sync_estado ADD COLUMN ${nombre} ${tipo}`);
+  })();
+}
