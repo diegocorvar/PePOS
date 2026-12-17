@@ -298,7 +298,7 @@ export interface Plan {
 }
 
 /** Bytes en Postgres por cada byte de JSON enviado (datos + indices + overhead de fila); se calibra con staging. */
-export const FACTOR_PESO_PG = 1.6;
+export const FACTOR_PESO_PG = 1.1;
 const BYTES_FILA_PG = 32;
 
 function muestraBytes(db: DB, sql: string, params: Fila, total: number): number {
