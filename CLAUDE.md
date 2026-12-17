@@ -162,5 +162,9 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   (`sincronizarActivoFamilia`, también al guardar). Las listas F3/F4 y `RapidoComun` ocultan inactivos salvo `FiltrosFamilias.mostrarInactivos`.
   Con `sql()`, no repetir `?1` con un solo valor: better-sqlite3 exige un valor por cada marcador.
 - Permisos por rol (`ventas.cobrar`, `ventas.cancelar`, `inventario.ajustar`, `caja.movimientos`, …); devoluciones reutilizan `ventas.cancelar`.
+- **La existencia nunca bloquea una venta** (a diferencia de Eleventa: en la tienda suele haber producto físico aunque el sistema
+  marque 0). No añadir validaciones, `CHECK` ni confirmaciones por stock: cobrar puede dejar el saldo en negativo y las entradas y
+  devoluciones suman sobre él. Solo hay indicadores discretos (`TicketTabla`, F10, `src/utils/existencia.ts`); el conteo físico de
+  un ajuste nunca es negativo. En analítica `existencia = null` = combo o sin control de inventario.
 - `cantidad_mayoreo = 0` significa mayoreo solo manual (F11). El artículo común usa un producto interno oculto (`__ARTICULO_COMUN__`).
 - Después de tocar la UI, verificar en la app real (`electron . --remote-debugging-port=9333` con `POS_DB_PATH` temporal), no solo con typecheck.

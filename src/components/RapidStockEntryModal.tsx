@@ -6,6 +6,7 @@ import Modal from './Modal';
 import { BuscadorRapido, HistorialRapido, conHistorial, usarBusquedaRapida, type EntradaHistorial } from './RapidoComun';
 import type { ProductoListado } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
+import { existenciaPrevia } from '../utils/existencia';
 import { mensajeError, pitido } from '../utils/ui';
 
 interface Props {
@@ -87,11 +88,12 @@ export default function RapidStockEntryModal({ inicial = null, onCerrar }: Props
       hubo.current = true;
       const unidad = etiquetaUnidad(producto, n);
       const cantidadTexto = formatoCantidad(n, producto.permiteDecimales && !Number.isInteger(n));
+      const saldo = (x: number) => formatoCantidad(x, producto.permiteDecimales && !Number.isInteger(x));
       const costoTexto = cambioCosto
         ? ` · costo ${formatoMoneda(producto.precioCostoCentavos)} → ${formatoMoneda(nuevoCosto as number)}`
         : '';
       setAviso(
-        `✓ +${cantidadTexto} ${unidad} a ${producto.nombreCompleto} (Existencia: ${formatoCantidad(d.inventarioActual, producto.permiteDecimales && !Number.isInteger(d.inventarioActual))})${costoTexto}`,
+        `✓ +${cantidadTexto} ${unidad} a ${producto.nombreCompleto} (Existencia: ${saldo(existenciaPrevia(d.inventarioActual, n))} → ${saldo(d.inventarioActual)})${costoTexto}`,
       );
       setHistorial((h) => conHistorial(h, `+${cantidadTexto} ${unidad} · ${producto.nombreCompleto}`));
       setProducto(null);
@@ -160,7 +162,9 @@ export default function RapidStockEntryModal({ inicial = null, onCerrar }: Props
           <div className="cobro-resumen">
             <div className="caja-dato">
               <div className="etiqueta">Existencia actual</div>
-              <div className="valor">{formatoCantidad(producto.inventarioActual, producto.permiteDecimales)}</div>
+              <div className={`valor${producto.inventarioActual < 0 ? ' error-texto' : ''}`}>
+                {formatoCantidad(producto.inventarioActual, producto.permiteDecimales)}
+              </div>
             </div>
             <div className="caja-dato">
               <div className="etiqueta">Costo actual</div>

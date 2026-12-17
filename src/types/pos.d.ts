@@ -205,7 +205,8 @@ export interface FilaAnalitica {
   unidades: number;
   ingresosCentavos: number;
   gananciaCentavos: number;
-  existencia: number;
+  /** null = combo o sin control de inventario; puede ser negativa */
+  existencia: number | null;
   /** El producto se vende a granel (cantidades con decimales) */
   granel: boolean;
 }
@@ -230,7 +231,7 @@ export interface PuntoProducto {
 export interface EvolucionProducto {
   productoId: number;
   nombre: string;
-  existencia: number;
+  existencia: number | null;
   granel: boolean;
   granularidad: GranularidadReporte;
   /** Solo los puntos con ventas; el renderer rellena con ceros el resto del intervalo */

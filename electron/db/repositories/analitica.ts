@@ -21,7 +21,7 @@ interface FilaSql {
   producto_id: number;
   nombre: string;
   tipo_venta: string;
-  existencia: number;
+  existencia: number | null;
   unidades: number;
   ingresos: number;
   ganancia: number;
@@ -38,7 +38,9 @@ const CTE_VENTAS = `
     GROUP BY d.producto_id
   )`;
 
-const COLUMNAS = `v.producto_id, v.nombre_completo AS nombre, f.tipo_venta, p.inventario_actual AS existencia`;
+/** NULL para combos y productos sin control de inventario: su saldo no significa nada. */
+const EXISTENCIA = `CASE WHEN f.controla_inventario = 1 AND f.tipo_venta <> 'paquete' THEN p.inventario_actual END AS existencia`;
+const COLUMNAS = `v.producto_id, v.nombre_completo AS nombre, f.tipo_venta, ${EXISTENCIA}`;
 
 function aFila(f: FilaSql): FilaAnalitica {
   return {
@@ -117,10 +119,10 @@ export function evolucionProducto(productoId: number, desde: string, hasta: stri
   if (!clave) throw new ErrorNegocio('Granularidad invalida');
 
   const info = sql(
-    `SELECT v.nombre_completo AS nombre, f.tipo_venta, p.inventario_actual AS existencia
+    `SELECT v.nombre_completo AS nombre, f.tipo_venta, ${EXISTENCIA}
      FROM productos p JOIN productos_familia f ON f.id = p.familia_id JOIN v_productos_busqueda v ON v.producto_id = p.id
      WHERE p.id = ?`,
-  ).get(productoId) as { nombre: string; tipo_venta: string; existencia: number } | undefined;
+  ).get(productoId) as { nombre: string; tipo_venta: string; existencia: number | null } | undefined;
   if (!info) throw new ErrorNegocio('Producto no encontrado');
 
   const filas = sql(

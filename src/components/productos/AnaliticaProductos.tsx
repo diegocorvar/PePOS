@@ -36,6 +36,7 @@ const TOP_PASTEL = 6;
 const TOP_RENTABLES = 8;
 
 const cantidad = (f: { unidades: number; granel: boolean }) => formatoCantidad(f.unidades, f.granel && f.unidades % 1 !== 0);
+const existenciaTexto = (n: number | null, granel: boolean) => (n === null ? '—' : formatoCantidad(n, granel && n % 1 !== 0));
 
 function Kpi({ etiqueta, valor, detalle, clase }: { etiqueta: string; valor: string; detalle?: string; clase?: string }) {
   return (
@@ -49,10 +50,17 @@ function Kpi({ etiqueta, valor, detalle, clase }: { etiqueta: string; valor: str
   );
 }
 
-/** Texto de cobertura: existencia actual / velocidad diaria de venta. */
-function textoCobertura(existencia: number, velocidad: number): string {
-  if (velocidad <= 0) return 'Sin movimiento';
+function detalleCobertura(e: EvolucionProducto): string | undefined {
+  if (e.existencia === null) return undefined;
+  if (e.existencia >= 0) return `Existencia actual: ${existenciaTexto(e.existencia, e.granel)}`;
+  return `Déficit: ${existenciaTexto(-e.existencia, e.granel)} (existencia ${existenciaTexto(e.existencia, e.granel)})`;
+}
+
+/** Texto de cobertura: existencia actual / velocidad diaria de venta. Nunca muestra dias negativos. */
+function textoCobertura(existencia: number | null, velocidad: number): string {
+  if (existencia === null) return 'No lleva inventario';
   if (existencia <= 0) return 'Sin existencia';
+  if (velocidad <= 0) return 'Sin movimiento';
   const dias = Math.round(existencia / velocidad);
   if (dias > 365) return 'Alcanza para más de un año';
   if (dias < 1) return 'Alcanza para menos de 1 día';
@@ -315,13 +323,13 @@ export default function AnaliticaProductos() {
                     </tr>
                   )}
                   {filasRanking.map((f, i) => (
-                    <tr key={f.productoId} className={ranking === 'menos' && f.unidades === 0 && f.existencia > 0 ? 'estancado' : undefined}>
+                    <tr key={f.productoId} className={ranking === 'menos' && f.unidades === 0 && (f.existencia ?? 0) > 0 ? 'estancado' : undefined}>
                       <td className="tenue">{i + 1}</td>
                       <td className="ranking-nombre" title={f.nombre}>
                         {f.nombre}
                       </td>
                       <td className="num">{cantidad(f)}</td>
-                      {ranking === 'mas' ? <td className="num">{formatoMoneda(f.ingresosCentavos)}</td> : <td className="num">{formatoCantidad(f.existencia, f.granel && f.existencia % 1 !== 0)}</td>}
+                      {ranking === 'mas' ? <td className="num">{formatoMoneda(f.ingresosCentavos)}</td> : <td className={`num${(f.existencia ?? 0) < 0 ? ' error-texto' : ''}`}>{existenciaTexto(f.existencia, f.granel)}</td>}
                       <td className="num">{formatoMoneda(f.gananciaCentavos)}</td>
                     </tr>
                   ))}
@@ -353,7 +361,7 @@ export default function AnaliticaProductos() {
               <Kpi
                 etiqueta="Cobertura estimada de stock"
                 valor={evolucion ? textoCobertura(evolucion.existencia, velocidad) : '—'}
-                detalle={evolucion ? `Existencia actual: ${formatoCantidad(evolucion.existencia, evolucion.granel && evolucion.existencia % 1 !== 0)}` : undefined}
+                detalle={evolucion ? detalleCobertura(evolucion) : undefined}
                 clase="kpi-texto"
               />
             </div>
