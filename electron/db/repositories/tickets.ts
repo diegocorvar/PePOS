@@ -11,7 +11,7 @@
 import { sql, transaccion } from '../connection';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
-import { productoBusquedaPorId } from './productos';
+import { buscarCodigoSinCeros, productoBusquedaPorId } from './productos';
 import { saldoCliente } from './clientes';
 import { formatoMoneda } from '../../../src/utils/format';
 import type {
@@ -370,7 +370,14 @@ export function agregarPorCodigo(
      FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
      WHERE c.codigo_barras = ? AND p.activo = 1`,
   ).get(codigoLimpio) as FilaCodigo | undefined;
-  if (!codigo) return { tipo: 'no_encontrado', codigo: codigoLimpio };
+  if (!codigo) {
+    // Respaldo solo si no hubo coincidencia exacta: el mismo codigo con otros ceros a la izquierda
+    const sinCeros = buscarCodigoSinCeros(codigoLimpio);
+    if (sinCeros.tipo === 'unica') return { tipo: 'codigo_similar', codigo: codigoLimpio, sugerencia: sinCeros.sugerencia };
+    return sinCeros.tipo === 'varias'
+      ? { tipo: 'no_encontrado', codigo: codigoLimpio, sinCeros: sinCeros.total }
+      : { tipo: 'no_encontrado', codigo: codigoLimpio };
+  }
 
   const p = producto(codigo.producto_id);
   if (p.tipo_venta === 'granel' && cantidad === undefined) {

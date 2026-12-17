@@ -666,7 +666,39 @@ export interface ArticuloComunInput {
 export type ResultadoAgregar =
   | { tipo: 'agregado'; ticket: TicketVista; lineaId: number }
   | { tipo: 'requiere_granel'; producto: ProductoBusqueda }
-  | { tipo: 'no_encontrado'; codigo: string };
+  /** `sinCeros` > 1: ignorando ceros a la izquierda coincide con varios codigos; no se adivina */
+  | { tipo: 'no_encontrado'; codigo: string; sinCeros?: number }
+  /** Sin coincidencia exacta, pero un unico codigo activo difiere solo en ceros a la izquierda */
+  | { tipo: 'codigo_similar'; codigo: string; sugerencia: SugerenciaCodigo };
+
+/**
+ * Que hace "Agregar y actualizar codigo":
+ * - `reemplazar`: lo registrado era la forma truncada (menos ceros): se corrige en el mismo registro,
+ *   asi el historial de ventas (codigo_id) y la presentacion no cambian.
+ * - `agregar`: lo registrado es la forma completa: lo escaneado se guarda como codigo adicional, sin tocar el original.
+ */
+export type CorreccionCodigo = 'reemplazar' | 'agregar';
+
+export interface SugerenciaCodigo {
+  producto: ProductoBusqueda;
+  codigoRegistrado: string;
+  /** Presentacion del codigo cuando no es la pieza (factor distinto de 1), p. ej. 'Caja 24 pzas' */
+  presentacion: string | null;
+  /** Precio de esa presentacion: el propio del codigo o factor x precio del producto */
+  precioCentavos: number;
+  correccion: CorreccionCodigo;
+}
+
+export interface CorregirCodigoInput {
+  productoId: number;
+  codigoAnterior: string;
+  codigoNuevo: string;
+}
+
+export interface ResultadoCorregirCodigo {
+  correccion: CorreccionCodigo | 'sin_cambios';
+  codigo: string;
+}
 
 export interface AgregarPorCodigoInput {
   ticketId: number | null;
@@ -974,6 +1006,8 @@ export interface PosAPI {
     familiasDestino(): Promise<FamiliaDestino[]>;
     /** Convierte el producto en variante de otra familia conservando id, codigos, precios e historial */
     moverAFamilia(input: MoverAFamiliaInput): Promise<ResultadoMover>;
+    /** Guarda el codigo escaneado que solo difiere en ceros a la izquierda de uno registrado (permiso productos.editar) */
+    corregirCodigo(input: CorregirCodigoInput): Promise<ResultadoCorregirCodigo>;
   };
   tickets: {
     obtener(ticketId: number): Promise<TicketVista>;

@@ -12,9 +12,12 @@ import {
   unidadCanonica,
 } from '../../../src/utils/presentacion';
 import { motivoIncompatible } from '../../../src/utils/familias';
+import { claveSinCeros, variantesConCeros } from '../../../src/utils/codigoSinCeros';
+import { formatoCantidad } from '../../../src/utils/format';
 import type {
   Catalogos,
   CodigoProducto,
+  CorregirCodigoInput,
   FamiliaDestino,
   FamiliaListado,
   FiltrosFamilias,
@@ -26,8 +29,10 @@ import type {
   ProductoBusqueda,
   ProductoDetalle,
   ProductoGuardarInput,
+  ResultadoCorregirCodigo,
   ResultadoEliminar,
   ResultadoMover,
+  SugerenciaCodigo,
   TipoVenta,
   VarianteResumen,
 } from '../../../src/types/pos';
@@ -105,6 +110,101 @@ export function buscarProductos(texto: string, limite = 60): ProductoBusqueda[] 
     for (const f of filas) if (!vistos.has(f.producto_id)) resultado.push(aBusqueda(f));
   }
   return resultado.slice(0, limite);
+}
+
+// ---------------------------------------------------------------------
+// Escaner: respaldo exacto ignorando ceros a la izquierda (src/utils/codigoSinCeros.ts)
+// ---------------------------------------------------------------------
+interface FilaCodigoSinCeros {
+  id: number;
+  producto_id: number;
+  codigo_barras: string;
+  descripcion_presentacion: string | null;
+  factor_conversion: number;
+  precio_venta_centavos: number | null;
+  activo: number;
+}
+
+export type CoincidenciaSinCeros =
+  | { tipo: 'ninguna' }
+  | { tipo: 'varias'; total: number }
+  | { tipo: 'unica'; sugerencia: SugerenciaCodigo };
+
+/**
+ * Solo se llama cuando `codigo_barras = ?` no encontro nada. Busca las otras formas del codigo con
+ * distintos ceros a la izquierda (IN sobre el indice UNIQUE, sin recorrer la tabla) entre los productos activos.
+ * Si hay mas de un codigo no se adivina.
+ */
+export function buscarCodigoSinCeros(codigo: string): CoincidenciaSinCeros {
+  const formas = variantesConCeros(codigo);
+  if (formas.length === 0) return { tipo: 'ninguna' };
+  const filas = sql(
+    `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
+            c.precio_venta_centavos, p.activo
+     FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
+     WHERE c.codigo_barras IN (SELECT value FROM json_each(?)) AND p.activo = 1`,
+  ).all(JSON.stringify(formas)) as FilaCodigoSinCeros[];
+  if (filas.length === 0) return { tipo: 'ninguna' };
+  if (filas.length > 1) return { tipo: 'varias', total: filas.length };
+
+  const f = filas[0];
+  const producto = productoBusquedaPorId(f.producto_id);
+  if (!producto) return { tipo: 'ninguna' };
+  const pieza = f.factor_conversion === 1;
+  return {
+    tipo: 'unica',
+    sugerencia: {
+      producto,
+      codigoRegistrado: f.codigo_barras,
+      presentacion: pieza ? null : (f.descripcion_presentacion ?? `${formatoCantidad(f.factor_conversion)} ${producto.unidadClave}`),
+      precioCentavos: f.precio_venta_centavos ?? Math.round(f.factor_conversion * producto.precioVentaCentavos),
+      correccion: codigo.length > f.codigo_barras.length ? 'reemplazar' : 'agregar',
+    },
+  };
+}
+
+/**
+ * Guarda el codigo escaneado de un producto cuyo codigo registrado solo difiere en ceros a la izquierda.
+ * - Si lo registrado es la forma truncada (menos ceros) se corrige en el mismo registro: conserva su id
+ *   (historial de ventas), presentacion, factor y precio. La forma vieja sigue encontrandose por este respaldo.
+ * - Si lo registrado ya es la forma completa no se toca: lo escaneado se agrega como codigo adicional
+ *   con la misma presentacion, factor y precio, y ambos entran directo.
+ */
+export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCorregirCodigo {
+  const anterior = input.codigoAnterior.trim();
+  const nuevo = input.codigoNuevo.trim();
+  const clave = claveSinCeros(nuevo);
+  if (clave === null || anterior === nuevo || anterior.replace(/^0+/, '') !== clave) {
+    throw new ErrorNegocio('Solo se puede guardar un código que difiera del registrado en ceros a la izquierda');
+  }
+  return transaccion(() => {
+    const fila = sql(
+      `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
+              c.precio_venta_centavos, p.activo
+       FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
+       WHERE c.codigo_barras = ?`,
+    ).get(anterior) as FilaCodigoSinCeros | undefined;
+    if (!fila || fila.producto_id !== input.productoId) {
+      throw new ErrorNegocio(`El código ${anterior} ya no pertenece a este producto`);
+    }
+    if (fila.activo !== 1) throw new ErrorNegocio('El producto está inactivo');
+
+    const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?').pluck().get(nuevo) as
+      | number
+      | undefined;
+    if (dueno === input.productoId) return { correccion: 'sin_cambios' as const, codigo: nuevo };
+    if (dueno !== undefined) throw new ErrorNegocio(`El código ${nuevo} ya pertenece a otro producto`);
+
+    if (nuevo.length > anterior.length) {
+      sql('UPDATE producto_codigos SET codigo_barras = ? WHERE id = ?').run(nuevo, fila.id);
+      return { correccion: 'reemplazar' as const, codigo: nuevo };
+    }
+    sql(
+      `INSERT INTO producto_codigos (codigo_barras, descripcion_presentacion, factor_conversion,
+         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, 0, ?)`,
+    ).run(nuevo, fila.descripcion_presentacion, fila.factor_conversion, fila.precio_venta_centavos, input.productoId);
+    return { correccion: 'agregar' as const, codigo: nuevo };
+  });
 }
 
 export function productosAccesoRapido(): ProductoBusqueda[] {
