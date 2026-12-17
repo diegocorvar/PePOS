@@ -150,6 +150,11 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   familia origen vacía se elimina. Las reglas de compatibilidad están en `src/utils/familias.ts` (main y renderer).
 - `F10 Buscar` (`BuscadorModal`): texto + filtros sobre `productos:listar` (solo activos). `↑`/`↓`/`Enter` van por el bus de atajos
   (`atajos` del `Modal`), no por `onKeyDown` del input; las filas hacen `preventDefault` en `mousedown` para no robar el foco.
+- **Códigos con otros ceros a la izquierda** (`src/utils/codigoSinCeros.ts`): solo si `codigo_barras = ?` no encuentra nada,
+  `agregarPorCodigo` busca las formas del mismo código con otros ceros iniciales (escaneado solo dígitos y ≥ 6; ≥ 5 dígitos
+  significativos; `IN` sobre el índice UNIQUE) entre productos activos. Una coincidencia abre `CodigoSimilarModal`; varias solo
+  avisan. `productos:corregir-codigo` (`productos.editar`) corrige en su lugar la forma truncada (conserva el `id`) o, si la
+  registrada es la completa, agrega la escaneada como código adicional. Los UPC-A ya venían sin el 0 en Eleventa: no es el ETL.
 - `usarConfirmacion()` con `peligro: true` para acciones destructivas: el foco inicia en Cancelar y Enter no confirma solo.
 - **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
   sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se borra físicamente (y la familia si queda vacía);
