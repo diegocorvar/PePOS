@@ -11,6 +11,7 @@ files:
   - dist-electron/**
   - electron/db/*.sql
   - package.json
+  - build/icon.png
 
 # better-sqlite3 es nativo (.node): debe quedar fuera del asar para poder cargarse.
 # Los .sql tambien se desempaquetan para que el ETL/soporte tecnico pueda leerlos en disco.
@@ -38,6 +39,7 @@ electronLanguages:
   - en-US
 
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -46,6 +48,9 @@ win:
   requestedExecutionLevel: asInvoker
 
 nsis:
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

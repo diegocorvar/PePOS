@@ -147,6 +147,7 @@ function crearVentana(): void {
     thickFrame: false,
     show: false,
     title: 'PePOS',
+    icon: path.join(app.getAppPath(), 'build', 'icon.png'),
     backgroundColor: '#F4F5F7',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
