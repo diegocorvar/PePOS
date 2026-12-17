@@ -16,6 +16,7 @@
     "sync:seed": "node scripts/seed-supabase.mjs",
     "sync:preparar-copia": "node scripts/seed-supabase.mjs --preparar-copia",
     "sync:preparar-caja": "node scripts/preparar-caja.mjs",
+    "test:staging:multicaja": "node scripts/staging-multicaja.mjs",
     "build": "npm run typecheck && vite build && node scripts/build-electron.mjs",
     "build:win": "node scripts/verificar-semilla.mjs && npm run build && electron-builder --win --x64",
     "start": "electron .",
