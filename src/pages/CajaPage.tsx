@@ -29,7 +29,18 @@ import ArticuloComunModal from '../components/ArticuloComunModal';
 import PendienteModal from '../components/PendienteModal';
 import MovimientoEfectivoModal from '../components/MovimientoEfectivoModal';
 import VentasDiaModal from '../components/VentasDiaModal';
-import type { CobroResultado, LineaTicket, ProductoBusqueda, Sesion, TicketEnEspera, TicketVista, UltimaVenta } from '../types/pos';
+import CodigoSimilarModal from '../components/CodigoSimilarModal';
+import type {
+  CobroResultado,
+  LineaTicket,
+  ProductoBusqueda,
+  ResultadoAgregar,
+  Sesion,
+  SugerenciaCodigo,
+  TicketEnEspera,
+  TicketVista,
+  UltimaVenta,
+} from '../types/pos';
 import { formatoCantidad, formatoMoneda, textoACantidad } from '../utils/format';
 import { hayModalAbierto, usarAtajoCajon, usarAtajos, type Manejador } from '../utils/atajos';
 import type { TeclaPePOS } from '../utils/atajoCajon';
@@ -52,7 +63,8 @@ type ModalCaja =
   | { tipo: 'comun' }
   | { tipo: 'efectivo'; movimiento: 'entrada' | 'salida' }
   | { tipo: 'ventasdia' }
-  | { tipo: 'granel'; producto: ProductoBusqueda; lineaId?: number };
+  | { tipo: 'granel'; producto: ProductoBusqueda; lineaId?: number }
+  | { tipo: 'similar'; codigo: string; cantidad?: number; sugerencia: SugerenciaCodigo };
 
 type Mensaje = { tipo: 'error' | 'info' | 'aviso'; texto: string } | null;
 
@@ -261,18 +273,61 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         codigo,
         cantidad: cantidad ?? undefined,
       });
-      if (r.tipo === 'agregado') {
-        aplicarTicket(r.ticket, r.lineaId);
-        setMensaje(null);
-      } else if (r.tipo === 'requiere_granel') {
-        setModal({ tipo: 'granel', producto: r.producto });
-      } else if (!m && /[a-záéíóúñ]/i.test(codigo)) {
-        // Texto que no es codigo: se abre el buscador con lo escrito
-        setModal({ tipo: 'buscar', texto: codigo });
-      } else {
-        pitido('error');
-        setMensaje({ tipo: 'error', texto: `Código no encontrado: ${r.codigo}` });
+      aplicarResultado(r, cantidad ?? undefined, !m);
+    });
+  };
+
+  /** Respuesta de agregarPorCodigo. `textoLibre`: se tecleo sin multiplicador (puede ser una busqueda por nombre). */
+  const aplicarResultado = (r: ResultadoAgregar, cantidad: number | undefined, textoLibre: boolean) => {
+    if (r.tipo === 'agregado') {
+      aplicarTicket(r.ticket, r.lineaId);
+      setMensaje(null);
+    } else if (r.tipo === 'requiere_granel') {
+      setModal({ tipo: 'granel', producto: r.producto });
+    } else if (r.tipo === 'codigo_similar') {
+      setMensaje(null);
+      setModal({ tipo: 'similar', codigo: r.codigo, cantidad, sugerencia: r.sugerencia });
+    } else if (textoLibre && /[a-záéíóúñ]/i.test(r.codigo)) {
+      // Texto que no es codigo: se abre el buscador con lo escrito
+      setModal({ tipo: 'buscar', texto: r.codigo });
+    } else if (r.sinCeros) {
+      pitido('error');
+      setMensaje({
+        tipo: 'aviso',
+        texto: `El código ${r.codigo} coincide con ${r.sinCeros} códigos si se ignoran los ceros a la izquierda. Búscalo con F10.`,
+      });
+    } else {
+      pitido('error');
+      setMensaje({ tipo: 'error', texto: `Código no encontrado: ${r.codigo}` });
+    }
+  };
+
+  /**
+   * "¿Es este producto?": agrega por el codigo registrado o, si el cajero elige actualizar, guarda antes el
+   * escaneado (permiso productos.editar) y agrega con el, que ya entra directo.
+   */
+  const agregarSugerido = (codigoEscaneado: string, cantidad: number | undefined, s: SugerenciaCodigo, actualizar: boolean) => {
+    setModal(null);
+    void encolar(async () => {
+      let codigo = s.codigoRegistrado;
+      let aviso: string | null = null;
+      if (actualizar) {
+        const c = await window.posAPI.productos.corregirCodigo({
+          productoId: s.producto.productoId,
+          codigoAnterior: s.codigoRegistrado,
+          codigoNuevo: codigoEscaneado,
+        });
+        codigo = c.codigo;
+        aviso =
+          c.correccion === 'reemplazar'
+            ? `Código corregido: ${s.codigoRegistrado} → ${c.codigo}`
+            : c.correccion === 'agregar'
+              ? `Código ${c.codigo} guardado (también entra con ${s.codigoRegistrado})`
+              : `El código ${c.codigo} ya estaba guardado`;
       }
+      const r = await window.posAPI.tickets.agregarPorCodigo({ ticketId: ticketRef.current?.id ?? null, codigo, cantidad });
+      aplicarResultado(r, cantidad, false);
+      if (aviso && r.tipo !== 'no_encontrado') setMensaje({ tipo: 'info', texto: aviso });
     });
   };
 
@@ -666,6 +721,15 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
               void agregarProducto(modal.producto.productoId, cantidad);
             }
           }}
+        />
+      )}
+      {modal?.tipo === 'similar' && (
+        <CodigoSimilarModal
+          codigo={modal.codigo}
+          sugerencia={modal.sugerencia}
+          puedeEditar={puede('productos.editar')}
+          onCerrar={() => setModal(null)}
+          onAgregar={(actualizar) => agregarSugerido(modal.codigo, modal.cantidad, modal.sugerencia, actualizar)}
         />
       )}
       {modal?.tipo === 'varios' && (

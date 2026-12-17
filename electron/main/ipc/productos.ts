@@ -5,6 +5,7 @@ import {
   buscarProductos,
   cambiarPrecios,
   catalogos,
+  corregirCodigoSinCeros,
   crearDepartamento,
   crearMarca,
   eliminarFamilia,
@@ -205,6 +206,17 @@ export function registrarProductos(): void {
   manejar(CANAL.productoMoverAFamilia, (input: unknown) => {
     requierePermiso('productos.editar');
     return moverAFamilia(validarMover(input));
+  });
+
+  // Desde el escaner de Ventas: guarda el codigo que solo difiere en ceros a la izquierda del registrado
+  manejar(CANAL.productoCorregirCodigo, (input: unknown) => {
+    requierePermiso('productos.editar');
+    const i = objeto<Record<string, unknown>>(input, 'Codigo');
+    return corregirCodigoSinCeros({
+      productoId: entero(i.productoId, 'Producto'),
+      codigoAnterior: texto(i.codigoAnterior, 'Codigo registrado', 40),
+      codigoNuevo: texto(i.codigoNuevo, 'Codigo escaneado', 40),
+    });
   });
 
   manejar(CANAL.productoKardex, (id: unknown) => {

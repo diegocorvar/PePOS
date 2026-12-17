@@ -91,6 +91,7 @@ const api: PosAPI = {
     reactivar: (id) => invocar(CANAL.productoReactivar, id),
     familiasDestino: () => invocar(CANAL.productoFamiliasDestino),
     moverAFamilia: (input) => invocar(CANAL.productoMoverAFamilia, input),
+    corregirCodigo: (input) => invocar(CANAL.productoCorregirCodigo, input),
   },
   tickets: {
     obtener: (id) => invocar(CANAL.ticketObtener, id),
