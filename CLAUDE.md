@@ -41,6 +41,11 @@ El idioma de la UI, los commits y los comentarios es español.
     un ticket solo se encola al cerrarse o cancelarse; `productos` excluye `inventario_actual` (viaja como kardex) y sube con alcance
     `precios` → `ficha` (nunca baja). Por eso `guardarProducto` solo escribe los hijos (códigos, impuestos) que cambiaron. `sync_estado.epoca`
     rota al restaurar un respaldo. `historial_inventario.conteo` guarda el conteo físico de un ajuste.
+  - **Backend en la nube (fase 2, `supabase/`, sin conectar todavía):** migraciones PostgreSQL `0001`‑`0005` (esquema espejo, RLS denegar‑todo, RPC
+    `sync_push`/`sync_pull`/`sync_estado_terminal`/`sync_uso_espacio`, purga B‑12m con `pg_cron`, vistas `v_web_*`). Las cajas solo llaman RPC con su JWT
+    (`app_metadata.terminal_id`, nunca `user_metadata`); no hay acceso directo a tablas. Guía, protocolo del lote y diferencias con SQLite en `supabase/README.md`.
+    Pruebas: `npm run test:supabase:local` (PGlite, sin credenciales) y `npm run test:supabase` (staging real, lee `.env.staging.local`, ignorado por git).
+    **Nunca** commitear URLs, llaves ni contraseñas de Supabase; la `service_role` no sale de la PC del administrador.
   - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
     para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
@@ -122,6 +127,7 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 
 - `electron/main/` — `index.ts` (ventana, atajos nativos), `session.ts` (usuario/turno/permisos), `config.ts`, `impresion.ts`, `ipc/*.ts` (un archivo por dominio).
 - `electron/db/` — `schema.sql`, `seed.sql`, `demo.sql`, `connection.ts` y `repositories/*.ts` (tickets, productos, inventario, clientes, turnos, devoluciones…).
+- `supabase/` — migraciones SQL, pruebas y guía del backend de sincronización (fase 2) · `scripts/test-supabase.mjs`.
 - `electron/preload/`, `electron/canales.ts` — puente IPC; `electron/services/` — contenido del ticket (`documento.ts`) y sus salidas (`escpos.ts`, `htmlTicket.ts`).
 - `src/pages/` — `CajaPage` (Ventas), `ClientesPage`, `ProductosPage` (F3: 3 sub-pestañas; envuelve a `CatalogoPage`), `InventarioPage`, `TurnoPage` (Corte), `AjustesPage` (sub-pestañas General, Impresora y cajón, y Respaldos), `LoginPage`.
 - `src/components/` — modales (`Cobro`, `Buscador`, `Granel`, `Varios`, `ArticuloComun`, `Pendiente`, `MovimientoEfectivo`, `VentasDia`, y los de captura rápida de F4: `RapidPriceModal` y `RapidStockEntryModal`, que comparten `RapidoComun`),
