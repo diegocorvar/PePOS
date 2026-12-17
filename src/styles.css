@@ -94,7 +94,7 @@ kbd {
 .ico-rojo { color: var(--peligro); }
 
 /* ---------- Controles (blancos, con borde inferior) ---------- */
-input[type='text'], input[type='password'], input[type='number'], input[type='date'], input:not([type]), select, textarea {
+input[type='text'], input[type='password'], input[type='email'], input[type='number'], input[type='date'], input:not([type]), select, textarea {
   background: var(--control);
   border: 1px solid var(--borde);
   border-bottom: 2px solid var(--borde-base);
