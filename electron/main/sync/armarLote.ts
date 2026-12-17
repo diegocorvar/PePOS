@@ -1,0 +1,180 @@
+// =====================================================================
+// Arma los lotes de sync_push desde la cola local (`sync_pendiente`) y procesa la respuesta.
+//
+//  * Lotes de <= 50 eventos (el servidor admite 200: asi un lote cabe en una peticion corta por Wi-Fi lento).
+//  * Orden de dependencias (ORDEN_SUBIDA): catalogo antes que productos, productos antes que ventas...
+//  * Nunca sube: tickets abiertos, `inventario_actual`, `impresora_*`/`cajon_*` (ver agregados.ts).
+//  * Cada entrada lleva una HUELLA (hash del evento enviado). Al confirmar, la entrada solo se borra si la fila
+//    sigue igual: una edicion hecha mientras el lote viajaba deja la entrada en la cola para el siguiente envio.
+//  * ok / duplicado_ok  -> sale de la cola (si no cambio en vuelo).
+//    conflicto          -> se anota en sync_conflictos local y sale de la cola.
+//    error              -> se queda en la cola, se anota y se pausa; `id_duplicado_hash_distinto` es critico.
+// =====================================================================
+import type Database from 'better-sqlite3';
+import { huellaEvento } from './hashPayload';
+import { leerEventos, ORDEN_SUBIDA, type EventoSync } from './agregados';
+
+type DB = Database.Database;
+
+export const TAMANO_LOTE = 50;
+/** Un lote (aunque quepa por conteo) no debe crecer sin limite: una venta enorme viaja sola */
+const MAX_BYTES_LOTE = 900_000;
+
+export interface ItemLote {
+  tabla: string;
+  filaId: number;
+  alcance: 'ficha' | 'precios';
+  eventos: EventoSync[];
+  /** Posicion del primer evento del item dentro del lote */
+  desde: number;
+  huella: string;
+}
+
+export interface LoteArmado {
+  items: ItemLote[];
+  eventos: EventoSync[];
+}
+
+export interface OpcionesArmado {
+  limite?: number;
+  /** Entradas pausadas por un error previo (`tabla:fila`): se saltan hasta que termine su pausa */
+  pausadas?: ReadonlySet<string>;
+}
+
+export const claveItem = (tabla: string, filaId: number) => `${tabla}:${filaId}`;
+
+/** Cuantas entradas hay en la cola */
+export function contarPendientes(db: DB): number {
+  return db.prepare('SELECT COUNT(*) FROM sync_pendiente').pluck().get() as number;
+}
+
+/**
+ * Siguiente lote de la cola. Las entradas que ya no tienen nada que subir (fila borrada, borrador, clave local)
+ * se quitan de la cola en el acto. Devuelve items vacios si no hay nada por mandar.
+ */
+export function armarLote(db: DB, opciones: OpcionesArmado = {}): LoteArmado {
+  const limite = opciones.limite ?? TAMANO_LOTE;
+  const pausadas = opciones.pausadas ?? new Set<string>();
+  const items: ItemLote[] = [];
+  const eventos: EventoSync[] = [];
+  let bytes = 0;
+
+  const quitar = db.prepare('DELETE FROM sync_pendiente WHERE tabla = ? AND fila_id = ? AND alcance = ?');
+  const listar = db.prepare('SELECT fila_id, alcance FROM sync_pendiente WHERE tabla = ? ORDER BY fila_id LIMIT ?');
+  for (const tabla of ORDEN_SUBIDA) {
+    if (eventos.length >= limite) break;
+    const filas = listar.all(tabla, limite + pausadas.size + 1) as { fila_id: number; alcance: 'ficha' | 'precios' }[];
+    for (const f of filas) {
+      if (eventos.length >= limite) break;
+      if (pausadas.has(claveItem(tabla, f.fila_id))) continue;
+      const lectura = leerEventos(db, tabla, f.fila_id, f.alcance);
+      if (lectura.tipo === 'omitir') {
+        quitar.run(tabla, f.fila_id, f.alcance);
+        continue;
+      }
+      const tamano = JSON.stringify(lectura.eventos).length;
+      if (items.length > 0 && (eventos.length + lectura.eventos.length > limite || bytes + tamano > MAX_BYTES_LOTE)) {
+        return { items, eventos };
+      }
+      items.push({ tabla, filaId: f.fila_id, alcance: f.alcance, eventos: lectura.eventos, desde: eventos.length, huella: huellaEvento(lectura.eventos) });
+      eventos.push(...lectura.eventos);
+      bytes += tamano;
+    }
+  }
+  return { items, eventos };
+}
+
+// ---------------------------------------------------------------------
+// Respuesta de sync_push
+// ---------------------------------------------------------------------
+export interface ResultadoEvento {
+  indice: number;
+  tabla?: string;
+  id?: number | string;
+  resultado: 'ok' | 'duplicado_ok' | 'conflicto' | 'error';
+  codigo?: string;
+  detalle?: string;
+  alias_id?: number;
+  aviso?: string;
+}
+
+export interface ErrorItem {
+  tabla: string;
+  filaId: number;
+  codigo: string;
+  detalle: string;
+  critico: boolean;
+}
+
+export interface BalanceLote {
+  enviados: number;
+  confirmados: number;
+  /** Entradas que cambiaron mientras el lote viajaba: siguen en la cola */
+  cambiadasEnVuelo: number;
+  conflictos: number;
+  errores: ErrorItem[];
+}
+
+/** Errores del servidor que significan «este id ya existe con otro contenido»: detienen toda la sincronizacion. */
+export const CODIGOS_CRITICOS: ReadonlySet<string> = new Set(['id_duplicado_hash_distinto']);
+
+function registrarConflictoLocal(db: DB, tabla: string, filaId: number, tipo: string, detalle: string): void {
+  const ya = db
+    .prepare('SELECT 1 FROM sync_conflictos WHERE tabla = ? AND fila_id = ? AND tipo = ? AND detalle = ? AND resuelto = 0')
+    .pluck()
+    .get(tabla, filaId, tipo, detalle);
+  if (ya) return;
+  db.prepare('INSERT INTO sync_conflictos (tabla, fila_id, tipo, detalle) VALUES (?, ?, ?, ?)').run(tabla, filaId, tipo, detalle);
+}
+
+/**
+ * Aplica el resultado de un lote ya enviado a la cola local. Todo en una sola transaccion sincrona: ninguna
+ * edicion puede colarse entre la comprobacion «la fila sigue igual» y el borrado.
+ */
+export function aplicarResultados(db: DB, lote: LoteArmado, resultados: ResultadoEvento[]): BalanceLote {
+  const balance: BalanceLote = { enviados: lote.items.length, confirmados: 0, cambiadasEnVuelo: 0, conflictos: 0, errores: [] };
+  const porIndice = new Map(resultados.map((r) => [r.indice, r]));
+
+  const aplicar = db.transaction(() => {
+    for (const item of lote.items) {
+      const propios = item.eventos.map((_e, i) => porIndice.get(item.desde + i));
+      // Sin respuesta para algun evento: se queda en la cola (no se asume nada)
+      if (propios.some((r) => !r)) {
+        balance.errores.push({ tabla: item.tabla, filaId: item.filaId, codigo: 'sin_respuesta', detalle: 'El servidor no respondio por este registro', critico: false });
+        continue;
+      }
+      const rs = propios as ResultadoEvento[];
+      const error = rs.find((r) => r.resultado === 'error');
+      if (error) {
+        const codigo = error.codigo ?? 'error';
+        const detalle = error.detalle ?? 'El servidor rechazo el registro';
+        balance.errores.push({ tabla: item.tabla, filaId: item.filaId, codigo, detalle, critico: CODIGOS_CRITICOS.has(codigo) });
+        registrarConflictoLocal(db, item.tabla, item.filaId, `error:${codigo}`, detalle);
+        continue; // NO se borra: nunca se descarta una venta en silencio
+      }
+      for (const c of rs.filter((r) => r.resultado === 'conflicto')) {
+        balance.conflictos++;
+        const extra = c.alias_id !== undefined ? ` (usar el id ${c.alias_id})` : '';
+        registrarConflictoLocal(db, item.tabla, item.filaId, c.codigo ?? 'conflicto', `${c.detalle ?? 'Conflicto al sincronizar'}${extra}`);
+      }
+      // ¿La fila cambio mientras viajaba? Entonces la entrada se queda para el siguiente envio
+      const actual = db.prepare('SELECT alcance FROM sync_pendiente WHERE tabla = ? AND fila_id = ?').get(item.tabla, item.filaId) as
+        | { alcance: 'ficha' | 'precios' }
+        | undefined;
+      if (!actual) {
+        balance.confirmados++;
+        continue;
+      }
+      const ahora = leerEventos(db, item.tabla, item.filaId, actual.alcance);
+      const igual = actual.alcance === item.alcance && ahora.tipo === 'eventos' && huellaEvento(ahora.eventos) === item.huella;
+      if (!igual) {
+        balance.cambiadasEnVuelo++;
+        continue;
+      }
+      db.prepare('DELETE FROM sync_pendiente WHERE tabla = ? AND fila_id = ? AND alcance = ?').run(item.tabla, item.filaId, item.alcance);
+      balance.confirmados++;
+    }
+  });
+  aplicar();
+  return balance;
+}

@@ -181,3 +181,30 @@ const fmtReloj = new Intl.DateTimeFormat(LOCALE, {
 export function formatoReloj(valor: Date): string {
   return fmtReloj.format(valor);
 }
+
+const fmtPared = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Hora de pared de un instante en una zona IANA, como 'YYYY-MM-DD HH:MM:SS' (el mismo formato de los
+ * campos de fecha de SQLite). Sirve para comparar el reloj de la PC con el del servidor sin confundir
+ * la diferencia de zona horaria con un reloj desfasado.
+ */
+export function paredEnZona(instanteMs: number, zona: string): string {
+  let f = fmtPared.get(zona);
+  if (!f) {
+    f = new Intl.DateTimeFormat(LOCALE, {
+      timeZone: zona,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    fmtPared.set(zona, f);
+  }
+  const p: Record<string, string> = {};
+  for (const parte of f.formatToParts(new Date(instanteMs))) p[parte.type] = parte.value;
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
