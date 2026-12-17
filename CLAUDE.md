@@ -24,6 +24,25 @@ El idioma de la UI, los commits y los comentarios es español.
   `devolucion_detalles` en una subconsulta correlacionada. Filtrarla con `WHERE ticket_detalle_id = ?` sí es barato.
 - En `CajaPage`, toda operación sobre el ticket pasa por `encolar` (cola serial). **Una operación encolada nunca debe esperar
   `cola.current`**: la cola se espera a sí misma y se congela (fue el bug de los tickets en espera).
+- **Preparación para sincronizar varias cajas (esquema v5, sin red todavía):**
+  - **Identidad**: `userData/terminal.json` `{terminal_id, caja_id, serie, entorno}` (`main/terminal.ts`), fuera de `pos.db` para que
+    ni respaldos ni restauraciones la cambien. No hay rol principal/secundaria: el acceso depende solo de los permisos de la cuenta.
+    Sin identidad válida no se abre sesión (nunca se cae a «la primera caja»). La primera PC se autoinicializa como terminal 0 / serie `A`.
+    Las URLs y llaves de la nube van en `userData/sync.json` (`main/configSync.ts`), nunca en el repo; se rechaza `service_role`.
+  - **Ids globales**: `id = terminal_id·2⁴⁰ + n` con `nuevoId(tabla)` (`db/identidad.ts`, contador en `sync_contadores`); la terminal 0
+    conserva sus ids. **Prohibido `id >> 40`** (los operadores bitwise de JS truncan a 32 bits): usar `terminalDeId`/`construirId`
+    de `src/utils/idsGlobales.ts`. No usar `lastInsertRowid` en tablas de `TABLAS_CON_ID_GLOBAL`. Ids negativos = sistema (artículo común = -1).
+  - **Folio por serie**: `tickets.serie` + `UNIQUE(serie, folio)`, `MAX(folio)` por serie; se muestra «A-94207» con `formatoFolio`, y la
+    búsqueda de Ventas del Día acepta serie+número o solo el número (`utils/folio.ts`).
+  - **Borrado lógico** (`eliminado`) en marcas, departamentos, proveedores, productos_familia, productos y producto_codigos: no hay `DELETE`
+    físico de catálogo. Toda búsqueda por código o catálogo lleva `eliminado = 0`; los únicos (`codigo_barras`, variante, principal) son índices
+    parciales y los nombres de catálogo borrados se renombran `[eliminado #id]`. Borradores de ticket/turno siguen borrándose de verdad.
+  - **Cola de captura** (`sync_pendiente`, triggers `trg_sync_*` en `schema.sql`; todos con `WHEN (SELECT aplicando FROM sync_estado) = 0`):
+    un ticket solo se encola al cerrarse o cancelarse; `productos` excluye `inventario_actual` (viaja como kardex) y sube con alcance
+    `precios` → `ficha` (nunca baja). Por eso `guardarProducto` solo escribe los hijos (códigos, impuestos) que cambiaron. `sync_estado.epoca`
+    rota al restaurar un respaldo. `historial_inventario.conteo` guarda el conteo físico de un ajuste.
+  - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
+    para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
 
 ## Hardware destino y rendimiento
@@ -157,7 +176,7 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   registrada es la completa, agrega la escaneada como código adicional. Los UPC-A ya venían sin el 0 en Eleventa: no es el ETL.
 - `usarConfirmacion()` con `peligro: true` para acciones destructivas: el foco inicia en Cancelar y Enter no confirma solo.
 - **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
-  sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se borra físicamente (y la familia si queda vacía);
+  sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se elimina con lápida (`eliminado = 1`, y la familia si queda vacía);
   con historial responde `requiere_desactivar` y solo desactiva con `forzarDesactivar`. El producto base queda activo solo si le queda una variante activa
   (`sincronizarActivoFamilia`, también al guardar). Las listas F3/F4 y `RapidoComun` ocultan inactivos salvo `FiltrosFamilias.mostrarInactivos`.
   Con `sql()`, no repetir `?1` con un solo valor: better-sqlite3 exige un valor por cada marcador.
