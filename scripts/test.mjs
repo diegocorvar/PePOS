@@ -25,7 +25,7 @@ await build({
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  external: ['electron', 'better-sqlite3'],
+  external: ['electron', 'better-sqlite3', '@electric-sql/pglite'],
   sourcemap: 'inline',
   logLevel: 'warning',
 });
