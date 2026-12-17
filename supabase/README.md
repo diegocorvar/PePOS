@@ -239,3 +239,57 @@ npm run sync:seed -- --marcar-baseline <copia_v5.db.seed-baseline.json> --db <po
 
 94,201 tickets históricos, 51,600 de los últimos 12 meses: **98.7 MB de 500 MB (19.7 %)**, frente a 149.2 MB estimados (el factor de la estimación se recalibró a 1.1).
 Cuadre al centavo: **$5,896,955.47**. Siembra: ~2 min.
+
+## Fase 4 · bajada (`sync_pull`), convergencia entre cajas y recuperación
+
+Las cajas ahora **suben y bajan**. El motor (`electron/main/sync/`) corre un ciclo `verificar estado → (recuperar) → subir → bajar` con *single-flight*
+(un solo ciclo a la vez; «Sincronizar ahora» espera al que va y luego corre el suyo). Se dispara al abrir, al reconectar, a los 3‑5 s de un cambio local,
+y por sondeo cada 30‑45 s con actividad reciente o 120 s en reposo. Un fallo de red nunca bloquea una venta.
+
+### Cómo se aplica una página (`aplicarPull.ts`)
+
+- Páginas de ≤ 200 eventos, 15 s de tiempo límite, cediendo el hilo (`setImmediate`) entre páginas para no congelar la UI en el Core 2 Duo.
+- **Una transacción por página** que incluye el avance del cursor (`sync_estado.ultimo_seq`). Si algo falla, **todo** se revierte, el cursor no avanza y el
+  error queda visible (conflicto `error:pull_pagina`; se resuelve solo cuando una página posterior se aplica bien).
+- `sync_estado.aplicando = 1` mientras se aplica: los `trg_sync_*` no re‑encolan lo que acaba de bajar (anti‑eco). El esquema **v6** añade esa misma guarda
+  a los triggers de integridad (turno abierto, ticket no editable, devolución válida): con ellos activos no se podría aplicar un ticket de otra caja cuyo turno ya cerró.
+- Claves foráneas apagadas durante la página (un padre puede llegar en la siguiente) y orden de aplicación por dependencia. Idempotente: reaplicar una página no duplica nada.
+- Se ignoran los eventos de origen propio (salvo `modificado_servidor`, `existencias` y `sync_alias`, y en recuperación). Nunca se tocan `impresora_*`, `cajon_*` (solo `negocio_*`
+  de `ajustes`), `terminal.json`, `sync.json` ni los tokens.
+- Un `UNIQUE` chocado en tablas toleradas (p. ej. dos tickets con el mismo `serie+folio`) no tumba la página: se anota `pull_choque_local` y sigue el resto.
+- **Edición local pendiente no se pisa:** si la fila local sigue en `sync_pendiente` (`ficha` protege toda la fila; `precios` conserva los precios locales) se registra `pull_edicion_local_pendiente`
+  con texto legible y, al subir, gana la edición local (versión monotónica en la nube).
+
+### Existencias: convergencia exacta
+
+`productos.inventario_actual` local = **foto de la nube (`existencias`) + movimientos de kardex propios aún sin subir**. Un conteo físico propio pendiente manda
+(conteo + movimientos posteriores). El kardex remoto se inserta en el historial local **sin** tocar la existencia (ya viene en la foto). El `pull` solo corre con la cola
+vacía, así que un ACK perdido no cuenta doble. Ejemplo comprobado: A tiene 23, vende 2 sin red (21), B vende 3 → A baja 3 → **18** y al subir ambas coinciden.
+La existencia sigue sin bloquear ventas: dos cajas offline pueden dejarla en negativo (−5 con 2+3 sobre 0), y todas convergen en el mismo número.
+
+### Turnos y cajas
+
+Cada caja tiene su `caja_id` y su turno abierto (`uq_turno_abierto_por_caja`). Los turnos de otras cajas llegan como filas de referencia (con su fila en `cajas`);
+`resumenTurno`/cortes solo suman tickets, pagos y movimientos del `turno_id` propio, así que **los cortes no se mezclan**. El cierre de un turno remoto también baja.
+
+### Recuperación tras restaurar un respaldo viejo
+
+`sync_estado_terminal` devuelve el contador máximo y la **época** que la nube vio de esta terminal.
+
+1. Se adelantan los `sync_contadores` locales al máximo de la nube (**nunca retroceden**): la siguiente venta no repite `id` ni `folio`.
+2. Si la época de la nube ≠ la local (restaurar la rota con `rotarEpocaEnArchivo`) el ciclo entra en *recuperación*: baja con `p_incluir_propios = true` **desde el cursor local**,
+   inserta lo propio que falta (tickets, kardex…) y quita de la cola solo el kardex pendiente idéntico al de la nube; lo demás se deja para que el servidor decida por hash.
+3. Un `sync_push` vacío registra la época nueva en `sync_terminales` y el siguiente ciclo ya no recupera.
+4. La UI muestra un aviso informativo («se adelantaron los folios: el siguiente será A‑116…») con «Entendido».
+
+Si `terminal_id` de la respuesta no coincide con el de `terminal.json`, la sincronización **se bloquea** (identidad cruzada) y no se sube ni baja nada.
+
+Casos límite conocidos: (a) una venta hecha tras restaurar y **antes** del primer ciclo de recuperación puede chocar de folio (queda como `pull_choque_local`, sin pérdida; el ciclo corre al abrir, así que la ventana es de segundos);
+(b) un kardex anterior al último conteo físico de la nube no cambia la existencia, pero sí entra al historial.
+
+### Cajas secundarias
+
+Lo sembrado tiene `servidor_seq NULL` y **no está en `sync_log`**: una caja nueva no lo recibe por `sync_pull`. Por eso se arranca de una copia de la base de la caja 0:
+`npm run sync:preparar-caja -- --origen <pos.db> --destino-dir <carpeta> --terminal 1 --serie B [--caja-id 2]` (origen en solo lectura, `VACUUM INTO`, exige esquema ≥ 5, limpia cola, conflictos
+y contadores, borra tickets abiertos, escribe **solo** `terminal.json` y deja el cursor en **0**: es lo más seguro porque lo bajado es idempotente y el primer `pull` con cursor 0 trae además las tablas de referencia).
+Pasos completos en [`docs/despliegue-multicaja.md`](../docs/despliegue-multicaja.md).
