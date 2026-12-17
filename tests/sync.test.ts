@@ -621,15 +621,16 @@ test('punta a punta: venta + entrada + cambio de precio suben, actualizan existe
   }
 });
 
-test('con la cola vacia el ciclo no hace peticiones de envio', async () => {
+test('con la cola vacia el ciclo no envia nada: solo sondea con un sync_pull por ciclo', async () => {
   const m = await montar();
   try {
     await conectar(m);
-    await m.motor.ciclo(true); // mide uso/reloj una vez
-    const n = m.srv.llamadas.length;
+    await m.motor.ciclo(true); // mide uso/reloj, verifica la terminal y registra la epoca (un lote vacio)
+    const antes = m.srv.llamadas.length;
     await m.motor.ciclo(false);
     await m.motor.ciclo(false);
-    assert.equal(m.srv.llamadas.length, n);
+    const nuevas = m.srv.llamadas.slice(antes).map((l) => l.ruta.split('/').pop());
+    assert.deepEqual(nuevas, ['sync_pull', 'sync_pull'], 'sin cola: ni sync_push ni sync_estado_terminal, solo el sondeo');
     assert.equal(m.motor.faseActual, 'al_dia');
   } finally {
     await m.cerrar();

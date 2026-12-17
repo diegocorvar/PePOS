@@ -108,7 +108,7 @@ export const CANAL = {
   respaldoInspeccionar: 'respaldos:inspeccionar',
   respaldoRestaurar: 'respaldos:restaurar',
 
-  /** Sincronizacion con la nube (fase 3: solo subida) */
+  /** Sincronizacion con la nube (fase 3: subida; fase 4: bajada) */
   syncResumen: 'sync:resumen',
   syncEstado: 'sync:estado',
   syncGuardarConfig: 'sync:guardar-config',
@@ -118,6 +118,9 @@ export const CANAL = {
   syncUso: 'sync:uso',
   syncMarcarRevisado: 'sync:marcar-revisado',
   syncPausarCobro: 'sync:pausar-cobro',
+  syncDescartarAviso: 'sync:descartar-aviso',
+  /** main -> renderer: `sync_pull` modifico datos locales (categorias afectadas) */
+  syncDatosActualizados: 'sync:datos-actualizados',
 
   /** main -> renderer: pantalla de respaldo al cerrar */
   cierreIniciado: 'respaldo:cierreIniciado',

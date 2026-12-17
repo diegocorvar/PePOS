@@ -44,7 +44,7 @@ function totalVentasCentavos(db: Database.Database): number {
 }
 
 for (const origen of ORIGENES) {
-  test(`migra ${path.basename(origen)} (user_version 3) a v5 sin perder nada`, () => {
+  test(`migra ${path.basename(origen)} (user_version 3) a v6 sin perder nada`, () => {
     const carpeta = carpetaTemporal();
     try {
       const ruta = copiarBase(origen, carpeta);
@@ -58,7 +58,7 @@ for (const origen of ORIGENES) {
 
       const db = abrir(ruta);
       assert.equal(db.pragma('user_version', { simple: true }), VERSION_ESQUEMA);
-      assert.equal(VERSION_ESQUEMA, 5);
+      assert.equal(VERSION_ESQUEMA, 6);
       assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
       assert.deepEqual(db.pragma('foreign_key_check'), []);
 
@@ -66,6 +66,7 @@ for (const origen of ORIGENES) {
       const respaldos = fs.readdirSync(carpeta).filter((f) => f.includes('.antes-v'));
       assert.ok(respaldos.some((f) => f.includes('.antes-v4-')), 'respaldo previo a v4');
       assert.ok(respaldos.some((f) => f.includes('.antes-v5-')), 'respaldo previo a v5');
+      assert.ok(respaldos.some((f) => f.includes('.antes-v6-')), 'respaldo previo a v6');
       for (const f of respaldos) assert.ok(fs.statSync(path.join(carpeta, f)).size > 0);
 
       // Ningun id existente cambio y no se perdio ninguna fila
@@ -96,7 +97,7 @@ for (const origen of ORIGENES) {
       // Una segunda apertura no migra de nuevo
       closeDatabase();
       const otra = abrir(ruta);
-      assert.equal(otra.pragma('user_version', { simple: true }), 5);
+      assert.equal(otra.pragma('user_version', { simple: true }), 6);
       assert.equal(fs.readdirSync(carpeta).filter((f) => f.includes('.antes-v5-')).length, 1);
     } finally {
       cerrarYBorrar(carpeta);
@@ -135,7 +136,7 @@ test('la base migrada y la base nueva (schema.sql) tienen la misma estructura', 
     // Base nueva: articulo comun reservado y cola vacia
     assert.equal(getDb().prepare("SELECT producto_id FROM producto_codigos WHERE codigo_barras = '__ARTICULO_COMUN__'").pluck().get(), -1);
     assert.equal(getDb().prepare('SELECT COUNT(*) FROM sync_pendiente').pluck().get(), 0);
-    assert.equal(getDb().pragma('user_version', { simple: true }), 5);
+    assert.equal(getDb().pragma('user_version', { simple: true }), 6);
   } finally {
     cerrarYBorrar(carpeta);
   }

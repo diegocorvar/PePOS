@@ -10,7 +10,9 @@ import type { EntornoSync } from '../terminal';
 import { SesionSync } from './authSync';
 import { crearAlmacenArchivo, rutaSesion } from './almacenSesion';
 import { cifradoElectron } from './cifradoElectron';
-import { MotorSync, type EstadoSync, type UsoNube } from './motor';
+import { CANAL } from '../../canales';
+import { ventanaPrincipal } from '../ventanaPrincipal';
+import { MotorSync, type DatosActualizados, type EstadoSync, type UsoNube } from './motor';
 
 let config: ConfigSync = { ...CONFIG_SYNC_VACIA };
 let errorConfig: string | null = null;
@@ -36,6 +38,13 @@ function construirSesion(): SesionSync {
   });
 }
 
+/** `sync_pull` cambio datos: la ventana principal recarga en segundo plano lo que le toque (sin interrumpir el cobro). */
+function avisarDatosActualizados(info: DatosActualizados): void {
+  const ventana = ventanaPrincipal();
+  if (!ventana || ventana.isDestroyed()) return;
+  ventana.webContents.send(CANAL.syncDatosActualizados, info);
+}
+
 /** Arranca el motor (despues de abrir la base y cargar la identidad de la terminal). */
 export function iniciarSync(): void {
   if (motor) return;
@@ -47,6 +56,7 @@ export function iniciarSync(): void {
     sesion: () => sesion,
     identidad: identidadActual,
     enLinea: () => net.isOnline(),
+    alActualizarDatos: avisarDatosActualizados,
   });
   motor.iniciar();
 }
@@ -133,4 +143,8 @@ export function marcarConflictoSync(id: number): EstadoSync {
   const m = requerirMotor();
   m.marcarConflictoRevisado(id);
   return m.estado();
+}
+
+export function descartarAvisoSync(): void {
+  requerirMotor().descartarAviso();
 }

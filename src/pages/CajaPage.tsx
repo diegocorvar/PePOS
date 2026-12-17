@@ -21,6 +21,8 @@ import { usarConfirmacion } from '../components/ConfirmModal';
 import Icono, { type TonoIcono } from '../components/Icono';
 import TicketTabla from '../components/TicketTabla';
 import AccesoRapido from '../components/AccesoRapido';
+import { usarDatosSync } from '../utils/datosSync';
+import { avisoPreciosCambiados } from '../utils/avisosSync';
 import BuscadorModal from '../components/BuscadorModal';
 import GranelModal from '../components/GranelModal';
 import CobroModal from '../components/CobroModal';
@@ -123,9 +125,18 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
   const { confirmar, dialogo } = usarConfirmacion();
   const [espera, setEspera] = useState<TicketEnEspera[]>([]);
   const [ultima, setUltima] = useState<UltimaVenta | null>(null);
+  /** Sube cada vez que `sync_pull` cambia catalogo o existencias: refresca la tira de acceso rapido (el ticket NO se toca) */
+  const [versionDatos, setVersionDatos] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const ticketRef = useRef<TicketVista | null>(null);
+
+  // Datos bajados de otras cajas: nunca se toca el ticket ni el cobro; solo la tira y, si un precio cambio, un aviso discreto
+  usarDatosSync(['catalogo', 'existencias'], (d) => {
+    setVersionDatos((v) => v + 1);
+    const texto = avisoPreciosCambiados(ticketRef.current?.lineas ?? [], d.productosConPrecioNuevo);
+    if (texto) setMensaje({ tipo: 'aviso', texto });
+  });
 
   // Cola: las operaciones se ejecutan en orden. Un lector de codigos puede
   // mandar dos Enter antes de que responda el primero; sin la cola se
@@ -602,7 +613,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         </span>
       </section>
 
-      <AccesoRapido onElegir={elegirProducto} />
+      <AccesoRapido onElegir={elegirProducto} version={versionDatos} />
 
       <div className="tabs-tickets" role="tablist" aria-label="Tickets abiertos">
         {pestanas.map((p, i) => (

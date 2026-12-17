@@ -5,6 +5,7 @@ import {
   cerrarSesionSync,
   conectarSync,
   consultarUsoSync,
+  descartarAvisoSync,
   estadoSync,
   guardarConfiguracionSync,
   marcarConflictoSync,
@@ -26,6 +27,9 @@ function resumen(e: EstadoSync): ResumenSync {
     errores: e.errores,
     relojDesfasado: e.relojDesfasado,
     ultimoOk: e.ultimoOk,
+    ultimoPull: e.ultimoPull,
+    desfaseSeg: e.desfaseSeg,
+    aviso: e.aviso,
   };
 }
 
@@ -38,9 +42,13 @@ function completo(e: EstadoSync & { errorConfig?: string | null }): EstadoSyncCo
     correo: e.correo,
     terminal: e.terminal,
     lista: e.conflictos,
-    desfaseSeg: e.desfaseSeg,
     proximoIntentoEnSeg: e.proximoIntentoEnSeg,
     uso: e.uso,
+    cursorServidor: e.cursorServidor,
+    ultimoPullCambios: e.ultimoPullCambios,
+    bajadosTotal: e.bajadosTotal,
+    resumenCiclo: e.resumen,
+    recuperando: e.recuperando,
     errorConfig: e.errorConfig ?? null,
   };
 }
@@ -97,6 +105,12 @@ export function registrarSync(): void {
   manejar(CANAL.syncMarcarRevisado, (id: unknown) => {
     requierePermiso('config.editar');
     marcarConflictoSync(entero(id, 'Conflicto'));
+    return completo(estadoSync());
+  });
+
+  manejar(CANAL.syncDescartarAviso, () => {
+    requierePermiso('config.editar');
+    descartarAvisoSync();
     return completo(estadoSync());
   });
 

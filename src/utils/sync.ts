@@ -54,3 +54,20 @@ export function presentarSync(r: ResumenSync, ahora: Date = new Date()): Present
   if (pend) return { tono: 'ok', texto: `${pend} por subir`, insignia: String(r.pendientes), icono: 'nube' };
   return { tono: 'ok', texto: hace ? `Sincronizado ${hace}` : 'Sincronizado', insignia: null, icono: 'nube-ok' };
 }
+
+/**
+ * Texto completo del cursor del indicador: ultimo envio, ultima bajada, pendientes, conflictos y reloj.
+ * Una linea por dato (el `title` de un boton admite saltos de linea).
+ */
+export function detalleSync(r: ResumenSync, ahora: Date = new Date()): string {
+  const p = presentarSync(r, ahora);
+  if (!r.habilitado) return p.texto;
+  const lineas = [p.texto];
+  lineas.push(`Último envío: ${haceTexto(r.ultimoOk, ahora) ?? 'nunca'}`);
+  lineas.push(`Última bajada: ${haceTexto(r.ultimoPull, ahora) ?? 'nunca'}`);
+  lineas.push(`Pendientes por subir: ${formatoCantidad(r.pendientes)}`);
+  lineas.push(`Conflictos sin revisar: ${formatoCantidad(r.conflictos + r.errores)}`);
+  if (r.desfaseSeg !== null) lineas.push(`Reloj frente al servidor: ${r.desfaseSeg >= 0 ? '+' : '−'}${formatoCantidad(Math.abs(r.desfaseSeg))} s${r.relojDesfasado ? ' (desfasado)' : ''}`);
+  if (r.aviso) lineas.push('Aviso: contadores o folios adelantados (ver Configuración → Sincronización)');
+  return lineas.join('\n');
+}

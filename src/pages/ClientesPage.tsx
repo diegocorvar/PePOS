@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usarDatosSync } from '../utils/datosSync';
 import CampoNumero from '../components/CampoNumero';
 import type { Cliente, MetodoAbono, MovimientoCuenta, Sesion } from '../types/pos';
 import { centavosATexto, formatoFecha, formatoMoneda, pesosACentavos } from '../utils/format';
@@ -46,6 +47,11 @@ export default function ClientesPage({ sesion }: Props) {
       setError(mensajeError(e));
     }
   }, []);
+
+  const busquedaActual = useRef(busqueda);
+  busquedaActual.current = busqueda;
+  // Clientes y abonos de otras cajas: se recarga solo la lista (el formulario abierto no se toca)
+  usarDatosSync(['clientes'], () => void listar(busquedaActual.current));
 
   useEffect(() => {
     const t = window.setTimeout(() => void listar(busqueda), 180);

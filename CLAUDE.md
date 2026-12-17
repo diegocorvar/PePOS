@@ -51,6 +51,12 @@ El idioma de la UI, los commits y los comentarios es español.
     El JWT debe traer `app_metadata.terminal_id` igual al de `terminal.json`. `armarLote` (≤50 eventos, orden por FK) saca de la cola solo lo confirmado y no borra si la fila cambió en vuelo; `ficha` envía también `precios`.
     Nunca suben tickets abiertos, `inventario_actual` ni `impresora_*`/`cajon_*`. Backoff 5 s→5 min; el desfase de reloj (> 5 min) solo avisa, jamás bloquea una venta. UI: `SyncIndicador` (barra) y Configuración → Sincronización (`config.editar`).
     Todo cambio de IPC notifica al motor (`registro.ts`); el cobro lo pausa (`sync:pausar-cobro`); `detenerSync()` corre al cerrar. Carga inicial: `npm run sync:seed` / `sync:preparar-copia` (guía y flujo en `supabase/README.md`).
+  - **Bajada y varias cajas (fase 4, esquema v6):** el motor corre `verificar estado → (recuperar) → subir → bajar` en un solo vuelo (`motor.ts`); `aplicarPull.ts` aplica páginas de ≤200 eventos en **una transacción
+    junto con el cursor** (`sync_estado.ultimo_seq`), con `aplicando = 1` (anti‑eco; en v6 también apaga los triggers de integridad) y FK apagadas durante la página. La existencia local = foto de la nube + kardex propio sin subir
+    (nunca se suma el kardex remoto). Una edición local pendiente no se pisa: queda en `sync_conflictos` (`pull_edicion_local_pendiente`). Tras restaurar un respaldo (época distinta) `sync_estado_terminal` adelanta
+    `sync_contadores` (jamás retroceden) y se recupera lo propio con `p_incluir_propios`; los avisos se muestran en Configuración → Sincronización. Cajas secundarias: `npm run sync:preparar-caja` (guía en
+    `docs/despliegue-multicaja.md`; nunca copiar una base entre PCs a mano). Cada pantalla recarga en segundo plano con `sync:datos-actualizados` (`usarDatosSync`); **jamás se toca el ticket abierto** de Ventas.
+    Prueba real multi‑caja contra `pepos-staging` (nunca prod): `npm run test:staging:multicaja -- --base <copia sembrada>`.
   - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
     para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usarDatosSync } from '../utils/datosSync';
 import { PackagePlus, Save, Tag } from 'lucide-react';
 import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
 import CampoNumero from '../components/CampoNumero';
@@ -96,6 +97,12 @@ export default function InventarioPage({ sesion }: Props) {
       setError(mensajeError(e));
     }
   }, []);
+
+  // Cambios bajados de otras cajas (existencias, precios, catalogo): se recarga la lista sin perder la seleccion
+  usarDatosSync(['catalogo', 'existencias'], () => {
+    void refrescarLista();
+    window.posAPI.productos.catalogos().then(setCatalogos).catch(() => undefined);
+  });
 
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
