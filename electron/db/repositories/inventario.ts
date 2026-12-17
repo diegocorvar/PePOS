@@ -4,6 +4,7 @@
 // Debe llamarse dentro de una transaccion abierta por el llamador.
 // =====================================================================
 import { sql } from '../connection';
+import { nuevoId } from '../identidad';
 import { ErrorNegocio, redondear6 } from './comun';
 import type { MovimientoKardex } from '../../../src/types/pos';
 
@@ -25,6 +26,8 @@ export interface Movimiento {
   ticketId?: number | null;
   devolucionId?: number | null;
   nota?: string | null;
+  /** Solo ajustes manuales: existencia contada fisicamente (el servidor la reconcilia con los deltas de otras cajas) */
+  conteo?: number | null;
 }
 
 /** Aplica el movimiento y devuelve la existencia resultante. */
@@ -38,9 +41,10 @@ export function registrarMovimiento(m: Movimiento): number {
 
   sql(
     `INSERT INTO historial_inventario
-       (producto_id, usuario_id, tipo_movimiento, cantidad, stock_resultante, ticket_id, devolucion_id, nota)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, producto_id, usuario_id, tipo_movimiento, cantidad, stock_resultante, ticket_id, devolucion_id, nota, conteo)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
+    nuevoId('historial_inventario'),
     m.productoId,
     m.usuarioId,
     m.tipo,
@@ -49,6 +53,7 @@ export function registrarMovimiento(m: Movimiento): number {
     m.ticketId ?? null,
     m.devolucionId ?? null,
     m.nota ?? null,
+    m.conteo === undefined || m.conteo === null ? null : redondear6(m.conteo),
   );
   return fila.inventario_actual;
 }
@@ -59,7 +64,7 @@ export function kardexProducto(productoId: number, limite = 200): MovimientoKard
      FROM historial_inventario h
      JOIN usuarios u ON u.id = h.usuario_id
      WHERE h.producto_id = ?
-     ORDER BY h.id DESC
+     ORDER BY h.creado_en DESC, h.id DESC   -- los ids de cada terminal viven en rangos distintos: no ordenan por tiempo
      LIMIT ?`,
   ).all(productoId, limite) as {
     id: number;

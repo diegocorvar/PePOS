@@ -1,5 +1,6 @@
 // Turnos de caja, movimientos de efectivo y corte (vista v_turno_resumen).
 import { sql, transaccion } from '../connection';
+import { nuevoId } from '../identidad';
 import { ErrorNegocio, textoONulo } from './comun';
 import type {
   CorteListado,
@@ -46,7 +47,8 @@ export function abrirTurno(cajaId: number, usuarioId: number, fondoInicialCentav
   }
   return transaccion(() => {
     if (turnoAbierto(cajaId)) throw new ErrorNegocio('Ya hay un turno abierto en esta caja');
-    sql('INSERT INTO turnos_caja (caja_id, usuario_apertura_id, fondo_inicial_centavos) VALUES (?, ?, ?)').run(
+    sql('INSERT INTO turnos_caja (id, caja_id, usuario_apertura_id, fondo_inicial_centavos) VALUES (?, ?, ?, ?)').run(
+      nuevoId('turnos_caja'),
       cajaId,
       usuarioId,
       fondoInicialCentavos,
@@ -123,7 +125,7 @@ export function movimientosTurno(turnoId: number): MovimientoCaja[] {
     `SELECT m.id, m.tipo, m.monto_centavos, m.concepto, m.creado_en, m.proveedor_id, p.nombre AS proveedor_nombre
      FROM movimientos_caja m
      LEFT JOIN proveedores p ON p.id = m.proveedor_id
-     WHERE m.turno_id = ? ORDER BY m.id`,
+     WHERE m.turno_id = ? ORDER BY m.creado_en, m.id`,
   ).all(turnoId) as {
     id: number;
     tipo: MovimientoCaja['tipo'];
@@ -175,8 +177,8 @@ export function registrarMovimientoCaja(
       }
     }
     sql(
-      'INSERT INTO movimientos_caja (turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(turnoId, usuarioId, tipo, pago ? proveedorId : null, montoCentavos, texto);
+      'INSERT INTO movimientos_caja (id, turno_id, usuario_id, tipo, proveedor_id, monto_centavos, concepto) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(nuevoId('movimientos_caja'), turnoId, usuarioId, tipo, pago ? proveedorId : null, montoCentavos, texto);
   });
 }
 

@@ -23,6 +23,7 @@ const MAXIMO = 1000;
 interface FilaVenta {
   id: number;
   folio: number | null;
+  serie: string;
   estado: 'cerrado' | 'cancelado';
   fecha: string;
   cliente: string | null;
@@ -34,7 +35,7 @@ interface FilaVenta {
 /** Cobradas y canceladas con productos. `donde` es un texto fijo de este archivo, nunca del usuario. */
 function filasVentas(donde: string, ...valores: (string | number)[]): FilaVenta[] {
   return sql(
-    `SELECT t.id, t.folio, t.estado, COALESCE(t.cerrado_en, t.cancelado_en) AS fecha, c.nombre AS cliente,
+    `SELECT t.id, t.folio, t.serie, t.estado, COALESCE(t.cerrado_en, t.cancelado_en) AS fecha, c.nombre AS cliente,
             (SELECT COALESCE(SUM(total_centavos), 0) FROM v_detalle_totales WHERE ticket_id = t.id) AS total_centavos,
             (SELECT group_concat(DISTINCT p.metodo) FROM ticket_pagos p WHERE p.ticket_id = t.id) AS metodos,
             (SELECT COALESCE(SUM(dd.monto_reembolso_centavos), 0) FROM devoluciones dv
@@ -54,7 +55,7 @@ function resumenLineas(ticketId: number): Pick<VentaDia, 'articulos' | 'devoluci
     `SELECT d.descripcion_snapshot AS descripcion, d.cantidad, f.tipo_venta, COALESCE(c.factor_conversion, 1) AS factor,
             COALESCE((SELECT SUM(dd.cantidad) FROM devolucion_detalles dd WHERE dd.ticket_detalle_id = d.id), 0) AS devuelta,
             (SELECT group_concat(x.codigo_barras, ' ') FROM producto_codigos x
-             WHERE x.producto_id = d.producto_id AND x.codigo_barras <> ?) AS codigos
+             WHERE x.producto_id = d.producto_id AND x.eliminado = 0 AND x.codigo_barras <> ?) AS codigos
      FROM ticket_detalles d
      JOIN productos p         ON p.id = d.producto_id
      JOIN productos_familia f ON f.id = p.familia_id
@@ -100,6 +101,7 @@ export function listarVentas(filtro: { turnoId: number } | { fecha: string | nul
     ventas: filas.slice(0, MAXIMO).map((f) => ({
       ticketId: f.id,
       folio: f.folio,
+      serie: f.serie,
       estado: f.estado,
       fecha: f.fecha,
       cliente: f.cliente,
@@ -149,10 +151,10 @@ function devolucionesDeTicket(ticketId: number): DevolucionRegistrada[] {
 
 export function detalleVenta(ticketId: number): DetalleVenta {
   const cab = sql(
-    `SELECT t.folio, t.estado, t.turno_id, t.motivo_cancelacion, COALESCE(t.cerrado_en, t.cancelado_en) AS fecha
+    `SELECT t.folio, t.serie, t.estado, t.turno_id, t.motivo_cancelacion, COALESCE(t.cerrado_en, t.cancelado_en) AS fecha
      FROM tickets t WHERE t.id = ? AND t.estado <> 'abierto'`,
   ).get(ticketId) as
-    | { folio: number | null; estado: 'cerrado' | 'cancelado'; turno_id: number; motivo_cancelacion: string | null; fecha: string }
+    | { folio: number | null; serie: string; estado: 'cerrado' | 'cancelado'; turno_id: number; motivo_cancelacion: string | null; fecha: string }
     | undefined;
   if (!cab) throw new ErrorNegocio('Venta no encontrada');
 
@@ -184,6 +186,7 @@ export function detalleVenta(ticketId: number): DetalleVenta {
   return {
     ticketId,
     folio: cab.folio,
+    serie: cab.serie,
     estado: cab.estado,
     fecha: cab.fecha,
     turnoId: cab.turno_id,

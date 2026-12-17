@@ -5,6 +5,7 @@
 // el ticket este cerrado y que no se devuelva mas de lo vendido.
 // =====================================================================
 import { sql, transaccion } from '../connection';
+import { nuevoId } from '../identidad';
 import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import { resumenTurno } from './turnos';
@@ -55,14 +56,13 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
 
   return transaccion(() => {
     const ticket = sql('SELECT estado FROM tickets WHERE id = ?').get(input.ticketId) as { estado: string } | undefined;
-    if (!ticket) throw new ErrorNegocio('Ticket no encontrado');
+    if (!ticket) throw new ErrorNegocio('Ese ticket aún no está en esta caja: todavía no se sincroniza. Inténtalo cuando haya conexión.');
     if (ticket.estado !== 'cerrado') throw new ErrorNegocio('Solo se devuelve sobre tickets cobrados');
 
-    const devolucionId = Number(
-      sql(
-        'INSERT INTO devoluciones (ticket_id, turno_id, usuario_id, metodo_reembolso, motivo) VALUES (?, ?, ?, ?, ?)',
-      ).run(input.ticketId, ctx.turnoId, ctx.usuarioId, input.metodo, textoONulo(input.motivo)).lastInsertRowid,
-    );
+    const devolucionId = nuevoId('devoluciones');
+    sql(
+      'INSERT INTO devoluciones (id, ticket_id, turno_id, usuario_id, metodo_reembolso, motivo) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(devolucionId, input.ticketId, ctx.turnoId, ctx.usuarioId, input.metodo, textoONulo(input.motivo));
 
     const disponibles = new Map(lineasDevolvibles(input.ticketId).map((l) => [l.lineaId, l]));
     let reembolso = 0;
@@ -85,8 +85,8 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
           ? linea.importeCentavos - previo
           : Math.round((linea.importeCentavos * cantidad) / linea.cantidadVendida);
       sql(
-        'INSERT INTO devolucion_detalles (devolucion_id, ticket_detalle_id, cantidad, monto_reembolso_centavos) VALUES (?, ?, ?, ?)',
-      ).run(devolucionId, linea.lineaId, cantidad, monto);
+        'INSERT INTO devolucion_detalles (id, devolucion_id, ticket_detalle_id, cantidad, monto_reembolso_centavos) VALUES (?, ?, ?, ?, ?)',
+      ).run(nuevoId('devolucion_detalles'), devolucionId, linea.lineaId, cantidad, monto);
       reembolso += monto;
 
       // Mercancia de regreso al inventario (los paquetes regresan sus componentes)

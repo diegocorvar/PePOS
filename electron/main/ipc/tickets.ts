@@ -23,6 +23,7 @@ import { detalleVenta, exigirCobrado, listarVentas } from '../../db/repositories
 import { contextoVenta, requierePermiso, requiereTurno, requiereUsuario } from '../session';
 import { abrirCajon, imprimirTicket } from '../impresion';
 import { ajustesCajon } from '../cajon';
+import { formatoFolio } from '../../../src/utils/format';
 import type { CobroResultado, DevolucionInput, MetodoPago, MetodoReembolso, PagoInput } from '../../../src/types/pos';
 
 export function registrarTickets(): void {
@@ -114,7 +115,7 @@ export function registrarTickets(): void {
     });
     if (i.imprimir === true) await intentar('no se imprimió el ticket', () => imprimirTicket(r.ticketId));
     const aviso = [...fallos].map(([motivo, que]) => `${que.join(' ni ')}: ${motivo}`).join('; ');
-    return { ...r, avisoImpresion: aviso ? `Venta ${r.folio} registrada, pero ${aviso}` : null };
+    return { ...r, avisoImpresion: aviso ? `Venta ${formatoFolio(r.serie, r.folio)} registrada, pero ${aviso}` : null };
   });
 
   manejar(CANAL.ticketReimprimir, async (ticketId: unknown) => {

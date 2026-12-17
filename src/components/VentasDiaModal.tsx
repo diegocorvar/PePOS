@@ -5,7 +5,8 @@ import Icono from './Icono';
 import DetalleTicket, { insigniaVenta } from './ventas/DetalleTicket';
 import DevolucionModal, { ETIQUETA_METODO } from './ventas/DevolucionModal';
 import type { DetalleVenta, LineaDevolvible, ListaVentas, VentaDia } from '../types/pos';
-import { formatoCantidad, formatoFecha, formatoHora, formatoMoneda } from '../utils/format';
+import { formatoCantidad, formatoFecha, formatoFolio, formatoHora, formatoMoneda } from '../utils/format';
+import { coincideFolio } from '../utils/folio';
 import { hoyISO } from '../utils/periodos';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
 
@@ -17,7 +18,7 @@ interface Props {
 type Alcance = 'hoy' | 'turno' | 'fecha';
 type Aviso = { tipo: 'info' | 'error'; texto: string } | null;
 
-/** Cada palabra debe aparecer en el folio, en un producto o en un código (parcial desde 5 dígitos). */
+/** Cada palabra debe aparecer en el folio ("94207" o con serie, "A-94207"), en un producto o en un código (parcial desde 5 dígitos). */
 function filtrar(ventas: VentaDia[], busqueda: string, soloDevueltas: boolean): VentaDia[] {
   const terminos = normalizarBusqueda(busqueda)
     .split(' ')
@@ -28,7 +29,7 @@ function filtrar(ventas: VentaDia[], busqueda: string, soloDevueltas: boolean): 
       (!soloDevueltas || v.devolucion !== 'ninguna') &&
       terminos.every(
         (t) =>
-          (v.folio !== null && String(v.folio).startsWith(t)) ||
+          coincideFolio(v.serie, v.folio, t) ||
           v.descripciones.includes(t) ||
           v.codigos.split(' ').some((c) => c === t || (t.length >= 5 && c.includes(t))),
       ),
@@ -142,9 +143,9 @@ export default function VentasDiaModal({ puedeDevolver, onCerrar }: Props) {
     setAviso(null);
     try {
       await window.posAPI.tickets.reimprimir(venta.ticketId);
-      setAviso({ tipo: 'info', texto: `Ticket ${venta.folio} reimpreso` });
+      setAviso({ tipo: 'info', texto: `Ticket ${formatoFolio(venta.serie, venta.folio)} reimpreso` });
     } catch (e) {
-      setAviso({ tipo: 'error', texto: `No se reimprimió el ticket ${venta.folio}: ${mensajeError(e)}` });
+      setAviso({ tipo: 'error', texto: `No se reimprimió el ticket ${formatoFolio(venta.serie, venta.folio)}: ${mensajeError(e)}` });
     } finally {
       setImprimiendo(false);
     }
@@ -317,7 +318,7 @@ export default function VentasDiaModal({ puedeDevolver, onCerrar }: Props) {
                     onDoubleClick={() => void abrirDevolucion(v)}
                   >
                     <span className="venta-titulo">
-                      <strong>{v.folio === null ? 'Sin folio' : `#${v.folio}`}</strong>
+                      <strong>{formatoFolio(v.serie, v.folio)}</strong>
                       {/* Un turno abierto varios días necesita la fecha para no confundir horas */}
                       {alcance === 'turno' && !v.fecha.startsWith(hoy) && `${formatoFecha(v.fecha)} `}
                       {formatoHora(v.fecha)}
@@ -351,7 +352,7 @@ export default function VentasDiaModal({ puedeDevolver, onCerrar }: Props) {
       {devolviendo && (
         <DevolucionModal
           ticketId={devolviendo.venta.ticketId}
-          folio={devolviendo.venta.folio as number}
+          folio={formatoFolio(devolviendo.venta.serie, devolviendo.venta.folio)}
           cliente={devolviendo.venta.cliente}
           lineas={devolviendo.lineas}
           onCerrar={() => setDevolviendo(null)}

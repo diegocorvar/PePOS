@@ -1,5 +1,6 @@
 // Catalogo de proveedores y pagos hechos desde caja (movimientos_caja.tipo = 'pago_proveedor').
 import { sql, transaccion } from '../connection';
+import { nuevoId } from '../identidad';
 import { ErrorNegocio, textoONulo } from './comun';
 import { fechaFiltro } from './turnos';
 import type {
@@ -42,16 +43,16 @@ function aProveedor(f: FilaProveedor): Proveedor {
 }
 
 export function opcionesProveedores(): OpcionCatalogo[] {
-  return sql('SELECT id, nombre FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[];
+  return sql('SELECT id, nombre FROM proveedores WHERE activo = 1 AND eliminado = 0 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[];
 }
 
 export function listarProveedores(): Proveedor[] {
-  const filas = sql(`${SELECT_PROVEEDOR} GROUP BY p.id ORDER BY p.activo DESC, p.nombre COLLATE NOCASE`).all() as FilaProveedor[];
+  const filas = sql(`${SELECT_PROVEEDOR} WHERE p.eliminado = 0 GROUP BY p.id ORDER BY p.activo DESC, p.nombre COLLATE NOCASE`).all() as FilaProveedor[];
   return filas.map(aProveedor);
 }
 
 function obtenerProveedor(id: number): Proveedor {
-  const f = sql(`${SELECT_PROVEEDOR} WHERE p.id = ? GROUP BY p.id`).get(id) as FilaProveedor | undefined;
+  const f = sql(`${SELECT_PROVEEDOR} WHERE p.id = ? AND p.eliminado = 0 GROUP BY p.id`).get(id) as FilaProveedor | undefined;
   if (!f) throw new ErrorNegocio('Proveedor no encontrado');
   return aProveedor(f);
 }
@@ -77,7 +78,8 @@ export function crearProveedorRapido(nombre: string): OpcionCatalogo {
       if (existente.activo !== 1) sql('UPDATE proveedores SET activo = 1 WHERE id = ?').run(existente.id);
       return { id: existente.id, nombre: existente.nombre };
     }
-    const id = Number(sql('INSERT INTO proveedores (nombre) VALUES (?)').run(limpio).lastInsertRowid);
+    const id = nuevoId('proveedores');
+    sql('INSERT INTO proveedores (id, nombre) VALUES (?, ?)').run(id, limpio);
     return { id, nombre: limpio };
   });
 }
@@ -95,10 +97,8 @@ export function guardarProveedor(input: ProveedorInput): Proveedor {
       .get(nombre, input.id ?? 0);
     if (repetido !== undefined) throw new ErrorNegocio('Ya existe un proveedor con ese nombre');
     if (input.id === undefined) {
-      const id = Number(
-        sql('INSERT INTO proveedores (nombre, telefono, direccion, activo) VALUES (?, ?, ?, ?)').run(nombre, telefono, direccion, activo)
-          .lastInsertRowid,
-      );
+      const id = nuevoId('proveedores');
+      sql('INSERT INTO proveedores (id, nombre, telefono, direccion, activo) VALUES (?, ?, ?, ?, ?)').run(id, nombre, telefono, direccion, activo);
       return obtenerProveedor(id);
     }
     const r = sql('UPDATE proveedores SET nombre = ?, telefono = ?, direccion = ?, activo = ? WHERE id = ?').run(

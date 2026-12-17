@@ -15,7 +15,8 @@ export const ETIQUETA_METODO: Record<string, string> = {
 
 interface Props {
   ticketId: number;
-  folio: number;
+  /** Folio ya formateado con su serie ('A-94207') */
+  folio: string;
   /** Nombre del cliente del ticket: habilita el reembolso a su crédito */
   cliente: string | null;
   lineas: LineaDevolvible[];

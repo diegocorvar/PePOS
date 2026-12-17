@@ -4,7 +4,7 @@
 // grafico (htmlTicket.ts): las columnas configuradas mandan en los dos.
 // =====================================================================
 import type { AjustesImpresora, ConfigNegocio } from '../../src/types/pos';
-import { formatoCantidad, formatoFechaHora, formatoImporte, formatoMoneda } from '../../src/utils/format';
+import { formatoCantidad, formatoFechaHora, formatoFolio, formatoImporte, formatoMoneda } from '../../src/utils/format';
 import type { TicketImpresion } from '../db/repositories/tickets';
 
 export interface LineaDocumento {
@@ -92,7 +92,7 @@ export function documentoTicket(t: TicketImpresion, formato: FormatoDocumento, n
   const doc = new Documento(formato);
   encabezado(doc, negocio);
   doc.separador();
-  const folio = `Folio: ${t.folio ?? '-'}`;
+  const folio = `Folio: ${t.folio === null ? '-' : formatoFolio(t.serie, t.folio)}`;
   const fecha = formatoFechaHora(t.fecha);
   // En papel angosto no caben juntos sin recortar el folio
   if (folio.length + fecha.length < doc.columnas) doc.dosColumnas(folio, fecha);

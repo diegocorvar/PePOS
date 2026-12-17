@@ -55,6 +55,11 @@ export function formatoImporte(centavos: number): string {
   return fmtNumero2.format(centavos / 100);
 }
 
+/** Folio con su serie: ('A', 94207) -> "A-94207". Sin folio (ticket cancelado antes de cobrarse) -> "Sin folio". */
+export function formatoFolio(serie: string, folio: number | null): string {
+  return folio === null ? 'Sin folio' : `${serie}-${folio}`;
+}
+
 /** Cantidad con hasta 3 decimales; granel siempre con 3 */
 export function formatoCantidad(cantidad: number, granel = false): string {
   return (granel ? fmtCantidadGranel : fmtCantidad).format(cantidad);
