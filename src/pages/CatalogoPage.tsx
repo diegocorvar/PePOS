@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usarDatosSync } from '../utils/datosSync';
 import {
   Barcode,
   ChevronDown,
@@ -313,6 +314,12 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     const t = window.setTimeout(() => void listar(filtros), 180);
     return () => window.clearTimeout(t);
   }, [filtros, listar]);
+
+  // Catalogo y existencias bajados de otras cajas: solo lo informativo (lista y catalogos); `form` y su borrador no se tocan
+  usarDatosSync(['catalogo', 'existencias'], () => {
+    void listar(filtrosActuales.current, false);
+    window.posAPI.productos.catalogos().then(setCatalogos).catch(() => undefined);
+  });
 
   useEffect(() => {
     if (!enfocar) return;

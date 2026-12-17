@@ -175,6 +175,21 @@ const api: PosAPI = {
     uso: () => invocar(CANAL.syncUso),
     marcarRevisado: (id) => invocar(CANAL.syncMarcarRevisado, id),
     pausarCobro: (abierto) => invocar(CANAL.syncPausarCobro, abierto),
+    descartarAviso: () => invocar(CANAL.syncDescartarAviso),
+    suscribirDatos: (callback) => {
+      const escucha = (_evento: IpcRendererEvent, datos: unknown) => {
+        const d = datos as { categorias?: unknown; productosConPrecioNuevo?: unknown } | null;
+        if (!d || !Array.isArray(d.categorias)) return;
+        callback({
+          categorias: d.categorias.filter((c): c is string => typeof c === 'string') as never,
+          productosConPrecioNuevo: Array.isArray(d.productosConPrecioNuevo) ? d.productosConPrecioNuevo.filter((n): n is number => typeof n === 'number') : [],
+        });
+      };
+      ipcRenderer.on(CANAL.syncDatosActualizados, escucha);
+      return () => {
+        ipcRenderer.removeListener(CANAL.syncDatosActualizados, escucha);
+      };
+    },
   },
 };
 

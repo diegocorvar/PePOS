@@ -70,6 +70,20 @@ export default function Sincronizacion() {
     }
   };
 
+  const ejecutarAhora = async () => {
+    setOcupado('ahora');
+    setMensaje(null);
+    try {
+      const e = await window.posAPI.sync.ahora();
+      aplicar(e, false);
+      setMensaje({ tipo: 'info', texto: e.resumenCiclo ? `Sincronización terminada · ${e.resumenCiclo.texto}` : 'Sincronización terminada' });
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeError(e) });
+    } finally {
+      setOcupado(null);
+    }
+  };
+
   if (!estado || !form) return <div className="pagina-scroll">{mensaje && <div className={`mensaje ${mensaje.tipo}`}>{mensaje.texto}</div>}</div>;
 
   const cambiar = (c: Partial<Formulario>) => setForm({ ...form, ...c });
@@ -104,6 +118,15 @@ export default function Sincronizacion() {
         {estado.errorConfig && <div className="mensaje error">{estado.errorConfig}</div>}
         {estado.fase === 'bloqueado' && estado.mensaje && <div className="mensaje error">{estado.mensaje}</div>}
         {estado.fase !== 'bloqueado' && estado.mensaje && estado.habilitado && <div className="mensaje aviso">{estado.mensaje}</div>}
+        {estado.aviso && (
+          <div className="mensaje aviso">
+            <div>{estado.aviso}</div>
+            <button className="btn" disabled={ocupado !== null} onClick={() => void ejecutar('aviso', () => window.posAPI.sync.descartarAviso(), 'Aviso descartado')}>
+              Entendido
+            </button>
+          </div>
+        )}
+        {estado.recuperando && <div className="mensaje aviso">Se detectó un respaldo restaurado: se está poniendo al día con la nube antes de subir nada.</div>}
         {estado.relojDesfasado && (
           <div className="mensaje aviso">
             El reloj de esta PC está desfasado {formatoCantidad(Math.round(Math.abs(desfase ?? 0) / 60))} min respecto al servidor. Corrige la fecha y
@@ -116,8 +139,8 @@ export default function Sincronizacion() {
             <Icono de={Cloud} /> Conexión con la nube
           </h2>
           <p className="ayuda tenue">
-            Esta caja <strong>sube</strong> sus ventas, inventario y cambios de catálogo a tu proyecto de Supabase. Todavía no baja cambios de otras cajas.
-            La contraseña solo sirve para iniciar sesión: no se guarda; la sesión queda cifrada con Windows.
+            Esta caja <strong>sube</strong> sus ventas, inventario y cambios de catálogo a tu proyecto de Supabase y <strong>baja</strong> los de las demás
+            cajas (ventas, existencias, precios y catálogo). La contraseña solo sirve para iniciar sesión: no se guarda; la sesión queda cifrada con Windows.
           </p>
           <label className="check">
             <input type="checkbox" checked={form.habilitado} onChange={(e) => cambiar({ habilitado: e.target.checked })} />
@@ -193,6 +216,18 @@ export default function Sincronizacion() {
             </dd>
             <dt>Pendientes por subir</dt>
             <dd>{formatoCantidad(estado.pendientes)}</dd>
+            <dt>Última bajada</dt>
+            <dd>
+              {estado.ultimoPull
+                ? `${formatoFechaHora(estado.ultimoPull)} (${haceTexto(estado.ultimoPull)}) · ${formatoCantidad(estado.ultimoPullCambios)} cambio(s)`
+                : 'Todavía no se ha bajado nada'}
+            </dd>
+            <dt>Posición en la nube (servidor_seq)</dt>
+            <dd>
+              {formatoCantidad(estado.cursorServidor)} · {formatoCantidad(estado.bajadosTotal)} cambio(s) recibidos en total
+            </dd>
+            <dt>Último ciclo</dt>
+            <dd>{estado.resumenCiclo ? estado.resumenCiclo.texto : 'Todavía no se ha sincronizado en esta sesión'}</dd>
             <dt>Reloj frente al servidor</dt>
             <dd>{desfase === null ? 'Sin medir' : `${desfase >= 0 ? '+' : '−'}${formatoCantidad(Math.abs(desfase))} s`}</dd>
           </dl>
@@ -200,7 +235,7 @@ export default function Sincronizacion() {
             <button
               className="btn btn-ok btn-grande fijo"
               disabled={ocupado !== null || !estado.habilitado || !estado.tieneSesion}
-              onClick={() => void ejecutar('ahora', () => window.posAPI.sync.ahora(), 'Sincronización terminada')}
+              onClick={() => void ejecutarAhora()}
             >
               <Icono de={RefreshCw} />
               {ocupado === 'ahora' ? 'Sincronizando…' : 'Sincronizar ahora'}
@@ -242,7 +277,7 @@ export default function Sincronizacion() {
                 </tr>
               </thead>
               <tbody>
-                {estado.lista.slice(0, 10).map((c) => (
+                {estado.lista.slice(0, 30).map((c) => (
                   <tr key={c.id}>
                     <td>{formatoFechaHora(c.creadoEn)}</td>
                     <td>
@@ -260,7 +295,7 @@ export default function Sincronizacion() {
               </tbody>
             </table>
           )}
-          {estado.lista.length > 10 && <p className="tenue">Se muestran los 10 más recientes.</p>}
+          {estado.lista.length > 30 && <p className="tenue">Se muestran los 30 más recientes.</p>}
         </div>
       </div>
     </div>

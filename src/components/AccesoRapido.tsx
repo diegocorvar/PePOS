@@ -4,6 +4,8 @@ import { formatoMoneda } from '../utils/format';
 
 interface Props {
   onElegir: (producto: ProductoBusqueda) => void;
+  /** Cambia cuando la nube trajo catalogo o existencias nuevos: la tira se vuelve a leer en segundo plano */
+  version?: number;
 }
 
 const CLAVE_VISIBLE = 'pepos.accesoRapido.visible';
@@ -18,7 +20,7 @@ function leerVisible(): boolean {
 }
 
 /** Tira de productos con es_acceso_rapido = 1 (pan, tortilla, huevo...). Una sola linea; se puede ocultar para ganar alto en la tabla. */
-function AccesoRapido({ onElegir }: Props) {
+function AccesoRapido({ onElegir, version = 0 }: Props) {
   const [productos, setProductos] = useState<ProductoBusqueda[]>([]);
   const [visible, setVisible] = useState(leerVisible);
 
@@ -41,7 +43,7 @@ function AccesoRapido({ onElegir }: Props) {
     return () => {
       vigente = false;
     };
-  }, []);
+  }, [version]);
 
   if (productos.length === 0) return null;
 

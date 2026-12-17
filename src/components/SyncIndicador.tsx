@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Cloud, CloudAlert, CloudCheck, CloudOff, CloudUpload } from 'lucide-react';
 import Icono from './Icono';
 import type { ResumenSync } from '../types/pos';
-import { presentarSync } from '../utils/sync';
+import { detalleSync, presentarSync } from '../utils/sync';
 
 interface Props {
   /** Quien puede configurar ve tambien el icono gris de «desactivada» */
@@ -38,11 +38,12 @@ export default function SyncIndicador({ puedeConfigurar, onAbrir }: Props) {
   if (!resumen) return null;
   if (!resumen.habilitado && !puedeConfigurar) return null;
   const p = presentarSync(resumen);
+  const detalle = detalleSync(resumen);
   return (
     <button
       className={`btn btn-barra btn-sync sync-${p.tono}`}
       tabIndex={-1}
-      title={p.texto}
+      title={detalle}
       aria-label={p.texto}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onAbrir}

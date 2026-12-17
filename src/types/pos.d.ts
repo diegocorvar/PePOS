@@ -929,6 +929,28 @@ export interface ResumenSync {
   relojDesfasado: boolean;
   /** 'YYYY-MM-DD HH:MM:SS' local del ultimo envio exitoso */
   ultimoOk: string | null;
+  /** 'YYYY-MM-DD HH:MM:SS' local de la ultima bajada de cambios (sync_pull) que se aplico */
+  ultimoPull: string | null;
+  desfaseSeg: number | null;
+  /** Aviso informativo (contadores o folios adelantados tras restaurar un respaldo) hasta que se descarte */
+  aviso: string | null;
+}
+
+/** Categorias de datos que `sync_pull` pudo cambiar: cada pantalla recarga solo las que le tocan. */
+export type CategoriaDatosSync = 'catalogo' | 'existencias' | 'clientes' | 'tickets' | 'caja' | 'ajustes';
+
+export interface DatosActualizadosSync {
+  categorias: CategoriaDatosSync[];
+  /** Productos cuyo precio de venta cambio en la nube */
+  productosConPrecioNuevo: number[];
+}
+
+export interface ResumenCicloSync {
+  subidos: number;
+  recibidos: number;
+  conflictos: number;
+  /** «Subidos: X · Recibidos: Y · Conflictos: Z» */
+  texto: string;
 }
 
 export interface UsoNubeInfo {
@@ -956,9 +978,14 @@ export interface EstadoSyncCompleto extends ResumenSync {
   correo: string;
   terminal: { terminalId: number; cajaId: number; serie: string } | null;
   lista: ConflictoSyncInfo[];
-  desfaseSeg: number | null;
   proximoIntentoEnSeg: number | null;
   uso: UsoNubeInfo | null;
+  /** Cursor `servidor_seq` hasta donde ha bajado esta PC */
+  cursorServidor: number;
+  ultimoPullCambios: number;
+  bajadosTotal: number;
+  resumenCiclo: ResumenCicloSync | null;
+  recuperando: boolean;
   /** Problema con sync.json (invalido o con una llave de servicio) */
   errorConfig: string | null;
 }
@@ -1159,6 +1186,10 @@ export interface PosAPI {
     marcarRevisado(id: number): Promise<EstadoSyncCompleto>;
     /** El modal de cobro avisa que esta abierto: el motor no compite con la venta */
     pausarCobro(abierto: boolean): Promise<void>;
+    /** Descarta el aviso de contadores/folios adelantados */
+    descartarAviso(): Promise<EstadoSyncCompleto>;
+    /** `sync_pull` cambio datos locales: las pantallas recargan en segundo plano. Devuelve la funcion de baja. */
+    suscribirDatos(callback: (datos: DatosActualizadosSync) => void): () => void;
   };
 }
 
