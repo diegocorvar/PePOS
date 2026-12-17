@@ -9,7 +9,8 @@ import { closeDatabase, initDatabase } from '../db/connection';
 import { CANAL } from '../canales';
 import { enCaptura, fijarCaptura } from './captura';
 import { hayCierreEnCurso, registrarCierre, vigilarCierre } from './cierre';
-import { cargarConfig } from './config';
+import { cargarConfig, sembrarNegocioEnBase } from './config';
+import { cargarIdentidadTerminal } from './terminal';
 import { registrarIpc } from './ipc';
 import { fijarPantallaCompleta, seguirCambiosDePantalla } from './pantalla';
 import { ajustesCajon } from './cajon';
@@ -99,6 +100,10 @@ async function arrancar(): Promise<void> {
     rutaSemilla: rutaSemilla(),
     cargarDemo: esDesarrollo || process.env.POS_DEMO === '1',
   });
+  // Quien es esta PC (terminal.json, fuera de la base) y los datos globales del negocio
+  const terminal = cargarIdentidadTerminal(app.getPath('userData'));
+  if (terminal.error) console.error(`[pepos] ${terminal.error}`);
+  sembrarNegocioEnBase();
 
   // Sin camara, microfono, notificaciones, etc.
   session.defaultSession.setPermissionRequestHandler((_wc, _permiso, responder) => responder(false));
