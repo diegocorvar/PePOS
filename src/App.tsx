@@ -11,11 +11,13 @@ import AjustesPage from './pages/AjustesPage';
 import Reloj from './components/Reloj';
 import ControlesVentana from './components/ControlesVentana';
 import SalirModal from './components/SalirModal';
+import SyncIndicador from './components/SyncIndicador';
 import RespaldoCierreOverlay from './components/RespaldoCierreOverlay';
 import { fijarAtajoCajon, usarAtajos, type Manejador } from './utils/atajos';
 import type { TeclaPePOS } from './utils/atajoCajon';
 import { abrirCajonManual, type AvisoCajon } from './utils/cajon';
 import type { Sesion } from './types/pos';
+import type { Pestana as PestanaAjustes } from './pages/AjustesPage';
 
 type Pagina = 'caja' | 'clientes' | 'catalogo' | 'inventario' | 'turno' | 'ajustes';
 
@@ -55,6 +57,7 @@ function Aplicacion() {
   const [catalogoVisitado, setCatalogoVisitado] = useState(false);
   const [borradorCatalogo, setBorradorCatalogo] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const [pestanaAjustes, setPestanaAjustes] = useState<PestanaAjustes>('general');
 
   const entrar = useCallback((s: Sesion) => {
     setSesion(s);
@@ -157,13 +160,23 @@ function Aplicacion() {
           ))}
         </nav>
         <div className="barra-der">
+          <SyncIndicador
+            puedeConfigurar={sesion.permisos.includes('config.editar')}
+            onAbrir={() => {
+              setPestanaAjustes(sesion.permisos.includes('config.editar') ? 'sincronizacion' : 'general');
+              setPagina('ajustes');
+            }}
+          />
           <button
             className={`btn btn-barra btn-config${pagina === 'ajustes' ? ' activa' : ''}`}
             tabIndex={-1}
             title="Configuración"
             aria-label="Configuración"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setPagina('ajustes')}
+            onClick={() => {
+              setPestanaAjustes('general');
+              setPagina('ajustes');
+            }}
           >
             <Icono de={Settings} />
             <span className="texto-config">Configuración</span>
@@ -215,7 +228,7 @@ function Aplicacion() {
         )}
         {pagina === 'clientes' && <ClientesPage sesion={sesion} />}
         {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
-        {pagina === 'ajustes' && <AjustesPage sesion={sesion} />}
+        {pagina === 'ajustes' && <AjustesPage key={pestanaAjustes} sesion={sesion} pestanaInicial={pestanaAjustes} />}
       </main>
       <div className="toast-zona" role="status" aria-live="polite">
         {avisoCajon && <div className={`toast ${avisoCajon.tipo}`}>{avisoCajon.texto}</div>}

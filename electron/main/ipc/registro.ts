@@ -4,6 +4,7 @@
 //    mensajes de excepcion; asi el cajero ve el texto original),
 //  - validadores de argumentos (el renderer se trata como no confiable).
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { notificarCambioSync } from '../sync/servicio';
 
 export type Respuesta<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -20,7 +21,11 @@ export function manejar<A extends unknown[], R>(canal: string, fn: (...args: A) 
       return { ok: false, error: 'Origen no autorizado' };
     }
     try {
-      return { ok: true, data: await fn(...(args as A)) };
+      const data = await fn(...(args as A));
+      // Cualquier operacion exitosa puede haber dejado algo en la cola: el motor empuja unos segundos despues
+      // (una sola vez por rafaga; con la cola vacia no hace nada ni toca la red)
+      if (!canal.startsWith('sync:')) notificarCambioSync();
+      return { ok: true, data };
     } catch (error) {
       const mensaje = error instanceof Error ? error.message : String(error);
       if (!(error instanceof Error) || error.name !== 'ErrorNegocio') {

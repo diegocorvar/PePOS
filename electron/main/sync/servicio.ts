@@ -88,7 +88,8 @@ export function guardarConfiguracionSync(e: EntradaConfigSync): EstadoSync {
     habilitado: e.habilitado,
     entorno: e.entorno,
     url: e.url,
-    publishable_key: e.publishableKey,
+    // Llave vacia = conservar la que ya esta guardada (la interfaz no la vuelve a mostrar)
+    publishable_key: e.publishableKey || (e.url === anterior.url ? anterior.publishable_key : ''),
     correo: e.correo,
   });
   config = nueva;

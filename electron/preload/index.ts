@@ -165,6 +165,17 @@ const api: PosAPI = {
     obtener: () => invocar(CANAL.configObtener),
     guardar: (config) => invocar(CANAL.configGuardar, config),
   },
+  sync: {
+    resumen: () => invocar(CANAL.syncResumen),
+    estado: () => invocar(CANAL.syncEstado),
+    guardarConfig: (config) => invocar(CANAL.syncGuardarConfig, config),
+    conectar: (password) => invocar(CANAL.syncConectar, password),
+    cerrarSesion: () => invocar(CANAL.syncCerrarSesion),
+    ahora: () => invocar(CANAL.syncAhora),
+    uso: () => invocar(CANAL.syncUso),
+    marcarRevisado: (id) => invocar(CANAL.syncMarcarRevisado, id),
+    pausarCobro: (abierto) => invocar(CANAL.syncPausarCobro, abierto),
+  },
 };
 
 contextBridge.exposeInMainWorld('posAPI', api);
