@@ -44,6 +44,7 @@ import {
   textoACantidad,
 } from '../utils/format';
 import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { claseExistencia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
 
@@ -782,7 +783,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                           ? precioCelda(min, f.tipoVenta, f.unidadClave)
                           : `${formatoMoneda(min)} – ${precioCelda(max, f.tipoVenta, f.unidadClave)}`}
                       </td>
-                      <td className="num">{paquete ? '—' : formatoCantidad(stock)}</td>
+                      <td className={`num${!paquete && stock < 0 ? ' error-texto' : ''}`}>{paquete ? '—' : formatoCantidad(stock)}</td>
                     </tr>
                     {abierta &&
                       f.variantes.map((v) => (
@@ -797,7 +798,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                             <div className="sub">{v.codigoPrincipal ?? 'sin código'}</div>
                           </td>
                           <td className="num">{precioCelda(v.precioVentaCentavos, f.tipoVenta, f.unidadClave)}</td>
-                          <td className={`num${!paquete && v.inventarioActual <= v.inventarioMinimo ? ' aviso-texto' : ''}`}>
+                          <td className={`num${paquete ? '' : claseExistencia(v.inventarioActual, v.inventarioMinimo)}`}>
                             {paquete ? '—' : formatoCantidad(v.inventarioActual)}
                           </td>
                         </tr>

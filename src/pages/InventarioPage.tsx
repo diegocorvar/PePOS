@@ -8,6 +8,7 @@ import RapidStockEntryModal from '../components/RapidStockEntryModal';
 import type { Catalogos, FiltrosFamilias, MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
 import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { mensajeError } from '../utils/ui';
 
@@ -106,7 +107,8 @@ export default function InventarioPage({ sesion }: Props) {
       setDetalle(d);
       detalleId.current = d.id;
       setKardex(k);
-      setExistencia(String(d.inventarioActual));
+      // El conteo fisico nunca es negativo: con saldo en deficit se propone 0 (igual que en F3)
+      setExistencia(String(Math.max(d.inventarioActual, 0)));
       setCosto(d.precioCostoCentavos > 0 ? centavosATexto(d.precioCostoCentavos) : '');
       setPrecioCosto(d.precioCostoCentavos > 0 ? centavosATexto(d.precioCostoCentavos) : '');
       setPrecioVenta(centavosATexto(d.precioVentaCentavos));
@@ -119,12 +121,12 @@ export default function InventarioPage({ sesion }: Props) {
     }
   }, []);
 
-  const ejecutar = async (fn: () => Promise<ProductoDetalle>, mensaje: string) => {
+  const ejecutar = async (fn: () => Promise<ProductoDetalle>, mensaje: string | ((d: ProductoDetalle) => string)) => {
     setError(null);
     setInfo(null);
     try {
       const d = await fn();
-      setInfo(mensaje);
+      setInfo(typeof mensaje === 'string' ? mensaje : mensaje(d));
       await abrir(d.id);
       void refrescarLista();
     } catch (e) {
@@ -151,7 +153,11 @@ export default function InventarioPage({ sesion }: Props) {
     if (costo.trim() !== '' && nuevoCosto === null) return setError('Costo inválido');
     void ejecutar(
       () => window.posAPI.productos.entradaCompra(detalle.id, n, nuevoCosto, notaEntrada),
-      `Entrada registrada: +${formatoCantidad(n)} ${detalle.nombreCompleto}`,
+      (d) => {
+        const granel = d.tipoVenta === 'granel';
+        const antes = formatoCantidad(existenciaPrevia(d.inventarioActual, n), granel);
+        return `Entrada registrada: +${formatoCantidad(n, granel)} ${d.nombreCompleto} · Existencia: ${antes} → ${formatoCantidad(d.inventarioActual, granel)}`;
+      },
     );
   };
 
@@ -267,9 +273,13 @@ export default function InventarioPage({ sesion }: Props) {
                     {formatoMoneda(p.precioVentaCentavos)}
                     {p.tipoVenta === 'granel' ? `/${p.unidadClave}` : ''}
                   </td>
-                  <td className={`num${p.inventarioActual <= p.inventarioMinimo ? ' aviso-texto' : ''}`}>
-                    {formatoCantidad(p.inventarioActual, p.tipoVenta === 'granel')}
-                  </td>
+                  {p.controlaInventario ? (
+                    <td className={`num${claseExistencia(p.inventarioActual, p.inventarioMinimo)}`}>
+                      {formatoCantidad(p.inventarioActual, p.tipoVenta === 'granel')}
+                    </td>
+                  ) : (
+                    <td className="num tenue">—</td>
+                  )}
                   <td className="num tenue">{formatoCantidad(p.inventarioMinimo)}</td>
                 </tr>
               ))}
@@ -288,7 +298,9 @@ export default function InventarioPage({ sesion }: Props) {
               <div className="cobro-resumen tres">
                 <div className="caja-dato">
                   <div className="etiqueta">Existencia</div>
-                  <div className="valor">{formatoCantidad(detalle.inventarioActual, detalle.tipoVenta === 'granel')}</div>
+                  <div className={`valor${detalle.inventarioActual < 0 ? ' error-texto' : ''}`}>
+                    {formatoCantidad(detalle.inventarioActual, detalle.tipoVenta === 'granel')}
+                  </div>
                 </div>
                 <div className="caja-dato">
                   <div className="etiqueta">Costo actual</div>
@@ -378,7 +390,7 @@ export default function InventarioPage({ sesion }: Props) {
                 <div className="panel seccion">
                   <h3>Ajuste de existencia</h3>
                   <div className="fila envuelve">
-                    <CampoNumero placeholder="Existencia real" valor={existencia} onValor={setExistencia} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
+                    <CampoNumero placeholder="Existencia real" valor={existencia} onValor={setExistencia} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
                     <input placeholder="Motivo (conteo físico, merma…)" maxLength={200} value={notaAjuste} onChange={(e) => setNotaAjuste(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
                     <button className="btn fijo" onClick={ajustar}>
                       Ajustar
@@ -414,7 +426,7 @@ export default function InventarioPage({ sesion }: Props) {
                     {k.cantidad > 0 ? '+' : ''}
                         {formatoCantidad(k.cantidad)}
                       </td>
-                      <td className="num">{formatoCantidad(k.stockResultante)}</td>
+                      <td className={`num${k.stockResultante < 0 ? ' error-texto' : ''}`}>{formatoCantidad(k.stockResultante)}</td>
                       <td className="tenue">{k.nota ?? ''}</td>
                     </tr>
                   ))}

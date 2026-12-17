@@ -192,7 +192,9 @@ export function BuscadorRapido({ b, detalle, onElegir }: BuscadorProps) {
                   </>
                 ) : (
                   <>
-                    <div>{p.controlaInventario ? formatoCantidad(p.inventarioActual, p.permiteDecimales) : '—'}</div>
+                    <div className={p.controlaInventario && p.inventarioActual < 0 ? 'error-texto' : undefined}>
+                      {p.controlaInventario ? formatoCantidad(p.inventarioActual, p.permiteDecimales) : '—'}
+                    </div>
                     <div className="sub">{p.controlaInventario ? 'Existencia' : 'Sin inventario'}</div>
                   </>
                 )}
