@@ -1,5 +1,6 @@
 // Clientes, saldos de fiado (vista v_clientes_saldo) y abonos.
 import { sql, transaccion, normalizarTexto } from '../connection';
+import { nuevoId } from '../identidad';
 import { ErrorNegocio, bool, textoONulo } from './comun';
 import { formatoMoneda } from '../../../src/utils/format';
 import type { Cliente, ClienteGuardarInput, MetodoAbono, MovimientoCuenta } from '../../../src/types/pos';
@@ -68,19 +69,20 @@ export function guardarCliente(input: ClienteGuardarInput): Cliente {
     throw new ErrorNegocio('Limite de credito invalido');
   }
   const valores = [nombre, textoONulo(input.telefono), textoONulo(input.direccion), input.limiteCreditoCentavos, input.activo ? 1 : 0];
-  let id = input.id;
-  if (id) {
-    const r = sql(
-      'UPDATE clientes SET nombre = ?, telefono = ?, direccion = ?, limite_credito_centavos = ?, activo = ? WHERE id = ?',
-    ).run(...valores, id);
-    if (r.changes === 0) throw new ErrorNegocio('Cliente no encontrado');
-  } else {
-    id = Number(
-      sql('INSERT INTO clientes (nombre, telefono, direccion, limite_credito_centavos, activo) VALUES (?, ?, ?, ?, ?)').run(
-        ...valores,
-      ).lastInsertRowid,
-    );
-  }
+  const id = transaccion(() => {
+    if (input.id) {
+      const r = sql(
+        'UPDATE clientes SET nombre = ?, telefono = ?, direccion = ?, limite_credito_centavos = ?, activo = ? WHERE id = ?',
+      ).run(...valores, input.id);
+      if (r.changes === 0) throw new ErrorNegocio('Cliente no encontrado');
+      return input.id;
+    }
+    const nuevo = nuevoId('clientes');
+    sql(
+      'INSERT INTO clientes (id, nombre, telefono, direccion, limite_credito_centavos, activo) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(nuevo, ...valores);
+    return nuevo;
+  });
   return obtenerCliente(id);
 }
 
@@ -100,9 +102,9 @@ export function registrarAbono(
       throw new ErrorNegocio(`El abono excede el saldo del cliente (${formatoMoneda(saldoCentavos)})`);
     }
     sql(
-      `INSERT INTO abonos_clientes (cliente_id, turno_id, usuario_id, monto_centavos, metodo_pago, notas)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).run(clienteId, turnoId, usuarioId, montoCentavos, metodo, textoONulo(notas));
+      `INSERT INTO abonos_clientes (id, cliente_id, turno_id, usuario_id, monto_centavos, metodo_pago, notas)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(nuevoId('abonos_clientes'), clienteId, turnoId, usuarioId, montoCentavos, metodo, textoONulo(notas));
   });
   return obtenerCliente(clienteId);
 }

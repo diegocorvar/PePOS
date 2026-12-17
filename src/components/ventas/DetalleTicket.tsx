@@ -1,6 +1,6 @@
 import { ETIQUETA_METODO } from './DevolucionModal';
 import type { DetalleVenta, LineaVenta, VentaDia } from '../../types/pos';
-import { formatoCantidad, formatoFechaHora, formatoMoneda } from '../../utils/format';
+import { formatoCantidad, formatoFechaHora, formatoFolio, formatoMoneda } from '../../utils/format';
 
 /** Insignia de estado, igual en la lista y en la ficha. null: venta sin novedades. */
 export function insigniaVenta(v: Pick<VentaDia, 'estado' | 'devolucion'>): { clase: string; texto: string } | null {
@@ -24,7 +24,7 @@ export default function DetalleTicket({ detalle: d }: { detalle: DetalleVenta })
   return (
     <article className="ticket-ficha">
       <header className="ficha-venta-cabecera">
-        <h3>{d.folio === null ? 'Sin folio' : `Folio #${d.folio}`}</h3>
+        <h3>{d.folio === null ? 'Sin folio' : `Folio ${formatoFolio(d.serie, d.folio)}`}</h3>
         <span className={`insignia ${insignia.clase}`}>{insignia.texto}</span>
         <span className="ficha-venta-fecha">{formatoFechaHora(d.fecha)}</span>
       </header>

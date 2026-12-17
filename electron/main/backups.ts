@@ -8,6 +8,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, getDb, rutaBaseDatos, VERSION_ESQUEMA } from '../db/connection';
+import { rotarEpocaEnArchivo } from '../db/epoca';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio } from '../db/repositories/comun';
 import { ventanaPrincipal } from './ventanaPrincipal';
 import type { ListadoRespaldos, Respaldo, RespaldoCreado, ResumenRespaldo } from '../../src/types/pos';
@@ -293,6 +294,15 @@ async function restaurar(origen: string): Promise<void> {
   const rutaBd = rutaBaseDatos();
   const temporal = `${rutaBd}.restauracion.tmp`;
   prepararCandidato(origen, temporal);
+  try {
+    // El respaldo puede traer contadores y cursor de sincronizacion atrasados: se marca una epoca nueva. La identidad
+    // de esta PC (terminal.json) vive fuera de la base y no se toca, asi un respaldo de otra caja nunca la cambia.
+    rotarEpocaEnArchivo(temporal);
+  } catch (error) {
+    borrar(temporal);
+    registrarError('No se pudo marcar la epoca de sincronizacion al restaurar', error);
+    throw new ErrorNegocio('No se pudo preparar el respaldo para restaurarlo. No se restauró nada.');
+  }
   try {
     await respaldoDeEmergencia();
   } catch (error) {

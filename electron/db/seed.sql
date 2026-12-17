@@ -58,3 +58,11 @@ INSERT INTO usuarios (id, nombre_completo, usuario, password_hash, rol_id) VALUE
     (1, 'Administrador', 'admin',
      'scrypt$16384$8$1$6be6a6bd3be3addf53165f003dd3b4e1$3a29e9849dc43339aeb7c847e451f38c3fff215505bbd663e67f79f6e18fd6678b26abe072fe6debb8c633ade1558a219ee5e6e8fc8a40c1ccbd61d316c450f2',
      1);
+
+-- Articulo comun (Ctrl+P): producto interno oculto con ids RESERVADOS (-1). Nunca se crea al vuelo en una
+-- terminal: todas comparten este mismo producto, fuera del rango de ids de cualquier terminal (ids >= 1).
+INSERT INTO productos_familia (id, nombre, tipo_venta, unidad_medida_id, controla_inventario, activo)
+VALUES (-1, 'Articulo comun', 'unidad', 1, 0, 0);
+INSERT INTO productos (id, familia_id, activo) VALUES (-1, -1, 0);
+INSERT INTO producto_codigos (id, producto_id, codigo_barras, descripcion_presentacion, es_principal)
+VALUES (-1, -1, '__ARTICULO_COMUN__', 'Pieza', 1);

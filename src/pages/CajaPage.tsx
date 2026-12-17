@@ -41,7 +41,7 @@ import type {
   TicketVista,
   UltimaVenta,
 } from '../types/pos';
-import { formatoCantidad, formatoMoneda, textoACantidad } from '../utils/format';
+import { formatoCantidad, formatoFolio, formatoMoneda, textoACantidad } from '../utils/format';
 import { hayModalAbierto, usarAtajoCajon, usarAtajos, type Manejador } from '../utils/atajos';
 import type { TeclaPePOS } from '../utils/atajoCajon';
 import { abrirCajonManual } from '../utils/cajon';
@@ -474,7 +474,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     if (!ultima) return;
     window.posAPI.tickets
       .reimprimir(ultima.ticketId)
-      .then(() => setMensaje({ tipo: 'info', texto: `Ticket ${ultima.folio} reimpreso` }))
+      .then(() => setMensaje({ tipo: 'info', texto: `Ticket ${formatoFolio(ultima.serie, ultima.folio)} reimpreso` }))
       .catch((e) => setMensaje({ tipo: 'error', texto: mensajeError(e) }));
   };
 
@@ -650,7 +650,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
             </button>
           </div>
           <div className="ultima-venta" aria-label="Última venta">
-            <span className="ultima-titulo">Último Ticket{ultima ? ` #${ultima.folio}` : ''}</span>
+            <span className="ultima-titulo">Último Ticket{ultima ? ` ${formatoFolio(ultima.serie, ultima.folio)}` : ''}</span>
             <div className="ultima-dato">
               <span className="etiqueta">Total</span>
               <span className="num">{formatoMoneda(ultima?.totalCentavos ?? 0)}</span>

@@ -5,6 +5,9 @@
 -- Cantidades (granel): REAL. Tasas de impuesto: INTEGER en puntos base
 -- (1600 = 16.00 %) para evitar flotantes.
 --
+-- v5 (sincronizacion multi-caja): ids globales (terminal_id * 2^40 + n, ver electron/db/identidad.ts),
+-- borrado logico (`eliminado`) en catalogo, folios por serie y cola local de cambios (sync_*, al final).
+--
 -- IMPORTANTE (better-sqlite3): foreign_keys NO persiste en el archivo;
 -- ejecuta PRAGMA foreign_keys = ON; en CADA conexion nueva.
 -- electron/db/connection.ts aplica los PRAGMA en cada conexion y omite
@@ -81,15 +84,17 @@ CREATE TABLE impuestos (                     -- reemplaza IMPUESTOS + PRODUCTOS.
 );
 
 CREATE TABLE departamentos (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    nombre  TEXT NOT NULL UNIQUE,
-    activo  INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1))
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre     TEXT NOT NULL UNIQUE,
+    activo     INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    eliminado  INTEGER NOT NULL DEFAULT 0 CHECK (eliminado IN (0,1))   -- borrado logico: libera el nombre (ver catalogos.ts)
 );
 
 CREATE TABLE marcas (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    nombre  TEXT NOT NULL UNIQUE,
-    activo  INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1))
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre     TEXT NOT NULL UNIQUE,
+    activo     INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    eliminado  INTEGER NOT NULL DEFAULT 0 CHECK (eliminado IN (0,1))   -- borrado logico: libera el nombre (ver catalogos.ts)
 );
 
 CREATE TABLE proveedores (
@@ -97,7 +102,8 @@ CREATE TABLE proveedores (
     nombre     TEXT NOT NULL UNIQUE,
     direccion  TEXT,
     telefono   TEXT,
-    activo     INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1))
+    activo     INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    eliminado  INTEGER NOT NULL DEFAULT 0 CHECK (eliminado IN (0,1))
 );
 
 -- =====================================================================
@@ -116,7 +122,8 @@ CREATE TABLE productos_familia (
     unidad_medida_id     INTEGER NOT NULL REFERENCES unidades_medida(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     controla_inventario  INTEGER NOT NULL DEFAULT 1 CHECK (controla_inventario IN (0,1)),
     activo               INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
-    creado_en            TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+    creado_en            TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    eliminado            INTEGER NOT NULL DEFAULT 0 CHECK (eliminado IN (0,1))
 );
 
 -- Variante vendible (SKU): presentacion + sabor dentro de una familia, con su
@@ -141,11 +148,12 @@ CREATE TABLE productos (
     es_acceso_rapido         INTEGER NOT NULL DEFAULT 0 CHECK (es_acceso_rapido IN (0,1)),
     activo                   INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
     actualizado_en           TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    eliminado                INTEGER NOT NULL DEFAULT 0 CHECK (eliminado IN (0,1)),   -- borrado logico (activo = 0 tambien)
     CHECK (inventario_maximo = 0 OR inventario_maximo >= inventario_minimo)
 );
--- Una misma variante (presentacion + sabor, sin distinguir mayusculas) no se repite en su familia
+-- Una misma variante (presentacion + sabor, sin distinguir mayusculas) no se repite en su familia (las eliminadas no cuentan)
 CREATE UNIQUE INDEX uq_productos_variante
-    ON productos(familia_id, COALESCE(lower(presentacion), ''), COALESCE(lower(sabor), ''));
+    ON productos(familia_id, COALESCE(lower(presentacion), ''), COALESCE(lower(sabor), '')) WHERE eliminado = 0;
 -- NOTA: inventario_actual es una desnormalizacion CONTROLADA (saldo del kardex)
 -- que se mantiene unicamente desde la capa de datos junto con cada insercion en
 -- historial_inventario (misma transaccion). Se conserva por rendimiento en caja.
@@ -155,14 +163,19 @@ CREATE UNIQUE INDEX uq_productos_variante
 CREATE TABLE producto_codigos (
     id                       INTEGER PRIMARY KEY AUTOINCREMENT,
     producto_id              INTEGER NOT NULL REFERENCES productos(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    codigo_barras            TEXT    NOT NULL UNIQUE,
+    codigo_barras            TEXT    NOT NULL,
     descripcion_presentacion TEXT,                          -- 'Pieza', 'Caja 24 pzas'
     factor_conversion        REAL    NOT NULL DEFAULT 1 CHECK (factor_conversion > 0),
     precio_venta_centavos    INTEGER CHECK (precio_venta_centavos >= 0), -- NULL = factor * precio base
-    es_principal             INTEGER NOT NULL DEFAULT 0 CHECK (es_principal IN (0,1))
+    es_principal             INTEGER NOT NULL DEFAULT 0 CHECK (es_principal IN (0,1)),
+    eliminado                INTEGER NOT NULL DEFAULT 0 CHECK (eliminado IN (0,1))  -- un codigo retirado queda como lapida
 );
+-- Un codigo vigente pertenece a un solo producto; las lapidas conservan su codigo y no estorban. Toda busqueda
+-- por codigo debe incluir `eliminado = 0` (si no, SQLite no usa este indice parcial).
+CREATE UNIQUE INDEX uq_codigo_barras
+    ON producto_codigos(codigo_barras) WHERE eliminado = 0;
 CREATE UNIQUE INDEX uq_producto_codigo_principal
-    ON producto_codigos(producto_id) WHERE es_principal = 1;
+    ON producto_codigos(producto_id) WHERE es_principal = 1 AND eliminado = 0;
 
 -- Proveedores por producto (N:M). Reemplaza productos.proveedor_id.
 CREATE TABLE producto_proveedores (
@@ -271,7 +284,8 @@ CREATE TABLE abonos_clientes (
 -- =====================================================================
 CREATE TABLE tickets (
     id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-    folio                 INTEGER UNIQUE,            -- se asigna al cerrar; NULL mientras esta en espera
+    folio                 INTEGER,                   -- se asigna al cerrar; NULL mientras esta en espera
+    serie                 TEXT    NOT NULL DEFAULT 'A',      -- serie de la caja que cobro ('A-94207'); el folio es consecutivo POR serie
     turno_id              INTEGER NOT NULL REFERENCES turnos_caja(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     cajero_id             INTEGER NOT NULL REFERENCES usuarios(id)    ON DELETE RESTRICT ON UPDATE CASCADE,
     cliente_id            INTEGER REFERENCES clientes(id)             ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -285,7 +299,8 @@ CREATE TABLE tickets (
     notas                 TEXT,
     CHECK ((estado = 'cerrado'   AND folio IS NOT NULL AND cerrado_en IS NOT NULL)
         OR (estado = 'abierto'   AND cerrado_en IS NULL)
-        OR (estado = 'cancelado' AND cancelado_en IS NOT NULL))
+        OR (estado = 'cancelado' AND cancelado_en IS NOT NULL)),
+    UNIQUE (serie, folio)
 );
 
 CREATE TABLE ticket_detalles (
@@ -369,7 +384,8 @@ CREATE TABLE historial_inventario (
     ticket_id          INTEGER REFERENCES tickets(id)      ON DELETE RESTRICT ON UPDATE CASCADE,
     devolucion_id      INTEGER REFERENCES devoluciones(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     nota               TEXT,
-    creado_en          TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+    creado_en          TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    conteo             REAL    -- solo ajustes manuales: existencia contada fisicamente (el servidor la reconcilia con los deltas)
 );
 
 -- =====================================================================
@@ -430,8 +446,9 @@ SELECT p.id,
        p.es_acceso_rapido,
        p.activo                       AS variante_activa,
        f.activo                       AS familia_activa,
-       (p.activo = 1 AND f.activo = 1) AS activo,
-       p.actualizado_en
+       (p.activo = 1 AND f.activo = 1 AND p.eliminado = 0 AND f.eliminado = 0) AS activo,
+       p.actualizado_en,
+       (p.eliminado = 1 OR f.eliminado = 1) AS eliminado
 FROM productos p
 JOIN productos_familia f ON f.id = p.familia_id;
 
@@ -450,11 +467,12 @@ SELECT p.id AS producto_id,
        p.precio_venta_centavos,
        p.inventario_actual AS stock,
        p.es_acceso_rapido,
-       (p.activo = 1 AND f.activo = 1) AS activo,
+       (p.activo = 1 AND f.activo = 1 AND p.eliminado = 0 AND f.eliminado = 0) AS activo,
        (SELECT c.codigo_barras FROM producto_codigos c
-        WHERE c.producto_id = p.id AND c.es_principal = 1)                       AS codigo_principal,
+        WHERE c.producto_id = p.id AND c.es_principal = 1 AND c.eliminado = 0)   AS codigo_principal,
        (SELECT group_concat(c.codigo_barras, ' ') FROM producto_codigos c
-        WHERE c.producto_id = p.id)                                              AS codigos_barras
+        WHERE c.producto_id = p.id AND c.eliminado = 0)                          AS codigos_barras,
+       (p.eliminado = 1 OR f.eliminado = 1) AS eliminado
 FROM productos p
 JOIN productos_familia f ON f.id = p.familia_id
 LEFT JOIN marcas m ON m.id = f.marca_id;
@@ -708,3 +726,279 @@ CREATE TABLE ajustes (
     clave TEXT PRIMARY KEY,
     valor TEXT NOT NULL
 );
+
+-- =====================================================================
+-- 12. SINCRONIZACION LOCAL (v5). Sin red todavia: solo cola de cambios, contadores de ids y estado.
+--     Globales (se sincronizan): clave `negocio_*` de ajustes. Locales de cada PC: `impresora_*` y `cajon_*`.
+-- =====================================================================
+-- Estado de sincronizacion de ESTA base (una sola fila). `aplicando` = 1 mientras se aplican cambios bajados
+-- de la nube: los triggers de captura no encolan lo que no escribio esta terminal. `epoca` cambia al restaurar un
+-- respaldo (el servidor sabe que los contadores pudieron retroceder).
+CREATE TABLE sync_estado (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    aplicando   INTEGER NOT NULL DEFAULT 0 CHECK (aplicando IN (0,1)),
+    ultimo_seq  INTEGER NOT NULL DEFAULT 0,
+    epoca       TEXT    NOT NULL,
+    ultimo_ok   TEXT
+);
+INSERT INTO sync_estado (id, epoca) VALUES (1, lower(hex(randomblob(8))));
+
+-- Cola de cambios por subir: una fila por (tabla, fila). `alcance` solo distingue en `productos` los cambios de
+-- precios ('precios') de los de la ficha ('ficha'); 'precios' se promueve a 'ficha', nunca al reves.
+CREATE TABLE sync_pendiente (
+    tabla        TEXT    NOT NULL,
+    fila_id      INTEGER NOT NULL,
+    alcance      TEXT    NOT NULL DEFAULT 'ficha' CHECK (alcance IN ('ficha','precios')),
+    encolado_en  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    PRIMARY KEY (tabla, fila_id)
+) WITHOUT ROWID;
+
+-- Ultimo contador local usado por tabla (ids globales: terminal_id * 2^40 + n). Ver electron/db/identidad.ts.
+CREATE TABLE sync_contadores (
+    tabla        TEXT    PRIMARY KEY,
+    terminal_id  INTEGER NOT NULL,
+    ultimo       INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- Choques que el servidor no pudo resolver solo (codigo de barras repetido, variante repetida, ...).
+CREATE TABLE sync_conflictos (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    tabla      TEXT    NOT NULL,
+    fila_id    INTEGER,
+    tipo       TEXT    NOT NULL,
+    detalle    TEXT,
+    creado_en  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    resuelto   INTEGER NOT NULL DEFAULT 0 CHECK (resuelto IN (0,1))
+);
+
+-- ---------------------------------------------------------------------
+-- Captura de cambios (outbox). Corren dentro de la misma transaccion que el cambio.
+-- Los tickets abiertos son borradores locales: solo viajan al cerrarse o cancelarse.
+-- La existencia (`inventario_actual`) nunca se sube como valor: viaja el delta del kardex.
+-- ---------------------------------------------------------------------
+CREATE TRIGGER trg_sync_historial_inventario_ins AFTER INSERT ON historial_inventario
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('historial_inventario', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_movimientos_caja_ins AFTER INSERT ON movimientos_caja
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('movimientos_caja', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_abonos_clientes_ins AFTER INSERT ON abonos_clientes
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('abonos_clientes', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_devoluciones_ins AFTER INSERT ON devoluciones
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('devoluciones', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_turnos_caja_ins AFTER INSERT ON turnos_caja
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('turnos_caja', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_turnos_caja_cierre AFTER UPDATE OF estado ON turnos_caja
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND NEW.estado = 'cerrado' AND OLD.estado <> 'cerrado'
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('turnos_caja', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_tickets_final AFTER UPDATE OF estado ON tickets
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND OLD.estado = 'abierto' AND NEW.estado IN ('cerrado','cancelado')
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('tickets', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_marcas_ins AFTER INSERT ON marcas
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('marcas', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_marcas_upd AFTER UPDATE ON marcas
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('marcas', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_departamentos_ins AFTER INSERT ON departamentos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('departamentos', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_departamentos_upd AFTER UPDATE ON departamentos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('departamentos', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_proveedores_ins AFTER INSERT ON proveedores
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('proveedores', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_proveedores_upd AFTER UPDATE ON proveedores
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('proveedores', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_productos_familia_ins AFTER INSERT ON productos_familia
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('productos_familia', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_productos_familia_upd AFTER UPDATE ON productos_familia
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('productos_familia', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_clientes_ins AFTER INSERT ON clientes
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('clientes', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_clientes_upd AFTER UPDATE ON clientes
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('clientes', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_usuarios_ins AFTER INSERT ON usuarios
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('usuarios', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_usuarios_upd AFTER UPDATE ON usuarios
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('usuarios', NEW.id) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_productos_ins AFTER INSERT ON productos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_productos_precios AFTER UPDATE ON productos
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (OLD.precio_costo_centavos IS NOT NEW.precio_costo_centavos OR OLD.precio_venta_centavos IS NOT NEW.precio_venta_centavos
+        OR OLD.precio_mayoreo_centavos IS NOT NEW.precio_mayoreo_centavos OR OLD.cantidad_mayoreo IS NOT NEW.cantidad_mayoreo)
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.id, 'precios') ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_productos_ficha AFTER UPDATE ON productos
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND (OLD.familia_id IS NOT NEW.familia_id OR OLD.presentacion_cantidad IS NOT NEW.presentacion_cantidad
+        OR OLD.presentacion_unidad IS NOT NEW.presentacion_unidad OR OLD.presentacion IS NOT NEW.presentacion
+        OR OLD.sabor IS NOT NEW.sabor OR OLD.inventario_minimo IS NOT NEW.inventario_minimo
+        OR OLD.inventario_maximo IS NOT NEW.inventario_maximo OR OLD.es_acceso_rapido IS NOT NEW.es_acceso_rapido
+        OR OLD.activo IS NOT NEW.activo OR OLD.eliminado IS NOT NEW.eliminado)
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_codigos_ins AFTER INSERT ON producto_codigos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_codigos_del AFTER DELETE ON producto_codigos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', OLD.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_codigos_upd AFTER UPDATE ON producto_codigos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_impuestos_ins AFTER INSERT ON producto_impuestos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_impuestos_del AFTER DELETE ON producto_impuestos
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', OLD.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_proveedores_ins AFTER INSERT ON producto_proveedores
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_proveedores_del AFTER DELETE ON producto_proveedores
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', OLD.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_proveedores_upd AFTER UPDATE ON producto_proveedores
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_promociones_cantidad_ins AFTER INSERT ON promociones_cantidad
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_promociones_cantidad_del AFTER DELETE ON promociones_cantidad
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', OLD.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_promociones_cantidad_upd AFTER UPDATE ON promociones_cantidad
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.producto_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_componentes_ins AFTER INSERT ON producto_componentes
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', NEW.paquete_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_producto_componentes_del AFTER DELETE ON producto_componentes
+WHEN (SELECT aplicando FROM sync_estado) = 0
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id, alcance) VALUES ('productos', OLD.paquete_id, 'ficha') ON CONFLICT (tabla, fila_id) DO UPDATE SET alcance = 'ficha';
+END;
+
+CREATE TRIGGER trg_sync_ajustes_ins AFTER INSERT ON ajustes
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND NEW.clave LIKE 'negocio\_%' ESCAPE '\'
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('ajustes', NEW.rowid) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;
+
+CREATE TRIGGER trg_sync_ajustes_upd AFTER UPDATE ON ajustes
+WHEN (SELECT aplicando FROM sync_estado) = 0 AND NEW.clave LIKE 'negocio\_%' ESCAPE '\'
+BEGIN
+    INSERT INTO sync_pendiente (tabla, fila_id) VALUES ('ajustes', NEW.rowid) ON CONFLICT (tabla, fila_id) DO NOTHING;
+END;

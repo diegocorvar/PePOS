@@ -526,6 +526,8 @@ export interface TotalesTicket {
 export interface TicketVista {
   id: number;
   folio: number | null;
+  /** Serie de la caja que lo cobro ('A', 'B'...): el folio es consecutivo por serie ('A-94207') */
+  serie: string;
   aliasEspera: string | null;
   estado: 'abierto' | 'cerrado' | 'cancelado';
   clienteId: number | null;
@@ -546,6 +548,7 @@ export interface TicketEnEspera {
 export interface UltimaVenta {
   ticketId: number;
   folio: number;
+  serie: string;
   totalCentavos: number;
   /** Lo que entrego el cliente en total (efectivo recibido + otros metodos) */
   pagoConCentavos: number;
@@ -556,6 +559,7 @@ export interface VentaDia {
   ticketId: number;
   /** null en tickets cancelados antes de cobrarse */
   folio: number | null;
+  serie: string;
   estado: 'cerrado' | 'cancelado';
   /** Cobro (o cancelacion), hora local */
   fecha: string;
@@ -628,6 +632,7 @@ export interface DetalleVenta {
   ticketId: number;
   /** null en tickets cancelados antes de cobrarse */
   folio: number | null;
+  serie: string;
   estado: 'cerrado' | 'cancelado';
   fecha: string;
   turnoId: number;
@@ -737,6 +742,7 @@ export interface CobroInput {
 export interface CobroResultado {
   ticketId: number;
   folio: number;
+  serie: string;
   totalCentavos: number;
   cambioCentavos: number;
   avisoImpresion: string | null;

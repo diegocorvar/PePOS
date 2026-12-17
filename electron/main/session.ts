@@ -1,23 +1,25 @@
 // Sesion vive en el proceso main: el renderer nunca envia su usuario_id,
 // asi no puede suplantar a otro usuario ni saltarse permisos.
-import os from 'node:os';
 import { sql } from '../db/connection';
 import { ErrorNegocio } from '../db/repositories/comun';
 import { turnoAbierto } from '../db/repositories/turnos';
 import type { ContextoCaja } from '../db/repositories/tickets';
+import { estadoTerminal } from './terminal';
 import type { Caja, Sesion, Turno, Usuario } from '../../src/types/pos';
 
 let usuario: Usuario | null = null;
 let permisos = new Set<string>();
 let caja: Caja | null = null;
 
-/** Caja asignada a esta PC (cajas.nombre_pc = hostname) o la primera activa. */
+/**
+ * Caja de esta PC segun userData/terminal.json (fuera de pos.db). Sin identidad valida NO se abre sesion ni turno:
+ * nunca se cae a "la primera caja activa", porque dos PCs terminarian vendiendo en la misma caja.
+ */
 function resolverCaja(): Caja {
-  const porPc = sql('SELECT id, nombre FROM cajas WHERE nombre_pc = ? AND activo = 1').get(os.hostname()) as
-    | Caja
-    | undefined;
-  const caja = porPc ?? (sql('SELECT id, nombre FROM cajas WHERE activo = 1 ORDER BY id LIMIT 1').get() as Caja | undefined);
-  if (!caja) throw new ErrorNegocio('No hay ninguna caja activa configurada');
+  const { identidad, error } = estadoTerminal();
+  if (!identidad) throw new ErrorNegocio(error ?? 'Esta PC no tiene identidad de terminal');
+  const caja = sql('SELECT id, nombre FROM cajas WHERE id = ? AND activo = 1').get(identidad.cajaId) as Caja | undefined;
+  if (!caja) throw new ErrorNegocio(`La caja ${identidad.cajaId} de esta PC no existe o esta inactiva`);
   return caja;
 }
 

@@ -4,7 +4,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import { migrarAFamilias, migrarAjustes, migrarPresentacionEstructurada } from './migraciones';
+import { migrarAFamilias, migrarAjustes, migrarPresentacionEstructurada, migrarSincronizacion } from './migraciones';
 
 export type DB = Database.Database;
 
@@ -12,8 +12,9 @@ export type DB = Database.Database;
  * Version del esquema que esta app sabe manejar (PRAGMA user_version).
  * v1: productos plano. v2: productos_familia + variantes (presentacion + sabor).
  * v3: presentacion estructurada. v4: tabla ajustes (preferencias del cajon).
+ * v5: sincronizacion multi-caja (ids globales, serie de folios, borrado logico, cola sync_*).
  */
-export const VERSION_ESQUEMA = 4;
+export const VERSION_ESQUEMA = 5;
 
 let instancia: DB | null = null;
 let rutaActual = '';
@@ -130,6 +131,8 @@ function migrar(db: DB, opciones: OpcionesConexion): void {
     if (!tienePresentacion) migrarPresentacionEstructurada(db, opciones.rutaBd);
     const tieneAjustes = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ajustes'").pluck().get();
     if (!tieneAjustes) migrarAjustes(db, opciones.rutaBd);
+    const tieneSync = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_estado'").pluck().get();
+    if (!tieneSync) migrarSincronizacion(db, opciones.rutaBd);
     db.pragma(`user_version = ${VERSION_ESQUEMA}`);
     return;
   }
@@ -138,6 +141,8 @@ function migrar(db: DB, opciones: OpcionesConexion): void {
     db.exec(leerSql(opciones.carpetaSql, 'schema.sql'));
     db.exec(leerSql(opciones.carpetaSql, 'seed.sql'));
     if (opciones.cargarDemo) db.exec(leerSql(opciones.carpetaSql, 'demo.sql'));
+    // Los datos iniciales (semilla y demo) no son cambios del usuario: no van a la cola de sincronizacion
+    db.exec('DELETE FROM sync_pendiente');
     db.pragma(`user_version = ${VERSION_ESQUEMA}`);
   });
   crear();

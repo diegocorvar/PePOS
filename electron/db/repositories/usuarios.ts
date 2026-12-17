@@ -1,6 +1,6 @@
 // Autenticacion (scrypt de node:crypto, sin dependencias nativas extra) y permisos.
 import crypto from 'node:crypto';
-import { sql } from '../connection';
+import { sql, transaccion } from '../connection';
 import { ErrorNegocio } from './comun';
 import type { Usuario } from '../../../src/types/pos';
 
@@ -81,12 +81,14 @@ export function permisosDe(usuarioId: number): string[] {
 }
 
 export function cambiarPassword(usuarioId: number, actual: string, nueva: string): void {
-  const fila = sql('SELECT password_hash FROM usuarios WHERE id = ?').get(usuarioId) as
-    | { password_hash: string }
-    | undefined;
-  if (!fila || !verificarPassword(actual, fila.password_hash)) {
-    throw new ErrorNegocio('La contraseña actual no es correcta');
-  }
-  if (nueva.length < 6) throw new ErrorNegocio('La nueva contraseña debe tener al menos 6 caracteres');
-  sql('UPDATE usuarios SET password_hash = ? WHERE id = ?').run(hashPassword(nueva), usuarioId);
+  transaccion(() => {
+    const fila = sql('SELECT password_hash FROM usuarios WHERE id = ?').get(usuarioId) as
+      | { password_hash: string }
+      | undefined;
+    if (!fila || !verificarPassword(actual, fila.password_hash)) {
+      throw new ErrorNegocio('La contraseña actual no es correcta');
+    }
+    if (nueva.length < 6) throw new ErrorNegocio('La nueva contraseña debe tener al menos 6 caracteres');
+    sql('UPDATE usuarios SET password_hash = ? WHERE id = ?').run(hashPassword(nueva), usuarioId);
+  });
 }

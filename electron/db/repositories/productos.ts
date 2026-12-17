@@ -2,6 +2,7 @@
 // Productos: busqueda en caja, catalogo, alta/edicion y ajustes de inventario.
 // =====================================================================
 import { sql, transaccion, normalizarTexto } from '../connection';
+import { nuevoId } from '../identidad';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import {
@@ -94,7 +95,7 @@ export function buscarProductos(texto: string, limite = 60): ProductoBusqueda[] 
   const resultado: ProductoBusqueda[] = [];
   const porCodigo = sql(
     `${SELECT_BUSQUEDA} WHERE v.activo = 1 AND v.producto_id IN
-       (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)`,
+       (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0)`,
   ).all(limpio) as FilaBusqueda[];
   resultado.push(...porCodigo.map(aBusqueda));
 
@@ -142,7 +143,7 @@ export function buscarCodigoSinCeros(codigo: string): CoincidenciaSinCeros {
     `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
             c.precio_venta_centavos, p.activo
      FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
-     WHERE c.codigo_barras IN (SELECT value FROM json_each(?)) AND p.activo = 1`,
+     WHERE c.codigo_barras IN (SELECT value FROM json_each(?)) AND c.eliminado = 0 AND p.activo = 1`,
   ).all(JSON.stringify(formas)) as FilaCodigoSinCeros[];
   if (filas.length === 0) return { tipo: 'ninguna' };
   if (filas.length > 1) return { tipo: 'varias', total: filas.length };
@@ -182,14 +183,14 @@ export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCor
       `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
               c.precio_venta_centavos, p.activo
        FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
-       WHERE c.codigo_barras = ?`,
+       WHERE c.codigo_barras = ? AND c.eliminado = 0`,
     ).get(anterior) as FilaCodigoSinCeros | undefined;
     if (!fila || fila.producto_id !== input.productoId) {
       throw new ErrorNegocio(`El código ${anterior} ya no pertenece a este producto`);
     }
     if (fila.activo !== 1) throw new ErrorNegocio('El producto está inactivo');
 
-    const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?').pluck().get(nuevo) as
+    const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0').pluck().get(nuevo) as
       | number
       | undefined;
     if (dueno === input.productoId) return { correccion: 'sin_cambios' as const, codigo: nuevo };
@@ -200,9 +201,9 @@ export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCor
       return { correccion: 'reemplazar' as const, codigo: nuevo };
     }
     sql(
-      `INSERT INTO producto_codigos (codigo_barras, descripcion_presentacion, factor_conversion,
-         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, 0, ?)`,
-    ).run(nuevo, fila.descripcion_presentacion, fila.factor_conversion, fila.precio_venta_centavos, input.productoId);
+      `INSERT INTO producto_codigos (id, codigo_barras, descripcion_presentacion, factor_conversion,
+         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+    ).run(nuevoId('producto_codigos'), nuevo, fila.descripcion_presentacion, fila.factor_conversion, fila.precio_venta_centavos, input.productoId);
     return { correccion: 'agregar' as const, codigo: nuevo };
   });
 }
@@ -238,7 +239,7 @@ function variantesDe(familiaIds: number[]): Map<number, VarianteResumen[]> {
             v.precio_venta_centavos, v.stock, p.inventario_minimo, p.activo AS variante_activa
      FROM v_productos_busqueda v
      JOIN productos p ON p.id = v.producto_id
-     WHERE v.familia_id IN (SELECT value FROM json_each(?))
+     WHERE v.familia_id IN (SELECT value FROM json_each(?)) AND v.eliminado = 0
      ORDER BY v.familia_id,
        COALESCE(p.presentacion_unidad, '~'), COALESCE(p.presentacion_cantidad, 0),  -- 250 ml, 500 ml, 1000 ml (no "1000" antes que "250"); texto libre al final
        COALESCE(v.presentacion, '') COLLATE NOCASE, COALESCE(v.sabor, '') COLLATE NOCASE, v.producto_id`,
@@ -291,13 +292,13 @@ const CLAVES_ORDEN: Record<OrdenFamilias, { clave: string; texto: boolean }> = {
 function condicionBusqueda(texto: string, mostrarInactivos: boolean): { where: string; params: unknown[] } {
   const limpio = texto.trim();
   const pats = patrones(limpio);
-  const where: string[] = ['v.producto_id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)'];
+  const where: string[] = ['v.eliminado = 0', 'v.producto_id NOT IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)'];
   const params: unknown[] = [CODIGO_ARTICULO_COMUN];
   if (!mostrarInactivos) where.push('v.activo = 1');
   if (pats.length > 0) {
     where.push(
       `(${condicionPalabras('v.nombre_completo', pats.length)}
-        OR v.producto_id IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?))`,
+        OR v.producto_id IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0))`,
     );
     params.push(...pats, limpio);
   }
@@ -447,7 +448,7 @@ export function listarInventario(filtros: FiltrosFamilias, limite = 300): Listad
   const argsOrden: unknown[] = [];
   const primeroCodigo = limpio === ''
     ? ''
-    : `(v.producto_id IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?)) DESC, `;
+    : `(v.producto_id IN (SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0)) DESC, `;
   if (limpio !== '') argsOrden.push(limpio);
   const orden = `${primeroCodigo}(${clave} IS NULL), ${clave}${texto ? ' COLLATE NOCASE' : ''} ${dir}, v.nombre_completo COLLATE NOCASE, p.id`;
   const desde = `FROM productos p
@@ -549,7 +550,7 @@ export function obtenerProducto(id: number): ProductoDetalle {
 
   const codigos = sql(
     `SELECT id, codigo_barras, descripcion_presentacion, factor_conversion, precio_venta_centavos, es_principal
-     FROM producto_codigos WHERE producto_id = ? ORDER BY es_principal DESC, id`,
+     FROM producto_codigos WHERE producto_id = ? AND eliminado = 0 ORDER BY es_principal DESC, id`,
   ).all(id) as {
     id: number;
     codigo_barras: string;
@@ -643,7 +644,8 @@ function crearEnCatalogo(tabla: 'marcas' | 'departamentos', nombre: string): Opc
       if (existente.activo !== 1) sql(`UPDATE ${tabla} SET activo = 1 WHERE id = ?`).run(existente.id);
       return { id: existente.id, nombre: existente.nombre };
     }
-    const id = Number(sql(`INSERT INTO ${tabla} (nombre) VALUES (?)`).run(limpio).lastInsertRowid);
+    const id = nuevoId(tabla);
+    sql(`INSERT INTO ${tabla} (id, nombre) VALUES (?, ?)`).run(id, limpio);
     return { id, nombre: limpio };
   });
 }
@@ -653,7 +655,7 @@ export const crearDepartamento = (nombre: string): OpcionCatalogo => crearEnCata
 
 function validarCatalogoId(tabla: 'marcas' | 'departamentos', id: number | null, campo: string): void {
   if (id === null) return;
-  if (sql(`SELECT 1 FROM ${tabla} WHERE id = ?`).pluck().get(id) === undefined) throw new ErrorNegocio(`${campo} invalida`);
+  if (sql(`SELECT 1 FROM ${tabla} WHERE id = ? AND eliminado = 0`).pluck().get(id) === undefined) throw new ErrorNegocio(`${campo} invalida`);
 }
 
 function validarEntero(n: number, campo: string): void {
@@ -744,7 +746,7 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
     validarCatalogoId('marcas', input.marcaId, 'Marca');
     validarCatalogoId('departamentos', input.departamentoId, 'Departamento');
     for (const c of codigos) {
-      const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?').pluck().get(c.codigoBarras) as
+      const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0').pluck().get(c.codigoBarras) as
         | number
         | undefined;
       if (dueno !== undefined && dueno !== input.id) {
@@ -756,21 +758,20 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
     const familia = [nombre, input.marcaId, input.departamentoId, input.tipoVenta, input.unidadMedidaId, controla];
     let familiaId: number;
     if (input.id) {
-      const actual = sql('SELECT familia_id FROM productos WHERE id = ?').pluck().get(input.id) as number | undefined;
+      const actual = sql('SELECT familia_id FROM productos WHERE id = ? AND eliminado = 0').pluck().get(input.id) as number | undefined;
       if (actual === undefined) throw new ErrorNegocio('Producto no encontrado');
       familiaId = actual;
     } else if (input.familiaId) {
-      if (sql('SELECT 1 FROM productos_familia WHERE id = ?').pluck().get(input.familiaId) === undefined) {
+      if (sql('SELECT 1 FROM productos_familia WHERE id = ? AND eliminado = 0').pluck().get(input.familiaId) === undefined) {
         throw new ErrorNegocio('El producto base ya no existe');
       }
       familiaId = input.familiaId;
     } else {
-      familiaId = Number(
-        sql(
-          `INSERT INTO productos_familia (nombre, marca_id, departamento_id, tipo_venta, unidad_medida_id, controla_inventario)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        ).run(...familia).lastInsertRowid,
-      );
+      familiaId = nuevoId('productos_familia');
+      sql(
+        `INSERT INTO productos_familia (id, nombre, marca_id, departamento_id, tipo_venta, unidad_medida_id, controla_inventario)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(familiaId, ...familia);
     }
     sql(
       `UPDATE productos_familia SET nombre = ?, marca_id = ?, departamento_id = ?, tipo_venta = ?,
@@ -781,7 +782,7 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
     const repetida = sql(
       `SELECT id FROM productos
        WHERE familia_id = ? AND COALESCE(lower(presentacion), '') = COALESCE(lower(?), '')
-         AND COALESCE(lower(sabor), '') = COALESCE(lower(?), '') AND id IS NOT ?`,
+         AND COALESCE(lower(sabor), '') = COALESCE(lower(?), '') AND id IS NOT ? AND eliminado = 0`,
     )
       .pluck()
       .get(familiaId, presentacion, sabor, input.id ?? null) as number | undefined;
@@ -813,45 +814,76 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
       ).run(...variante, input.id);
       productoId = input.id;
     } else {
-      productoId = Number(
-        sql(
-          `INSERT INTO productos (presentacion_cantidad, presentacion_unidad, presentacion, sabor, precio_costo_centavos,
-             precio_venta_centavos, precio_mayoreo_centavos, cantidad_mayoreo, inventario_minimo, es_acceso_rapido,
-             activo, familia_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).run(...variante, familiaId).lastInsertRowid,
-      );
+      productoId = nuevoId('productos');
+      sql(
+        `INSERT INTO productos (id, presentacion_cantidad, presentacion_unidad, presentacion, sabor, precio_costo_centavos,
+           precio_venta_centavos, precio_mayoreo_centavos, cantidad_mayoreo, inventario_minimo, es_acceso_rapido,
+           activo, familia_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(productoId, ...variante, familiaId);
     }
 
     // El producto base queda activo solo si le queda alguna variante activa (el check "Activo" de la ficha tambien reactiva)
     sincronizarActivoFamilia(familiaId);
 
-    // 4. Codigos: se actualizan los existentes, se insertan nuevos y se borran los retirados
-    const actuales = sql('SELECT id FROM producto_codigos WHERE producto_id = ?').pluck().all(productoId) as number[];
-    const conservados = new Set(codigos.filter((c) => c.id).map((c) => c.id as number));
-    for (const idCodigo of actuales) {
-      if (!conservados.has(idCodigo)) sql('DELETE FROM producto_codigos WHERE id = ?').run(idCodigo);
+    // 4. Codigos: se actualizan los existentes, se insertan nuevos y los retirados quedan como lapida (borrado logico:
+    //    el historial de ventas conserva su codigo_id y el codigo puede volver a darse de alta en otro producto)
+    //    Solo se escribe lo que cambio: guardar la ficha por un cambio de precio no debe marcar el producto como "ficha"
+    //    en la cola de sincronizacion (los triggers ven cualquier UPDATE/DELETE de los hijos).
+    interface FilaCodigoActual {
+      id: number;
+      codigo_barras: string;
+      descripcion_presentacion: string | null;
+      factor_conversion: number;
+      precio_venta_centavos: number | null;
+      es_principal: number;
     }
-    sql('UPDATE producto_codigos SET es_principal = 0 WHERE producto_id = ?').run(productoId);
+    const actuales = sql(
+      `SELECT id, codigo_barras, descripcion_presentacion, factor_conversion, precio_venta_centavos, es_principal
+       FROM producto_codigos WHERE producto_id = ? AND eliminado = 0`,
+    ).all(productoId) as FilaCodigoActual[];
+    const porId = new Map(actuales.map((f) => [f.id, f]));
+    const conservados = new Set(codigos.filter((c) => c.id && porId.has(c.id)).map((c) => c.id as number));
+    for (const f of actuales) {
+      if (!conservados.has(f.id)) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(f.id);
+    }
+    // Primero se quita la marca de principal a quien la pierde (el indice unico parcial admite un solo principal)
     for (const c of codigos) {
-      const params = [c.codigoBarras, textoONulo(c.descripcionPresentacion), c.factorConversion, c.precioVentaCentavos];
-      if (c.id && actuales.includes(c.id)) {
-        sql(
-          `UPDATE producto_codigos SET codigo_barras = ?, descripcion_presentacion = ?, factor_conversion = ?,
-             precio_venta_centavos = ?, es_principal = ? WHERE id = ?`,
-        ).run(...params, c.esPrincipal ? 1 : 0, c.id);
+      const f = c.id ? porId.get(c.id) : undefined;
+      if (f && f.es_principal === 1 && !c.esPrincipal) sql('UPDATE producto_codigos SET es_principal = 0 WHERE id = ?').run(f.id);
+    }
+    for (const c of codigos) {
+      const descripcion = textoONulo(c.descripcionPresentacion);
+      const f = c.id ? porId.get(c.id) : undefined;
+      if (f) {
+        const igual =
+          f.codigo_barras === c.codigoBarras &&
+          f.descripcion_presentacion === descripcion &&
+          f.factor_conversion === c.factorConversion &&
+          f.precio_venta_centavos === c.precioVentaCentavos &&
+          f.es_principal === (c.esPrincipal ? 1 : 0);
+        if (!igual) {
+          sql(
+            `UPDATE producto_codigos SET codigo_barras = ?, descripcion_presentacion = ?, factor_conversion = ?,
+               precio_venta_centavos = ?, es_principal = ? WHERE id = ?`,
+          ).run(c.codigoBarras, descripcion, c.factorConversion, c.precioVentaCentavos, c.esPrincipal ? 1 : 0, f.id);
+        }
       } else {
         sql(
-          `INSERT INTO producto_codigos (codigo_barras, descripcion_presentacion, factor_conversion,
-             precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, ?)`,
-        ).run(...params, c.esPrincipal ? 1 : 0, productoId);
+          `INSERT INTO producto_codigos (id, codigo_barras, descripcion_presentacion, factor_conversion,
+             precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).run(nuevoId('producto_codigos'), c.codigoBarras, descripcion, c.factorConversion, c.precioVentaCentavos, c.esPrincipal ? 1 : 0, productoId);
       }
     }
 
-    // 5. Impuestos de la variante
-    sql('DELETE FROM producto_impuestos WHERE producto_id = ?').run(productoId);
-    for (const impuestoId of new Set(input.impuestoIds)) {
-      sql('INSERT INTO producto_impuestos (producto_id, impuesto_id) VALUES (?, ?)').run(productoId, impuestoId);
+    // 5. Impuestos de la variante (solo la diferencia)
+    const impuestosActuales = new Set(sql('SELECT impuesto_id FROM producto_impuestos WHERE producto_id = ?').pluck().all(productoId) as number[]);
+    const impuestosDeseados = new Set(input.impuestoIds);
+    for (const impuestoId of impuestosActuales) {
+      if (!impuestosDeseados.has(impuestoId)) sql('DELETE FROM producto_impuestos WHERE producto_id = ? AND impuesto_id = ?').run(productoId, impuestoId);
+    }
+    for (const impuestoId of impuestosDeseados) {
+      if (!impuestosActuales.has(impuestoId)) sql('INSERT INTO producto_impuestos (producto_id, impuesto_id) VALUES (?, ?)').run(productoId, impuestoId);
     }
 
     // 6. Nuevo Sabor: mismos proveedores y ultimo costo que la variante de origen.
@@ -909,7 +941,10 @@ function referenciasDe(ids: number[]): Referencias {
   const movimientos = sql('SELECT COUNT(*) FROM historial_inventario WHERE producto_id IN (SELECT value FROM json_each(?))')
     .pluck()
     .get(json) as number;
-  const combos = sql('SELECT COUNT(*) FROM producto_componentes WHERE componente_id IN (SELECT value FROM json_each(?))')
+  const combos = sql(
+    `SELECT COUNT(*) FROM producto_componentes c JOIN productos p ON p.id = c.paquete_id
+     WHERE c.componente_id IN (SELECT value FROM json_each(?)) AND p.eliminado = 0`,
+  )
     .pluck()
     .get(json) as number;
   return { ventas, movimientos, combos };
@@ -925,7 +960,7 @@ function sincronizarActivoFamilia(familiaId: number): void {
 }
 
 function idsVariantes(familiaId: number): number[] {
-  return sql('SELECT id FROM productos WHERE familia_id = ?').pluck().all(familiaId) as number[];
+  return sql('SELECT id FROM productos WHERE familia_id = ? AND eliminado = 0').pluck().all(familiaId) as number[];
 }
 
 const SIN_ARTICULO_COMUN = 'El articulo comun no se puede eliminar';
@@ -933,7 +968,7 @@ const SIN_ARTICULO_COMUN = 'El articulo comun no se puede eliminar';
 function esArticuloComun(productoIds: number[]): boolean {
   return (
     sql(
-      `SELECT 1 FROM producto_codigos WHERE codigo_barras = ? AND producto_id IN (SELECT value FROM json_each(?))`,
+      `SELECT 1 FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0 AND producto_id IN (SELECT value FROM json_each(?))`,
     )
       .pluck()
       .get(CODIGO_ARTICULO_COMUN, JSON.stringify(productoIds)) !== undefined
@@ -941,21 +976,43 @@ function esArticuloComun(productoIds: number[]): boolean {
 }
 
 /**
- * Elimina una variante. Sin historial se borra fisicamente (sus codigos, impuestos, proveedores y promociones
- * caen en cascada) y, si era la ultima de su producto base, tambien se borra el producto base. Con historial no
- * se toca la base: avisa (`requiere_desactivar`) y solo desactiva cuando se confirma (`forzarDesactivar`).
+ * Borrado LOGICO de variantes (`eliminado = 1`, `activo = 0`): queda una lapida que viaja a las demas cajas, nunca un
+ * DELETE (otra caja pudo vender el producto sin conexion, y su venta romperia la llave foranea). Los codigos quedan
+ * como lapida (se pueden volver a dar de alta en otro producto) y se descartan sus hijos de conjunto (impuestos,
+ * proveedores, promociones y componentes como paquete).
+ */
+function eliminarLogicoVariantes(ids: number[]): void {
+  const json = JSON.stringify(ids);
+  sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE producto_id IN (SELECT value FROM json_each(?))').run(json);
+  sql('DELETE FROM producto_impuestos WHERE producto_id IN (SELECT value FROM json_each(?))').run(json);
+  sql('DELETE FROM producto_proveedores WHERE producto_id IN (SELECT value FROM json_each(?))').run(json);
+  sql('DELETE FROM promociones_cantidad WHERE producto_id IN (SELECT value FROM json_each(?))').run(json);
+  sql('DELETE FROM producto_componentes WHERE paquete_id IN (SELECT value FROM json_each(?))').run(json);
+  sql('UPDATE productos SET eliminado = 1, activo = 0, es_acceso_rapido = 0 WHERE id IN (SELECT value FROM json_each(?))').run(json);
+}
+
+/** Lapida de un producto base (sin variantes vigentes). */
+function eliminarLogicoFamilia(familiaId: number): void {
+  sql('UPDATE productos_familia SET eliminado = 1, activo = 0 WHERE id = ?').run(familiaId);
+}
+
+/**
+ * Elimina una variante. Sin historial queda como lapida (ver eliminarLogicoVariantes) y, si era la ultima de su
+ * producto base, tambien el producto base. Con historial no se toca la base: avisa (`requiere_desactivar`) y solo
+ * desactiva cuando se confirma (`forzarDesactivar`).
  */
 export function eliminarVariante(productoId: number, forzarDesactivar = false): ResultadoEliminar {
   return transaccion(() => {
-    const familiaId = sql('SELECT familia_id FROM productos WHERE id = ?').pluck().get(productoId) as number | undefined;
+    const familiaId = sql('SELECT familia_id FROM productos WHERE id = ? AND eliminado = 0').pluck().get(productoId) as number | undefined;
     if (familiaId === undefined) throw new ErrorNegocio('El producto ya no existe');
     if (esArticuloComun([productoId])) throw new ErrorNegocio(SIN_ARTICULO_COMUN);
 
     const refs = referenciasDe([productoId]);
     if (refs.ventas + refs.movimientos + refs.combos === 0) {
-      sql('DELETE FROM productos WHERE id = ?').run(productoId);
-      const quedan = sql('SELECT COUNT(*) FROM productos WHERE familia_id = ?').pluck().get(familiaId) as number;
-      if (quedan === 0) sql('DELETE FROM productos_familia WHERE id = ?').run(familiaId);
+      eliminarLogicoVariantes([productoId]);
+      const quedan = idsVariantes(familiaId).length;
+      if (quedan === 0) eliminarLogicoFamilia(familiaId);
+      else sincronizarActivoFamilia(familiaId);
       return { resultado: 'eliminado', familiaEliminada: quedan === 0 };
     }
     if (!forzarDesactivar) return { resultado: 'requiere_desactivar', ...refs };
@@ -969,7 +1026,7 @@ export function eliminarVariante(productoId: number, forzarDesactivar = false): 
 /** Elimina un producto base con todas sus variantes; si alguna tiene historial se ofrece desactivar toda la familia. */
 export function eliminarFamilia(familiaId: number, forzarDesactivar = false): ResultadoEliminar {
   return transaccion(() => {
-    if (sql('SELECT 1 FROM productos_familia WHERE id = ?').pluck().get(familiaId) === undefined) {
+    if (sql('SELECT 1 FROM productos_familia WHERE id = ? AND eliminado = 0').pluck().get(familiaId) === undefined) {
       throw new ErrorNegocio('El producto ya no existe');
     }
     const variantes = idsVariantes(familiaId);
@@ -977,12 +1034,13 @@ export function eliminarFamilia(familiaId: number, forzarDesactivar = false): Re
 
     const refs = referenciasDe(variantes);
     if (refs.ventas + refs.movimientos + refs.combos === 0) {
-      sql('DELETE FROM productos_familia WHERE id = ?').run(familiaId);
+      eliminarLogicoVariantes(variantes);
+      eliminarLogicoFamilia(familiaId);
       return { resultado: 'eliminado', familiaEliminada: true };
     }
     if (!forzarDesactivar) return { resultado: 'requiere_desactivar', ...refs };
 
-    sql('UPDATE productos SET activo = 0 WHERE familia_id = ?').run(familiaId);
+    sql('UPDATE productos SET activo = 0 WHERE familia_id = ? AND eliminado = 0').run(familiaId);
     sql('UPDATE productos_familia SET activo = 0 WHERE id = ?').run(familiaId);
     return { resultado: 'desactivado' };
   });
@@ -991,7 +1049,7 @@ export function eliminarFamilia(familiaId: number, forzarDesactivar = false): Re
 /** Vuelve a habilitar una variante (y su producto base) para que aparezca en caja y en el buscador. */
 export function reactivarProducto(productoId: number): ProductoDetalle {
   transaccion(() => {
-    const familiaId = sql('SELECT familia_id FROM productos WHERE id = ?').pluck().get(productoId) as number | undefined;
+    const familiaId = sql('SELECT familia_id FROM productos WHERE id = ? AND eliminado = 0').pluck().get(productoId) as number | undefined;
     if (familiaId === undefined) throw new ErrorNegocio('El producto ya no existe');
     sql('UPDATE productos SET activo = 1 WHERE id = ?').run(productoId);
     sincronizarActivoFamilia(familiaId);
@@ -1012,7 +1070,8 @@ export function familiasDestino(): FamiliaDestino[] {
      LEFT JOIN marcas m         ON m.id = f.marca_id
      LEFT JOIN departamentos d  ON d.id = f.departamento_id
      JOIN unidades_medida u     ON u.id = f.unidad_medida_id
-     WHERE f.id NOT IN (SELECT p.familia_id FROM productos p JOIN producto_codigos c ON c.producto_id = p.id
+     WHERE f.eliminado = 0
+       AND f.id NOT IN (SELECT p.familia_id FROM productos p JOIN producto_codigos c ON c.producto_id = p.id
                         WHERE c.codigo_barras = ?)
      ORDER BY ${NOMBRE_FAMILIA} COLLATE NOCASE, f.id`,
   ).all(CODIGO_ARTICULO_COMUN) as {
@@ -1027,7 +1086,7 @@ export function familiasDestino(): FamiliaDestino[] {
     activo: number;
   }[];
   const variantes = sql(
-    `SELECT familia_id, presentacion, sabor, activo FROM productos
+    `SELECT familia_id, presentacion, sabor, activo FROM productos WHERE eliminado = 0
      ORDER BY familia_id, COALESCE(presentacion_unidad, '~'), COALESCE(presentacion_cantidad, 0),
        COALESCE(presentacion, '') COLLATE NOCASE, COALESCE(sabor, '') COLLATE NOCASE, id`,
   ).all() as { familia_id: number; presentacion: string | null; sabor: string | null; activo: number }[];
@@ -1053,7 +1112,9 @@ export function familiasDestino(): FamiliaDestino[] {
 
 /**
  * Cambia de familia una variante sin tocar su id: codigos, precios, existencia, impuestos, proveedores,
- * tickets y kardex siguen colgando del mismo producto. La familia de origen se borra si queda vacia.
+ * tickets y kardex siguen colgando del mismo producto. La familia de origen queda como lapida (`eliminado = 1`)
+ * si se queda vacia: nunca un DELETE, porque otra caja puede estar editandola sin conexion (el servidor la
+ * revive si alla le llega una variante). Una familia lapida no es destino valido.
  */
 export function moverAFamilia(input: MoverAFamiliaInput): ResultadoMover {
   const pres = resolverPresentacion({
@@ -1063,14 +1124,14 @@ export function moverAFamilia(input: MoverAFamiliaInput): ResultadoMover {
   });
   const sabor = textoONulo(input.sabor);
   const familiaOrigenEliminada = transaccion(() => {
-    const p = sql('SELECT familia_id, inventario_actual, tipo_venta FROM v_productos WHERE id = ?').get(input.productoId) as
+    const p = sql('SELECT familia_id, inventario_actual, tipo_venta FROM v_productos WHERE id = ? AND eliminado = 0').get(input.productoId) as
       | { familia_id: number; inventario_actual: number; tipo_venta: TipoVenta }
       | undefined;
     if (!p) throw new ErrorNegocio('El producto ya no existe');
     if (esArticuloComun([input.productoId])) throw new ErrorNegocio('El articulo comun no se puede mover');
     const destino = sql(
       `SELECT f.tipo_venta, u.clave AS unidad_clave, u.permite_decimales
-       FROM productos_familia f JOIN unidades_medida u ON u.id = f.unidad_medida_id WHERE f.id = ?`,
+       FROM productos_familia f JOIN unidades_medida u ON u.id = f.unidad_medida_id WHERE f.id = ? AND f.eliminado = 0`,
     ).get(input.familiaDestinoId) as { tipo_venta: TipoVenta; unidad_clave: string; permite_decimales: number } | undefined;
     if (!destino) throw new ErrorNegocio('La familia destino ya no existe');
     if (input.familiaDestinoId === p.familia_id) throw new ErrorNegocio('El producto ya pertenece a esa familia');
@@ -1084,7 +1145,7 @@ export function moverAFamilia(input: MoverAFamiliaInput): ResultadoMover {
 
     const repetida = sql(
       `SELECT v.nombre_completo FROM productos p JOIN v_productos_busqueda v ON v.producto_id = p.id
-       WHERE p.familia_id = ? AND COALESCE(lower(p.presentacion), '') = COALESCE(lower(?), '')
+       WHERE p.familia_id = ? AND p.eliminado = 0 AND COALESCE(lower(p.presentacion), '') = COALESCE(lower(?), '')
          AND COALESCE(lower(p.sabor), '') = COALESCE(lower(?), '')`,
     )
       .pluck()
@@ -1101,7 +1162,7 @@ export function moverAFamilia(input: MoverAFamiliaInput): ResultadoMover {
     // Activa la familia destino si la variante que llega esta activa
     sincronizarActivoFamilia(input.familiaDestinoId);
     const quedan = idsVariantes(p.familia_id).length;
-    if (quedan === 0) sql('DELETE FROM productos_familia WHERE id = ?').run(p.familia_id);
+    if (quedan === 0) eliminarLogicoFamilia(p.familia_id);
     else sincronizarActivoFamilia(p.familia_id);
     return quedan === 0;
   });
@@ -1183,6 +1244,7 @@ export function ajustarInventario(
       tipo: 'ajuste_manual',
       cantidad: diferencia,
       nota: textoONulo(nota) ?? 'Ajuste manual',
+      conteo: redondear6(nuevaExistencia),
     });
   });
   return obtenerProducto(productoId);

@@ -9,11 +9,12 @@
 //    que al cerrar los pagos cuadren exactamente con el total.
 // =====================================================================
 import { sql, transaccion } from '../connection';
+import { nuevoId, serieActual } from '../identidad';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import { buscarCodigoSinCeros, productoBusquedaPorId } from './productos';
 import { saldoCliente } from './clientes';
-import { formatoMoneda } from '../../../src/utils/format';
+import { formatoFolio, formatoMoneda } from '../../../src/utils/format';
 import type {
   CobroInput,
   LineaTicket,
@@ -123,6 +124,7 @@ export function calcularPrecio(p: FilaProducto, codigo: FilaCodigo | null, canti
 interface FilaTicket {
   id: number;
   folio: number | null;
+  serie: string;
   turno_id: number;
   alias_espera: string | null;
   estado: 'abierto' | 'cerrado' | 'cancelado';
@@ -132,7 +134,7 @@ interface FilaTicket {
 
 function filaTicket(id: number): FilaTicket {
   const t = sql(
-    'SELECT id, folio, turno_id, alias_espera, estado, cliente_id, creado_en FROM tickets WHERE id = ?',
+    'SELECT id, folio, serie, turno_id, alias_espera, estado, cliente_id, creado_en FROM tickets WHERE id = ?',
   ).get(id) as FilaTicket | undefined;
   if (!t) throw new ErrorNegocio('Ticket no encontrado');
   return t;
@@ -216,6 +218,7 @@ export function obtenerTicket(ticketId: number): TicketVista {
   return {
     id: t.id,
     folio: t.folio,
+    serie: t.serie,
     aliasEspera: t.alias_espera,
     estado: t.estado,
     clienteId: t.cliente_id,
@@ -255,13 +258,14 @@ export function ultimoTicketCerrado(turnoId: number): number | null {
 export function ultimaVenta(turnoId: number): UltimaVenta | null {
   const id = ultimoTicketCerrado(turnoId);
   if (id === null) return null;
-  const t = sql('SELECT folio FROM tickets WHERE id = ?').get(id) as { folio: number };
+  const t = sql('SELECT folio, serie FROM tickets WHERE id = ?').get(id) as { folio: number; serie: string };
   const pagos = sql(
     'SELECT monto_centavos, monto_recibido_centavos, cambio_centavos FROM v_ticket_pagos WHERE ticket_id = ?',
   ).all(id) as { monto_centavos: number; monto_recibido_centavos: number | null; cambio_centavos: number }[];
   return {
     ticketId: id,
     folio: t.folio,
+    serie: t.serie,
     totalCentavos: totalesTicket(id).totalCentavos,
     pagoConCentavos: pagos.reduce((s, p) => s + (p.monto_recibido_centavos ?? p.monto_centavos), 0),
     cambioCentavos: pagos.reduce((s, p) => s + p.cambio_centavos, 0),
@@ -279,7 +283,9 @@ function ticketEditable(ticketId: number, ctx: ContextoCaja): FilaTicket {
 }
 
 function crearTicket(ctx: ContextoCaja): number {
-  return Number(sql('INSERT INTO tickets (turno_id, cajero_id) VALUES (?, ?)').run(ctx.turnoId, ctx.usuarioId).lastInsertRowid);
+  const id = nuevoId('tickets');
+  sql('INSERT INTO tickets (id, serie, turno_id, cajero_id) VALUES (?, ?, ?, ?)').run(id, serieActual(), ctx.turnoId, ctx.usuarioId);
+  return id;
 }
 
 function validarCantidad(p: FilaProducto, cantidadBase: number): void {
@@ -330,23 +336,23 @@ function agregarLinea(ticketId: number, p: FilaProducto, codigo: FilaCodigo | nu
   }
 
   const precio = calcularPrecio(p, codigo, cantidad);
-  const lineaId = Number(
-    sql(
-      `INSERT INTO ticket_detalles (ticket_id, producto_id, codigo_id, promocion_id, descripcion_snapshot, cantidad,
-         precio_costo_centavos, precio_unitario_centavos, descuento_centavos, tipo_precio_aplicado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      ticketId,
-      p.id,
-      codigo?.id ?? null,
-      precio.promocionId,
-      p.nombre_completo,
-      cantidad,
-      p.precio_costo_centavos,
-      precio.precioUnitario,
-      precio.descuento,
-      precio.tipo,
-    ).lastInsertRowid,
+  const lineaId = nuevoId('ticket_detalles');
+  sql(
+    `INSERT INTO ticket_detalles (id, ticket_id, producto_id, codigo_id, promocion_id, descripcion_snapshot, cantidad,
+       precio_costo_centavos, precio_unitario_centavos, descuento_centavos, tipo_precio_aplicado)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    lineaId,
+    ticketId,
+    p.id,
+    codigo?.id ?? null,
+    precio.promocionId,
+    p.nombre_completo,
+    cantidad,
+    p.precio_costo_centavos,
+    precio.precioUnitario,
+    precio.descuento,
+    precio.tipo,
   );
   // Snapshot de impuestos vigentes del producto
   sql(
@@ -368,7 +374,7 @@ export function agregarPorCodigo(
   const codigo = sql(
     `SELECT c.id, c.producto_id, c.factor_conversion, c.precio_venta_centavos
      FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
-     WHERE c.codigo_barras = ? AND p.activo = 1`,
+     WHERE c.codigo_barras = ? AND c.eliminado = 0 AND p.activo = 1`,
   ).get(codigoLimpio) as FilaCodigo | undefined;
   if (!codigo) {
     // Respaldo solo si no hubo coincidencia exacta: el mismo codigo con otros ceros a la izquierda
@@ -404,7 +410,7 @@ export function agregarProducto(
   // Se usa el codigo principal (si es de factor 1) para que acumule con lo escaneado
   const principal = sql(
     `SELECT id, producto_id, factor_conversion, precio_venta_centavos FROM producto_codigos
-     WHERE producto_id = ? AND es_principal = 1 AND factor_conversion = 1`,
+     WHERE producto_id = ? AND es_principal = 1 AND eliminado = 0 AND factor_conversion = 1`,
   ).get(productoId) as FilaCodigo | undefined;
 
   return transaccion(() => {
@@ -482,24 +488,16 @@ export function alternarMayoreo(lineaId: number, ctx: ContextoCaja): TicketVista
   });
 }
 
-/** Producto interno oculto que respalda las lineas de articulo comun. */
+/**
+ * Producto interno oculto que respalda las lineas de articulo comun. Viene sembrado en la base (id reservado -1 en
+ * bases nuevas; las migradas conservan el suyo): una terminal NUNCA lo crea al vuelo, porque con otro id chocaria
+ * con el de las demas cajas al sincronizar.
+ */
 function productoArticuloComun(): FilaProducto {
-  let id = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ?').pluck().get(CODIGO_ARTICULO_COMUN) as
+  const id = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0').pluck().get(CODIGO_ARTICULO_COMUN) as
     | number
     | undefined;
-  if (id === undefined) {
-    const familiaId = Number(
-      sql(
-        `INSERT INTO productos_familia (nombre, tipo_venta, unidad_medida_id, controla_inventario, activo)
-         VALUES ('Articulo comun', 'unidad', (SELECT id FROM unidades_medida WHERE clave = 'PZA'), 0, 0)`,
-      ).run().lastInsertRowid,
-    );
-    id = Number(sql('INSERT INTO productos (familia_id, activo) VALUES (?, 0)').run(familiaId).lastInsertRowid);
-    sql(
-      `INSERT INTO producto_codigos (producto_id, codigo_barras, descripcion_presentacion, es_principal)
-       VALUES (?, ?, 'Pieza', 1)`,
-    ).run(id, CODIGO_ARTICULO_COMUN);
-  }
+  if (id === undefined) throw new ErrorNegocio('Falta el producto interno del articulo comun en la base de datos');
   return producto(id);
 }
 
@@ -520,13 +518,12 @@ export function agregarArticuloComun(
     const p = productoArticuloComun();
     const id = ticketId ?? crearTicket(ctx);
     ticketEditable(id, ctx);
-    const lineaId = Number(
-      sql(
-        `INSERT INTO ticket_detalles (ticket_id, producto_id, descripcion_snapshot, cantidad,
-           precio_costo_centavos, precio_unitario_centavos, descuento_centavos, tipo_precio_aplicado)
-         VALUES (?, ?, ?, ?, 0, ?, 0, 'manual')`,
-      ).run(id, p.id, texto, redondear6(cantidad), precioCentavos).lastInsertRowid,
-    );
+    const lineaId = nuevoId('ticket_detalles');
+    sql(
+      `INSERT INTO ticket_detalles (id, ticket_id, producto_id, descripcion_snapshot, cantidad,
+         precio_costo_centavos, precio_unitario_centavos, descuento_centavos, tipo_precio_aplicado)
+       VALUES (?, ?, ?, ?, ?, 0, ?, 0, 'manual')`,
+    ).run(lineaId, id, p.id, texto, redondear6(cantidad), precioCentavos);
     return { tipo: 'agregado' as const, ticket: obtenerTicket(id), lineaId };
   });
 }
@@ -594,7 +591,7 @@ const METODOS: MetodoPago[] = ['efectivo', 'tarjeta', 'transferencia', 'credito'
 export function cobrarTicket(
   input: Omit<CobroInput, 'imprimir'>,
   ctx: ContextoCaja,
-): { ticketId: number; folio: number; totalCentavos: number; cambioCentavos: number } {
+): { ticketId: number; folio: number; serie: string; totalCentavos: number; cambioCentavos: number } {
   // Validacion de forma (antes de abrir la transaccion)
   if (!Array.isArray(input.pagos) || input.pagos.length === 0) throw new ErrorNegocio('Captura al menos un pago');
   const pagos = input.pagos.filter((p) => p.montoCentavos > 0);
@@ -662,13 +659,20 @@ export function cobrarTicket(
     sql('DELETE FROM ticket_pagos WHERE ticket_id = ?').run(t.id);
     for (const p of pagos) {
       sql(
-        `INSERT INTO ticket_pagos (ticket_id, metodo, monto_centavos, monto_recibido_centavos, referencia)
-         VALUES (?, ?, ?, ?, ?)`,
-      ).run(t.id, p.metodo, p.montoCentavos, p.metodo === 'efectivo' ? (p.recibidoCentavos ?? null) : null, textoONulo(p.referencia));
+        `INSERT INTO ticket_pagos (id, ticket_id, metodo, monto_centavos, monto_recibido_centavos, referencia)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(
+        nuevoId('ticket_pagos'),
+        t.id,
+        p.metodo,
+        p.montoCentavos,
+        p.metodo === 'efectivo' ? (p.recibidoCentavos ?? null) : null,
+        textoONulo(p.referencia),
+      );
     }
 
-    // 5. Cierre con folio consecutivo (trg_ticket_cierre_cuadra revalida el cuadre)
-    const folio = ((sql('SELECT MAX(folio) FROM tickets').pluck().get() as number | null) ?? 0) + 1;
+    // 5. Cierre con folio consecutivo DENTRO de la serie del ticket (la de la caja que lo creo); trg_ticket_cierre_cuadra revalida el cuadre
+    const folio = ((sql('SELECT MAX(folio) FROM tickets WHERE serie = ?').pluck().get(t.serie) as number | null) ?? 0) + 1;
     sql(
       `UPDATE tickets SET estado = 'cerrado', folio = ?, cerrado_en = datetime('now','localtime')
        WHERE id = ? AND estado = 'abierto'`,
@@ -704,13 +708,13 @@ export function cobrarTicket(
         tipo: 'venta',
         cantidad: -cantidad,
         ticketId: t.id,
-        nota: `Venta folio ${folio}`,
+        nota: `Venta folio ${formatoFolio(t.serie, folio)}`,
       });
     }
 
     const efectivo = pagos.find((p) => p.metodo === 'efectivo');
     const cambio = efectivo?.recibidoCentavos !== undefined ? efectivo.recibidoCentavos - efectivo.montoCentavos : 0;
-    return { ticketId: t.id, folio, totalCentavos: total, cambioCentavos: cambio };
+    return { ticketId: t.id, folio, serie: t.serie, totalCentavos: total, cambioCentavos: cambio };
   });
 }
 
@@ -719,6 +723,7 @@ export function cobrarTicket(
 // ---------------------------------------------------------------------
 export interface TicketImpresion {
   folio: number | null;
+  serie: string;
   fecha: string;
   cajero: string;
   cliente: string | null;
@@ -757,6 +762,7 @@ export function datosImpresion(ticketId: number): TicketImpresion {
 
   return {
     folio: vista.folio,
+    serie: vista.serie,
     fecha: cab.fecha,
     cajero: cab.cajero,
     cliente: cab.cliente,

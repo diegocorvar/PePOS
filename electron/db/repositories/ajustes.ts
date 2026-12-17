@@ -1,7 +1,22 @@
-// Preferencias de la tienda guardadas en SQLite (tabla ajustes): van incluidas en los respaldos.
+// Preferencias guardadas en SQLite (tabla ajustes): van incluidas en los respaldos.
+//
+// Dos clases de claves (la sincronizacion multi-caja solo captura la primera, ver triggers trg_sync_ajustes_*):
+//   GLOBALES de la tienda -> prefijo `negocio_` (nombre, direccion, telefono, RFC y pie del ticket): iguales en todas las cajas.
+//   LOCALES de cada PC    -> `impresora_*` y `cajon_*` (impresora termica, columnas, cajon, puerto, atajo): NUNCA se sincronizan.
+// Tambien son locales y viven fuera de la base: `aceleracionGpu` (config.json), la ventana y la carpeta de respaldos.
 import { sql, transaccion } from '../connection';
+import type { ConfigNegocio } from '../../../src/types/pos';
 import { esModeloCajon, type ModeloCajon } from '../../../src/utils/cajonModelos';
 import type { AjustesCajon, AjustesImpresora, AperturaCajon, ConexionCajon } from '../../../src/types/pos';
+
+/** Claves globales del negocio en la tabla ajustes. */
+export const CLAVES_NEGOCIO: Record<keyof ConfigNegocio, string> = {
+  nombre: 'negocio_nombre',
+  direccion: 'negocio_direccion',
+  telefono: 'negocio_telefono',
+  rfc: 'negocio_rfc',
+  mensajePie: 'negocio_mensaje_pie',
+};
 
 export const MODOS_APERTURA: readonly AperturaCajon[] = ['manual', 'f12', 'al_cobrar'];
 
@@ -14,6 +29,26 @@ function escribir(clave: string, valor: string): void {
     clave,
     valor,
   );
+}
+
+/** Datos del negocio; `porDefecto` (lo heredado de config.json) cubre lo que aun no se haya guardado. */
+export function leerNegocio(porDefecto: ConfigNegocio): ConfigNegocio {
+  const r = { ...porDefecto };
+  for (const campo of Object.keys(CLAVES_NEGOCIO) as (keyof ConfigNegocio)[]) {
+    const valor = leer(CLAVES_NEGOCIO[campo]);
+    if (valor !== undefined) r[campo] = valor;
+  }
+  return r;
+}
+
+export function hayNegocioGuardado(): boolean {
+  return leer(CLAVES_NEGOCIO.nombre) !== undefined;
+}
+
+export function escribirNegocio(n: ConfigNegocio): void {
+  transaccion(() => {
+    for (const campo of Object.keys(CLAVES_NEGOCIO) as (keyof ConfigNegocio)[]) escribir(CLAVES_NEGOCIO[campo], n[campo]);
+  });
 }
 
 /** `porDefecto` aplica mientras la tienda no haya guardado un modo o un modelo. */
