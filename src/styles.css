@@ -782,6 +782,27 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .modal.mover .modal-cuerpo > * { flex-shrink: 0; }
 .modal.mover .modal-cuerpo > .lista-familias { flex: 1 1 0; min-height: 160px; max-height: none; }
 .modal-pie .pie-izquierda { margin-right: auto; }
+
+/* ¿Es este producto? (codigo con otros ceros a la izquierda, F1 Ventas) */
+.modal.codigo-similar { width: min(720px, 94vw); }
+.similar-producto { display: flex; flex-direction: column; gap: 2px; }
+.similar-nombre { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.similar-codigos {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  background: var(--control);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+.similar-codigos .etiqueta { font-size: 14px; color: var(--texto-2); }
+.codigo-comparado { font-family: var(--mono); font-size: 26px; font-weight: 600; letter-spacing: 0.04em; text-align: right; white-space: nowrap; }
+.codigo-comparado .cero-extra { background: var(--aviso-suave); color: var(--aviso); border-bottom: 3px solid var(--aviso); border-radius: 2px; }
+.codigo-comparado .cero-falta { color: transparent; border-bottom: 3px dashed var(--aviso); }
+.similar-nota { margin: 0; font-size: 14px; line-height: 1.4; }
 .lista-familias .opcion { min-height: 52px; padding-top: 4px; padding-bottom: 4px; }
 .lista-familias .opcion-texto > .sub { display: block; }
 .lista-familias .opcion-texto > .insignia { margin-left: 8px; }
