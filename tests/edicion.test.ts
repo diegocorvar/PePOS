@@ -1,0 +1,148 @@
+// Reglas de pantalla de Productos e Inventario: que se prellena al no encontrar nada, la jerarquia de Escape,
+// «Cancelar cambios», «Ver producto», la validacion de la ficha y los avisos.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { guardarProducto, listarFamilias, obtenerProducto } from '../electron/db/repositories/productos';
+import { detectarCaptura, restoDeNombre } from '../src/utils/deteccionCaptura';
+import { accionEscape, destinoCancelar, filtrosParaVer, type EstadoEscape } from '../src/utils/edicionProducto';
+import { FILTROS_INICIALES } from '../src/utils/filtrosProductos';
+import { conToast, MAX_TOASTS, type Toast } from '../src/utils/toasts';
+import { validarFicha, valorDeCampo, type ContextoValidacion, type FichaValidable } from '../src/utils/validacionProducto';
+import { baseNueva, cerrarYBorrar, comoTerminal, TERMINAL_A } from './ayudas';
+
+test('deteccion: solo digitos de 6 a 14 es un codigo; lo demas es nombre', () => {
+  assert.deepEqual(detectarCaptura(' 7501055300075 '), { tipo: 'codigo', codigo: '7501055300075' });
+  assert.equal(detectarCaptura('123456')?.tipo, 'codigo');
+  assert.equal(detectarCaptura('12345678901234')?.tipo, 'codigo');
+  assert.equal(detectarCaptura('12345')?.tipo, 'nombre');
+  assert.equal(detectarCaptura('123456789012345')?.tipo, 'nombre');
+  assert.equal(detectarCaptura('600 ml')?.tipo, 'nombre');
+  assert.deepEqual(detectarCaptura('  jugo   de mango '), { tipo: 'nombre', nombre: 'jugo de mango' });
+  assert.equal(detectarCaptura('   '), null);
+});
+
+test('deteccion en variante: del nombre se quita el producto base y se separa la presentacion del sabor', () => {
+  assert.deepEqual(restoDeNombre('jumex mango 1.5 lt', 'Jumex Néctar'), { presentacion: { cantidad: 1.5, unidad: 'L' }, sabor: 'mango' });
+  assert.deepEqual(restoDeNombre('coca cola 600ml', 'Coca Cola'), { presentacion: { cantidad: 600, unidad: 'ml' }, sabor: '' });
+  assert.deepEqual(restoDeNombre('galletas vainilla', 'Gamesa Galletas'), { presentacion: null, sabor: 'vainilla' });
+  assert.deepEqual(restoDeNombre('nectar', 'Néctar'), { presentacion: null, sabor: '' });
+});
+
+test('Escape: desplegable, despues buscador, despues el producto (preguntando si hay cambios)', () => {
+  const base: EstadoEscape = { enDesplegable: false, busqueda: '', hayProducto: true, sucio: false };
+  assert.equal(accionEscape({ ...base, enDesplegable: true, busqueda: 'coca', sucio: true }), 'soltar-foco');
+  assert.equal(accionEscape({ ...base, busqueda: 'coca', sucio: true }), 'limpiar-busqueda');
+  assert.equal(accionEscape({ ...base, sucio: true }), 'preguntar');
+  assert.equal(accionEscape(base), 'cerrar');
+  assert.equal(accionEscape({ ...base, hayProducto: false }), 'nada');
+});
+
+test('Cancelar cambios: revierte el guardado, regresa a la variante de origen o vacia el alta nueva', () => {
+  const origen = { id: 7, familiaId: 3 };
+  assert.deepEqual(destinoCancelar({ id: 7, familiaId: 3 }, origen), { tipo: 'recargar', id: 7 });
+  assert.deepEqual(destinoCancelar({ familiaId: 3 }, origen), { tipo: 'recargar', id: 7 });
+  assert.deepEqual(destinoCancelar({}, null), { tipo: 'vacio' });
+});
+
+test('«Ver producto» muestra un producto deshabilitado aunque el filtro este apagado', () => {
+  const { carpeta } = baseNueva(true);
+  comoTerminal(TERMINAL_A);
+  try {
+    const d = obtenerProducto(8);
+    const codigo = '7501999000017';
+    guardarProducto(
+      {
+        ...d,
+        presentacion: d.presentacionCantidad === null ? d.presentacion : null,
+        codigos: [{ codigoBarras: codigo, descripcionPresentacion: null, factorConversion: 1, precioVentaCentavos: null, esPrincipal: true }],
+        activo: false,
+      },
+      1,
+    );
+    const actuales = { ...FILTROS_INICIALES, texto: 'otra busqueda', marcaId: 999 };
+    assert.equal(listarFamilias({ ...FILTROS_INICIALES, texto: codigo }).familias.length, 0);
+    const filtros = filtrosParaVer(actuales, codigo, false);
+    assert.equal(filtros.mostrarInactivos, true);
+    assert.equal(filtros.marcaId, null);
+    const r = listarFamilias(filtros);
+    assert.deepEqual(r.familias.map((f) => f.familiaId), [d.familiaId]);
+    assert.equal(filtrosParaVer(actuales, codigo, true).mostrarInactivos, false);
+  } finally {
+    cerrarYBorrar(carpeta);
+  }
+});
+
+test('variante de otro producto: el producto base se encuentra por nombre y por codigo, con su numero de variantes', () => {
+  const { carpeta } = baseNueva(true);
+  comoTerminal(TERMINAL_A);
+  try {
+    const d = obtenerProducto(5);
+    const buscar = (texto: string) => listarFamilias({ ...FILTROS_INICIALES, texto, mostrarInactivos: true }).familias;
+    for (const texto of [d.nombre, d.codigos[0].codigoBarras]) {
+      const familia = buscar(texto).find((f) => f.familiaId === d.familiaId);
+      assert.ok(familia, `no encontro por «${texto}»`);
+      assert.equal(familia.variantes.length, d.variantes.length);
+    }
+  } finally {
+    cerrarYBorrar(carpeta);
+  }
+});
+
+const ficha = (cambios: Partial<FichaValidable> = {}): FichaValidable => ({
+  nombre: 'Jugo',
+  tipoVenta: 'unidad',
+  unidadMedidaId: 1,
+  presCantidad: '1',
+  presUnidad: 'L',
+  presTexto: '',
+  sabor: 'Mango',
+  costo: '10',
+  venta: '15',
+  mayoreo: '',
+  cantidadMayoreo: '',
+  minimo: '',
+  inicial: '',
+  controla: true,
+  codigos: [{ codigo: '750', factor: '1', precio: '' }],
+  ...cambios,
+});
+const contexto: ContextoValidacion = { unidadDecimales: false, presentacion: '1 L', presentacionInvalida: false, variantes: [] };
+
+test('validacion de la ficha: señala el primer campo con problema', () => {
+  const campo = (f: Partial<FichaValidable>, ctx: Partial<ContextoValidacion> = {}) => validarFicha(ficha(f), { ...contexto, ...ctx })?.campo;
+  assert.equal(campo({}), undefined);
+  assert.equal(campo({ nombre: '  ' }), 'nombre');
+  assert.equal(campo({ venta: '' }), 'venta');
+  assert.equal(campo({ venta: '1.234,5' }), 'venta');
+  assert.equal(campo({ tipoVenta: 'granel' }), 'unidad');
+  assert.equal(campo({}, { presentacionInvalida: true }), 'presentacion');
+  assert.equal(campo({ inicial: '1.5' }), 'inicial');
+  assert.equal(campo({ codigos: [{ codigo: '1', factor: '1', precio: '' }, { codigo: ' 1 ', factor: '1', precio: '' }] }), 'codigo:1');
+  assert.equal(campo({ codigos: [{ codigo: '1', factor: '0', precio: '' }] }), 'factor:0');
+  assert.equal(campo({ familiaId: 2 }, { variantes: [{ id: 9, presentacion: '1 L', sabor: 'mango' }] }), 'sabor');
+  assert.equal(campo({ id: 9, familiaId: 2 }, { variantes: [{ id: 9, presentacion: '1 L', sabor: 'mango' }] }), undefined);
+});
+
+test('el error de un campo se da por corregido cuando su valor cambia', () => {
+  const f = ficha();
+  assert.notEqual(valorDeCampo(f, 'codigo:0'), valorDeCampo(ficha({ codigos: [{ codigo: '751', factor: '1', precio: '' }] }), 'codigo:0'));
+  assert.equal(valorDeCampo(f, 'codigo:0'), valorDeCampo(ficha({ venta: '99' }), 'codigo:0'));
+  assert.notEqual(valorDeCampo(f, 'sabor'), valorDeCampo(ficha({ presCantidad: '2' }), 'sabor'));
+});
+
+test('avisos: maximo tres, se reemplazan por clave y los errores salen al final', () => {
+  let lista: Toast[] = [];
+  const agregar = (id: number, tipo: Toast['tipo'], clave?: string) => (lista = conToast(lista, { id, tipo, texto: String(id), clave, duracionMs: 1 }));
+  agregar(1, 'error');
+  agregar(2, 'info', 'sin-resultados');
+  agregar(3, 'info', 'sin-resultados');
+  assert.deepEqual(lista.map((t) => t.id), [1, 3]);
+  agregar(4, 'exito');
+  agregar(5, 'exito');
+  assert.equal(lista.length, MAX_TOASTS);
+  assert.deepEqual(lista.map((t) => t.id), [1, 4, 5]);
+  agregar(6, 'error');
+  agregar(7, 'error');
+  agregar(8, 'error');
+  assert.deepEqual(lista.map((t) => t.id), [6, 7, 8]);
+});
