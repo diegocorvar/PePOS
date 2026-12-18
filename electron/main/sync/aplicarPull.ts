@@ -13,6 +13,8 @@
 //    sin subir` (o, si hay un conteo fisico propio sin subir, ese conteo + lo posterior). Asi converge sin duplicar ni
 //    perder ventas hechas sin red.
 //  * Ediciones locales sin subir (cola `sync_pendiente`) NO se pisan: se anota el choque en `sync_conflictos`.
+//  * Codigos de barras: un codigo vigente de la nube manda sobre cualquier otro vigente local con el mismo numero (su
+//    baja puede venir despues en esta pagina o en una posterior); sin esto el producto completo chocaria con UNIQUE.
 //  * Jamas toca `impresora_*` ni `cajon_*` (solo `negocio_*`), terminal.json, sync.json ni tokens.
 // =====================================================================
 import type Database from 'better-sqlite3';
@@ -444,6 +446,27 @@ function aplicarFamilia(ctx: Ctx, c: CambioPull): Veredicto {
   return aplicarCatalogoSimple(ctx, c);
 }
 
+/**
+ * La nube dice que este codigo es ahora de `productoId`: cualquier otra fila vigente con el mismo numero queda como
+ * lapida. Si era un alta de esta PC aun sin subir, la nube la rechazaria igual («primero gana»): se avisa.
+ */
+function liberarCodigo(ctx: Ctx, c: CambioPull, productoId: number, codigo: Fila): void {
+  const otro = una(ctx.db, 'SELECT id, producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0 AND id <> ?', codigo.codigo_barras, codigo.id) as
+    | { id: number; producto_id: number }
+    | undefined;
+  if (!otro) return;
+  sentencia(ctx.db, 'UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(otro.id);
+  if (otro.producto_id === productoId || pendienteDe(ctx.db, 'productos', otro.producto_id)?.alcance !== 'ficha') return;
+  const creado = registrarConflicto(
+    ctx.db,
+    'productos',
+    otro.producto_id,
+    'codigo_barras_duplicado',
+    `El codigo ${String(codigo.codigo_barras)} ya es de${nombreDe(ctx.db, 'productos', productoId)} en la nube (seq ${c.servidor_seq}): se retiro de${nombreDe(ctx.db, 'productos', otro.producto_id)}, que tenia una edicion sin subir en esta PC.`,
+  );
+  if (creado) ctx.resumen.conflictos++;
+}
+
 function aplicarProducto(ctx: Ctx, c: CambioPull): Veredicto {
   if (saltarPropio(ctx, c)) return 'propio';
   const db = ctx.db;
@@ -474,7 +497,12 @@ function aplicarProducto(ctx: Ctx, c: CambioPull): Veredicto {
   if (hijos.codigos) {
     // Sin DELETE: ticket_detalles.codigo_id apunta a ellos. Primero los retirados (liberan el codigo) y luego los vigentes.
     const ordenados = [...hijos.codigos].sort((a, b) => Number(Boolean(b.eliminado)) - Number(Boolean(a.eliminado)));
-    for (const k of ordenados) escribir(db, 'producto_codigos', { ...k, producto_id: id }, 'upsert');
+    // La marca de principal se reescribe completa: si pasa a otro codigo, el indice unico no admite dos a la vez
+    sentencia(db, 'UPDATE producto_codigos SET es_principal = 0 WHERE producto_id = ? AND es_principal = 1').run(id);
+    for (const k of ordenados) {
+      if (!k.eliminado) liberarCodigo(ctx, c, id, k);
+      escribir(db, 'producto_codigos', { ...k, producto_id: id }, 'upsert');
+    }
   }
   if (hijos.impuestos) reemplazarHijos(db, 'producto_impuestos', 'producto_id', id, ['impuesto_id'], hijos.impuestos);
   if (hijos.proveedores) reemplazarHijos(db, 'producto_proveedores', 'producto_id', id, ['proveedor_id'], hijos.proveedores);
