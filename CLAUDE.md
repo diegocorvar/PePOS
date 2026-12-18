@@ -57,6 +57,10 @@ El idioma de la UI, los commits y los comentarios es español.
     `sync_contadores` (jamás retroceden) y se recupera lo propio con `p_incluir_propios`; los avisos se muestran en Configuración → Sincronización. Cajas secundarias: `npm run sync:preparar-caja` (guía en
     `docs/despliegue-multicaja.md`; nunca copiar una base entre PCs a mano). Cada pantalla recarga en segundo plano con `sync:datos-actualizados` (`usarDatosSync`); **jamás se toca el ticket abierto** de Ventas.
     Prueba real multi‑caja contra `pepos-staging` (nunca prod): `npm run test:staging:multicaja -- --base <copia sembrada>`.
+  - **Códigos que cambian de producto** (los vigentes son únicos en SQLite y Postgres): la **baja viaja siempre antes que el alta**.
+    `armarLote` sube primero al producto que suelta el código (y no manda el alta si la baja está en pausa), `eventoProducto` lista las
+    lápidas primero y `aplicarPull` retira el código local que choque antes de escribir. Cambiar el número de un código es baja + alta
+    (fila nueva), salvo la corrección de ceros. Pruebas: `tests/codigos.test.ts`.
   - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
     para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
@@ -184,6 +188,13 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 - **Hacer variante de otra familia** (`moverAFamilia`, permiso `productos.editar`; UI `MoverAFamiliaModal`): solo cambia
   `familia_id`, presentación y sabor del mismo `productos.id`, así códigos, precios, existencia e historial no se tocan; la
   familia origen vacía se elimina. Las reglas de compatibilidad están en `src/utils/familias.ts` (main y renderer).
+- **Mensajes en F3/F4**: el error de un formulario se queda junto al botón de la acción (en F3, pie fijo `.pie-ficha`, con el campo marcado
+  por `data-campo`; `utils/validacionProducto.ts`). Éxitos, «sin resultados» y fallas sin campo van a `avisar()`/`avisarFalla()`
+  (`utils/toasts.ts`, `<Toasts />` en App): nunca toman el foco. No volver a poner banners arriba del formulario.
+- **`Escape` en F3/F4** (`utils/edicionProducto.ts`, nivel 1 del bus): modal o diálogo → desplegable → texto del buscador → producto abierto
+  (pregunta si hay cambios o capturas sin aplicar). «Cancelar cambios» vuelve a lo guardado.
+- **Código ya usado**: `productos:duenos-codigos` dice quién lo tiene. Solo si ese producto está **deshabilitado** se puede pasar al actual
+  (`guardar` con `desvincularDe`, confirmado, en la misma transacción); de uno activo, nunca.
 - `F10 Buscar` (`BuscadorModal`): texto + filtros sobre `productos:listar` (solo activos). `↑`/`↓`/`Enter` van por el bus de atajos
   (`atajos` del `Modal`), no por `onKeyDown` del input; las filas hacen `preventDefault` en `mousedown` para no robar el foco.
 - **Códigos con otros ceros a la izquierda** (`src/utils/codigoSinCeros.ts`): solo si `codigo_barras = ?` no encuentra nada,
