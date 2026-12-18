@@ -1,0 +1,53 @@
+// Reglas de navegacion del editor de productos (F3) e inventario (F4), sin React para poder probarlas.
+import type { FiltrosFamilias } from '../types/pos';
+import { sinFiltros } from './filtrosProductos';
+
+export const PREGUNTA_DESCARTAR = {
+  titulo: 'Cambios sin guardar',
+  mensaje: 'Tienes cambios sin guardar, ¿descartar?',
+  confirmar: 'Descartar',
+  cancelar: 'Seguir editando',
+  peligro: true,
+} as const;
+
+export interface EstadoEscape {
+  /** El foco esta en un <select> o en un campo con sugerencias: puede haber un desplegable abierto */
+  enDesplegable: boolean;
+  busqueda: string;
+  hayProducto: boolean;
+  sucio: boolean;
+}
+
+export type AccionEscape = 'soltar-foco' | 'limpiar-busqueda' | 'preguntar' | 'cerrar' | 'nada';
+
+/**
+ * Jerarquia de Escape en la pantalla (los modales y dialogos lo consumen antes, en su nivel del bus):
+ * desplegable → texto del buscador → producto abierto.
+ */
+export function accionEscape(e: EstadoEscape): AccionEscape {
+  if (e.enDesplegable) return 'soltar-foco';
+  if (e.busqueda !== '') return 'limpiar-busqueda';
+  if (!e.hayProducto) return 'nada';
+  return e.sucio ? 'preguntar' : 'cerrar';
+}
+
+export function enDesplegable(el: { tagName: string; hasAttribute(nombre: string): boolean } | null): boolean {
+  return el?.tagName === 'SELECT' || (el?.tagName === 'INPUT' && el.hasAttribute('list'));
+}
+
+export type DestinoCancelar = { tipo: 'recargar'; id: number } | { tipo: 'vacio' };
+
+/**
+ * «Cancelar cambios»: un producto guardado vuelve a lo ultimo guardado; una variante nueva sin guardar regresa a la
+ * variante de la que salio; un producto nuevo deja la pantalla vacia.
+ */
+export function destinoCancelar(form: { id?: number; familiaId?: number }, origen: { id: number; familiaId: number } | null): DestinoCancelar {
+  if (form.id !== undefined) return { tipo: 'recargar', id: form.id };
+  if (origen && form.familiaId === origen.familiaId) return { tipo: 'recargar', id: origen.id };
+  return { tipo: 'vacio' };
+}
+
+/** Filtros para que «Ver producto» lo muestre aunque este deshabilitado o fuera de la busqueda actual. */
+export function filtrosParaVer(f: FiltrosFamilias, codigo: string, activo: boolean): FiltrosFamilias {
+  return { ...sinFiltros(f), texto: codigo, mostrarInactivos: f.mostrarInactivos || !activo };
+}

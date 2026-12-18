@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Save,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import CampoNumero from '../components/CampoNumero';
@@ -21,9 +22,11 @@ import { usarConfirmacion } from '../components/ConfirmModal';
 import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
 import Icono from '../components/Icono';
 import MoverAFamiliaModal from '../components/MoverAFamiliaModal';
+import NuevoDesdeBusquedaModal from '../components/productos/NuevoDesdeBusquedaModal';
 import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
   Catalogos,
+  DuenoCodigo,
   FamiliaListado,
   FiltrosFamilias,
   MovimientoKardex,
@@ -47,7 +50,12 @@ import {
 import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
+import { usarAtajos } from '../utils/atajos';
+import { detectarCaptura, restoDeNombre } from '../utils/deteccionCaptura';
+import { PREGUNTA_DESCARTAR, accionEscape, destinoCancelar, enDesplegable, filtrosParaVer } from '../utils/edicionProducto';
+import { avisar, avisarFalla, limpiarToasts } from '../utils/toasts';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
+import { validarFicha, valorDeCampo } from '../utils/validacionProducto';
 
 interface Props {
   sesion: Sesion;
@@ -99,7 +107,23 @@ interface Formulario {
   inicial: string;
 }
 
-type Enfoque = 'nombre' | 'presentacion' | 'sabor';
+/** Error de guardado: se queda sobre el boton Guardar hasta corregir el campo, reintentar o cambiar de producto */
+interface ErrorFicha {
+  mensaje: string;
+  /** data-campo del control con el problema */
+  campo?: string;
+  /** Texto corto bajo ese control */
+  corto?: string;
+  /** Valor del campo al fallar: al cambiar, el error se limpia */
+  valor?: string;
+  /** Producto que ya usa el codigo */
+  dueno?: DuenoCodigo;
+  /** Productos deshabilitados cuyo codigo ya se confirmo desvincular */
+  liberar: number[];
+}
+
+/** El conteo fisico nunca es negativo: con saldo en deficit se propone 0 */
+const existenciaContable = (d: ProductoDetalle) => String(Math.max(d.inventarioActual, 0));
 
 const codigoVacio = (): FilaCodigo => ({ codigo: '', presentacion: 'Pieza', factor: '1', precio: '', principal: true });
 
@@ -261,19 +285,19 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const [verKardex, setVerKardex] = useState(false);
   const [nuevaExistencia, setNuevaExistencia] = useState('');
   const [notaAjuste, setNotaAjuste] = useState('');
-  const [enfocar, setEnfocar] = useState<Enfoque | null>(null);
+  /** data-campo que recibe el foco tras el siguiente render */
+  const [enfocar, setEnfocar] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [errorFicha, setErrorFicha] = useState<ErrorFicha | null>(null);
+  const [errorAjuste, setErrorAjuste] = useState<string | null>(null);
+  /** Texto sin resultados con el que se ofrece crear (modal abierto) */
+  const [altaDesde, setAltaDesde] = useState<string | null>(null);
   const [quitando, setQuitando] = useState(false);
   /** Producto que se esta convirtiendo en variante de otra familia (modal abierto) */
   const [moviendo, setMoviendo] = useState<ProductoDetalle | null>(null);
 
   const refBusqueda = useRef<HTMLInputElement>(null);
-  const refNombre = useRef<HTMLInputElement>(null);
-  const refPresentacion = useRef<HTMLInputElement>(null);
-  const refSabor = useRef<HTMLInputElement>(null);
+  const refFicha = useRef<HTMLDivElement>(null);
   const consulta = useRef(0);
   const ultimoCampo = useRef<HTMLElement | null>(null);
   const { confirmar, dialogo } = usarConfirmacion();
@@ -294,24 +318,25 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
       }
       return r.familias;
     } catch (e) {
-      setError(mensajeError(e));
+      avisarFalla('cargar la lista de productos', e);
       return null;
     }
   }, []);
 
-  // El aviso de eliminar / desactivar / reactivar es un toast temporal
-  useEffect(() => {
-    if (!aviso) return;
-    const t = window.setTimeout(() => setAviso(null), 4000);
-    return () => window.clearTimeout(t);
-  }, [aviso]);
+  /** Solo tras buscar o escanear: las recargas en segundo plano no avisan */
+  const avisarSinResultados = (texto: string, halladas: FamiliaListado[] | null) => {
+    if (halladas === null) return;
+    const limpio = texto.trim();
+    if (limpio !== '' && halladas.length === 0) avisar('info', `No se encontró ningún producto con «${limpio}»`, 'sin-resultados');
+    else limpiarToasts('sin-resultados');
+  };
 
   useEffect(() => {
-    window.posAPI.productos.catalogos().then(setCatalogos).catch((e) => setError(mensajeError(e)));
+    window.posAPI.productos.catalogos().then(setCatalogos).catch((e) => avisarFalla('cargar marcas y departamentos', e));
   }, []);
 
   useEffect(() => {
-    const t = window.setTimeout(() => void listar(filtros), 180);
+    const t = window.setTimeout(() => void listar(filtros).then((r) => avisarSinResultados(filtros.texto, r)), 180);
     return () => window.clearTimeout(t);
   }, [filtros, listar]);
 
@@ -321,13 +346,34 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     window.posAPI.productos.catalogos().then(setCatalogos).catch(() => undefined);
   });
 
+  /** El control marcado con data-campo (o el primero dentro del contenedor marcado) */
+  const campoDe = (campo: string): HTMLElement | null => {
+    const el = refFicha.current?.querySelector<HTMLElement>(`[data-campo="${campo}"]`);
+    if (!el) return null;
+    return el.matches('input, select') ? el : el.querySelector<HTMLElement>('input, select');
+  };
+
+  const enfocarCampo = (campo: string) => {
+    const el = campoDe(campo);
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus({ preventScroll: true });
+    if (el instanceof HTMLInputElement) el.select();
+  };
+
   useEffect(() => {
     if (!enfocar) return;
-    const el = { nombre: refNombre, presentacion: refPresentacion, sabor: refSabor }[enfocar].current;
-    el?.focus();
-    el?.select();
+    enfocarCampo(enfocar);
     setEnfocar(null);
   }, [enfocar]);
+
+  useEffect(() => {
+    if (errorFicha?.campo) enfocarCampo(errorFicha.campo);
+  }, [errorFicha]);
+
+  // Al corregir el campo marcado, el error desaparece
+  useEffect(() => {
+    if (errorFicha?.campo && form && valorDeCampo(form, errorFicha.campo) !== errorFicha.valor) setErrorFicha(null);
+  }, [form, errorFicha]);
 
   const sucio = form !== null && JSON.stringify(form) !== base;
 
@@ -358,8 +404,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
           setVariantes(d.variantes);
           setKardex(k);
           // El conteo fisico en captura solo se actualiza si el usuario no lo habia tocado
-          const texto = (n: number) => String(n > 0 ? n : 0);
-          setNuevaExistencia((n) => (n === texto(previo.inventarioActual) ? texto(d.inventarioActual) : n));
+          setNuevaExistencia((n) => (n === existenciaContable(previo) ? existenciaContable(d) : n));
         })
         .catch(() => undefined); // p. ej. variante eliminada: se conserva lo que habia
     }
@@ -376,46 +421,65 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
    */
   const descartar = async (destino?: () => HTMLElement | null) =>
     !sucio ||
-    confirmar({
-      titulo: 'Cambios sin guardar',
-      mensaje: 'Hay cambios sin guardar en este producto. ¿Descartarlos?',
-      confirmar: 'Descartar cambios',
-      foco: (ok) => (ok ? destino?.() ?? ultimoCampo.current : ultimoCampo.current),
-    });
+    confirmar({ ...PREGUNTA_DESCARTAR, foco: (ok) => (ok ? destino?.() ?? ultimoCampo.current : ultimoCampo.current) });
 
   const cargar = (f: Formulario) => {
     setForm(f);
     setBase(JSON.stringify(f));
   };
 
+  const limpiarErrores = () => {
+    setErrorFicha(null);
+    setErrorAjuste(null);
+  };
+
   const abrir = async (id: number, preguntar = true) => {
     if (preguntar && form?.id === id) return;
     if (preguntar && !(await descartar())) return;
-    setError(null);
-    setInfo(null);
+    limpiarErrores();
     try {
       const [d, k] = await Promise.all([window.posAPI.productos.obtener(id), window.posAPI.productos.kardex(id)]);
       setDetalle(d);
       setVariantes(d.variantes);
       cargar(desdeDetalle(d));
       setKardex(k);
-      setNuevaExistencia(String(d.inventarioActual > 0 ? d.inventarioActual : 0));
+      setNuevaExistencia(existenciaContable(d));
+      setNotaAjuste('');
       setExpandidas((s) => (s.has(d.familiaId) ? s : new Set(s).add(d.familiaId)));
     } catch (e) {
-      setError(mensajeError(e));
+      avisarFalla('abrir el producto', e);
     }
   };
 
-  const nuevo = async () => {
-    if (!catalogos || !(await descartar(() => refNombre.current))) return;
+  /** Ficha en blanco; `cambios` es lo que llega prellenado desde la busqueda (cuenta como sin guardar) */
+  const abrirNuevo = (cambios: Partial<Formulario> = {}, foco = 'nombre') => {
+    if (!catalogos) return;
+    const vacio = formularioVacio(catalogos);
     setDetalle(null);
     setVariantes([]);
     setKardex([]);
-    cargar(formularioVacio(catalogos));
-    setError(null);
-    setInfo(null);
-    setEnfocar('nombre');
+    setForm({ ...vacio, ...cambios });
+    setBase(JSON.stringify(vacio));
+    limpiarErrores();
+    setEnfocar(foco);
   };
+
+  const nuevo = async () => {
+    if (!catalogos || !(await descartar(() => campoDe('nombre')))) return;
+    abrirNuevo();
+  };
+
+  /** Variante en blanco del producto base de `d`; codigo, acceso rapido y existencia no se heredan */
+  const varianteDesde = (d: ProductoDetalle): Formulario => ({
+    ...desdeDetalle(d),
+    id: undefined,
+    familiaId: d.familiaId,
+    codigos: [codigoVacio()],
+    rapido: false,
+    activo: true,
+    inicial: '',
+  });
+  const sinPrecios = { presCantidad: '', presTexto: '', costo: '', venta: '', mayoreo: '', cantidadMayoreo: '', proveedoresDe: undefined };
 
   /**
    * Nueva variante a partir de la variante guardada que se esta viendo.
@@ -423,65 +487,161 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
    *  - Presentacion: mismo sabor e impuestos; precios y codigo en blanco.
    */
   const nuevaVariante = async (tipo: 'sabor' | 'presentacion') => {
-    if (!detalle || !(await descartar(() => (tipo === 'sabor' ? refSabor : refPresentacion).current))) return;
-    const origen = desdeDetalle(detalle);
-    const comun: Formulario = {
-      ...origen,
-      id: undefined,
-      familiaId: detalle.familiaId,
-      codigos: [codigoVacio()],
-      rapido: false,
-      activo: true,
-      inicial: '',
-    };
-    cargar(
-      tipo === 'sabor'
-        ? { ...comun, sabor: '', proveedoresDe: detalle.id }
-        : { ...comun, presCantidad: '', presTexto: '', costo: '', venta: '', mayoreo: '', cantidadMayoreo: '', proveedoresDe: undefined },
-    );
-    setError(null);
-    setInfo(null);
+    if (!detalle || !(await descartar(() => campoDe(tipo)))) return;
+    const comun = varianteDesde(detalle);
+    cargar(tipo === 'sabor' ? { ...comun, sabor: '', proveedoresDe: detalle.id } : { ...comun, ...sinPrecios });
+    limpiarErrores();
     setEnfocar(tipo);
   };
 
-  const guardar = async () => {
-    if (!form || guardando) return;
-    setError(null);
-    setInfo(null);
+  /** «Variante de otro producto» desde una busqueda sin resultados: como «Nueva presentacion», con lo buscado puesto */
+  const varianteDeFamilia = async (familia: FamiliaListado) => {
+    const texto = altaDesde ?? '';
+    setAltaDesde(null);
+    const referencia = familia.variantes.find((v) => v.activo) ?? familia.variantes[0];
+    if (!referencia) return;
+    try {
+      const [d, k] = await Promise.all([window.posAPI.productos.obtener(referencia.id), window.posAPI.productos.kardex(referencia.id)]);
+      const vacio: Formulario = { ...varianteDesde(d), ...sinPrecios, sabor: '' };
+      const captura = detectarCaptura(texto);
+      let lleno = vacio;
+      if (captura?.tipo === 'codigo') {
+        lleno = { ...vacio, codigos: [{ ...codigoVacio(), codigo: captura.codigo }] };
+      } else if (captura) {
+        const resto = restoDeNombre(captura.nombre, familia.nombre);
+        lleno = {
+          ...vacio,
+          sabor: resto.sabor.slice(0, 120),
+          ...(resto.presentacion && { presCantidad: String(resto.presentacion.cantidad), presUnidad: resto.presentacion.unidad }),
+        };
+      }
+      setDetalle(d);
+      setVariantes(d.variantes);
+      setKardex(k);
+      setNuevaExistencia(existenciaContable(d));
+      setForm(lleno);
+      setBase(JSON.stringify(vacio));
+      limpiarErrores();
+      setEnfocar(captura?.tipo === 'codigo' ? 'presentacion' : 'codigo:0');
+    } catch (e) {
+      avisarFalla('abrir el producto base', e);
+    }
+  };
+
+  /** Boton «Crear con…» de la lista vacia */
+  const ofrecerAlta = async () => {
+    const texto = filtros.texto.trim();
+    if (!(await descartar())) return;
+    // Lo descartado no debe quedarse a medias detras del modal
+    if (sucio) {
+      if (detalle) {
+        cargar(desdeDetalle(detalle));
+        limpiarErrores();
+      } else limpiarEditor();
+    }
+    setAltaDesde(texto);
+  };
+
+  const nuevoConTexto = () => {
+    const captura = detectarCaptura(altaDesde ?? '');
+    setAltaDesde(null);
+    if (captura?.tipo === 'codigo') abrirNuevo({ codigos: [{ ...codigoVacio(), codigo: captura.codigo }] }, 'nombre');
+    else abrirNuevo({ nombre: captura?.nombre.slice(0, 160) ?? '' }, captura ? 'codigo:0' : 'nombre');
+  };
+
+  const mostrarError = (e: Omit<ErrorFicha, 'valor' | 'liberar'>, liberar: number[] = []) =>
+    setErrorFicha({ ...e, liberar, valor: e.campo && form ? valorDeCampo(form, e.campo) : undefined });
+
+  /** `liberar`: productos deshabilitados cuyo codigo el cajero ya confirmo pasar a este */
+  const guardar = async (liberar: number[] = []) => {
+    if (!form || !catalogos || guardando) return;
+    setErrorFicha(null);
+    let presentacionInvalida = false;
+    try {
+      presentacionEntrada(form);
+    } catch {
+      presentacionInvalida = true;
+    }
+    const problema = validarFicha(form, {
+      unidadDecimales: catalogos.unidades.find((u) => u.id === form.unidadMedidaId)?.permiteDecimales === true,
+      presentacion: presentacionVista(form),
+      presentacionInvalida,
+      variantes,
+    });
+    if (problema) return mostrarError(problema, liberar);
     let entrada: ProductoGuardarInput;
     try {
       entrada = aEntrada(form);
     } catch (e) {
-      setError(mensajeError(e));
-      return;
+      return mostrarError({ mensaje: mensajeError(e) }, liberar);
     }
     setGuardando(true);
     try {
-      const d = await window.posAPI.productos.guardar(entrada);
+      const duenos = await window.posAPI.productos.duenosDeCodigos(
+        entrada.codigos.map((c) => c.codigoBarras),
+        form.id,
+      );
+      const ocupado = duenos.find((d) => d.activo) ?? duenos.find((d) => !liberar.includes(d.productoId));
+      if (ocupado) {
+        const estado = ocupado.activo ? 'activo' : 'deshabilitado';
+        mostrarError(
+          {
+            campo: `codigo:${form.codigos.findIndex((c) => c.codigo.trim() === ocupado.codigo)}`,
+            mensaje: `El código ${ocupado.codigo} ya lo usa «${ocupado.nombreCompleto}» (${estado}).`,
+            corto: `Ya lo usa «${ocupado.nombreCompleto}» (${estado})`,
+            dueno: ocupado,
+          },
+          liberar,
+        );
+        return;
+      }
+      const d = await window.posAPI.productos.guardar(liberar.length > 0 ? { ...entrada, desvincularDe: liberar } : entrada);
       await abrir(d.id, false);
-      setInfo(form.id ? 'Cambios guardados' : form.familiaId ? `Variante agregada: ${d.nombreCompleto}` : `Producto creado: ${d.nombreCompleto}`);
+      avisar('exito', form.id ? 'Cambios guardados' : form.familiaId ? `Variante creada: ${d.nombreCompleto}` : `Producto creado: ${d.nombreCompleto}`);
       void listar(filtrosActuales.current);
+      // Si el control que tenia el foco desaparecio al recargar la ficha, el lector debe seguir teniendo donde escribir
+      window.setTimeout(() => document.activeElement === document.body && refBusqueda.current?.focus(), 0);
     } catch (e) {
-      setError(mensajeError(e));
+      mostrarError({ mensaje: mensajeError(e) }, liberar);
     } finally {
       setGuardando(false);
     }
   };
 
+  const desvincular = async () => {
+    const dueno = errorFicha?.dueno;
+    if (!errorFicha || !dueno || dueno.activo) return;
+    const ok = await confirmar({
+      titulo: 'Desvincular código',
+      mensaje: `Este código pertenece al producto deshabilitado «${dueno.nombreCompleto}». ¿Desvincularlo de «${dueno.nombreCompleto}» y asignarlo aquí?`,
+      confirmar: 'Desvincular y asignar',
+      peligro: true,
+      foco: () => ultimoCampo.current,
+    });
+    if (ok) await guardar([...errorFicha.liberar, dueno.productoId]);
+  };
+
+  /** Abre el producto que ya usa el codigo, aunque este deshabilitado o fuera de la busqueda actual */
+  const verProducto = async (dueno: DuenoCodigo) => {
+    if (!(await descartar())) return;
+    setFiltros((f) => filtrosParaVer(f, dueno.codigo, dueno.activo));
+    await abrir(dueno.productoId, false);
+    refBusqueda.current?.focus();
+    window.setTimeout(() => document.querySelector('.tabla-familias tr.sel')?.scrollIntoView({ block: 'nearest' }), 400);
+  };
+
   const ajustar = async () => {
     if (!detalle) return;
-    setError(null);
-    setInfo(null);
+    setErrorAjuste(null);
+    const n = textoACantidad(nuevaExistencia);
+    if (n === null) return setErrorAjuste('Captura la existencia física contada (número positivo)');
     try {
-      const n = textoACantidad(nuevaExistencia);
-      if (n === null) throw new Error('Captura la existencia física contada (número positivo)');
       await window.posAPI.productos.ajustarInventario(detalle.id, n, notaAjuste);
-      setNotaAjuste('');
       await abrir(detalle.id, false);
-      setInfo('Inventario ajustado');
+      avisar('exito', 'Inventario ajustado');
       void listar(filtrosActuales.current);
     } catch (e) {
-      setError(mensajeError(e));
+      setErrorAjuste(mensajeError(e));
     }
   };
 
@@ -492,7 +652,47 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     setDetalle(null);
     setVariantes([]);
     setKardex([]);
+    setNotaAjuste('');
+    limpiarErrores();
   };
+
+  /** Vuelve a «Selecciona un producto», listo para escanear */
+  const cerrarProducto = () => {
+    limpiarEditor();
+    ultimoCampo.current = null;
+    refBusqueda.current?.focus();
+  };
+
+  const cancelarCambios = () => {
+    if (!form) return;
+    const destino = destinoCancelar(form, detalle);
+    if (destino.tipo === 'recargar') void abrir(destino.id, false);
+    else cerrarProducto();
+  };
+
+  const alEscape = (evento: KeyboardEvent | null): false | void => {
+    const foco = document.activeElement;
+    const ajustePendiente =
+      detalle !== null && form?.id === detalle.id && (notaAjuste !== '' || nuevaExistencia !== existenciaContable(detalle));
+    const accion = accionEscape({
+      enDesplegable: enDesplegable(foco),
+      busqueda: filtros.texto,
+      hayProducto: form !== null,
+      sucio: sucio || ajustePendiente,
+    });
+    if (accion === 'nada') return false;
+    if (evento?.repeat) return; // mantener la tecla no debe recorrer toda la jerarquia
+    if (accion === 'soltar-foco') (foco as HTMLElement).blur();
+    else if (accion === 'limpiar-busqueda') fijarFiltro('texto', '');
+    else if (accion === 'cerrar') cerrarProducto();
+    else {
+      void confirmar({ ...PREGUNTA_DESCARTAR, foco: (ok) => (ok ? refBusqueda.current : ultimoCampo.current) }).then(
+        (ok) => ok && cerrarProducto(),
+      );
+    }
+  };
+  // Los modales y dialogos estan un nivel arriba y consumen antes su propio Escape
+  usarAtajos({ Escape: alEscape }, { nivel: 1, activo: activa });
 
   /**
    * Elimina la variante o el producto completo. Sin historial se borra; si el backend responde
@@ -520,9 +720,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     const idxVariante = variantes.findIndex((v) => v.id === detalle.id);
     const hermanos = completo ? [] : [...variantes.slice(idxVariante + 1), ...variantes.slice(0, idxVariante).reverse()].map((v) => v.id);
 
-    setError(null);
-    setInfo(null);
-    setAviso(null);
+    limpiarErrores();
     if (
       !(await confirmar({
         titulo: completo ? 'Eliminar producto completo' : ultima ? 'Eliminar producto' : 'Eliminar variante',
@@ -560,7 +758,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
       if (siguiente !== undefined) await abrir(siguiente, false);
       else limpiarEditor();
 
-      setAviso(
+      avisar(
+        'exito',
         r.resultado === 'desactivado'
           ? `Producto desactivado: ${completo ? productoBase : detalle.nombreCompleto}`
           : completo
@@ -570,7 +769,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
               : `Variante eliminada: ${detalle.nombreCompleto}`,
       );
     } catch (e) {
-      setError(mensajeError(e));
+      avisarFalla('eliminar el producto', e);
     } finally {
       setQuitando(false);
     }
@@ -578,16 +777,15 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
 
   const reactivar = async () => {
     if (!detalle || quitando || !(await descartar())) return;
-    setError(null);
-    setInfo(null);
+    limpiarErrores();
     setQuitando(true);
     try {
       const d = await window.posAPI.productos.reactivar(detalle.id);
       await abrir(d.id, false);
       void listar(filtrosActuales.current, false);
-      setAviso(`Producto reactivado: ${d.nombreCompleto}`);
+      avisar('exito', `Producto reactivado: ${d.nombreCompleto}`);
     } catch (e) {
-      setError(mensajeError(e));
+      avisarFalla('reactivar el producto', e);
     } finally {
       setQuitando(false);
     }
@@ -597,8 +795,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const abrirMover = async () => {
     if (!detalle || !(await descartar(() => document.querySelector<HTMLElement>('.modal.mover input')))) return;
     cargar(desdeDetalle(detalle));
-    setError(null);
-    setInfo(null);
+    limpiarErrores();
     setMoviendo(detalle);
   };
 
@@ -611,7 +808,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
       setFiltros((f) => ({ ...sinFiltros(f), texto: [d.marca, d.nombre].filter(Boolean).join(' ') }));
     }
     await abrir(d.id, false);
-    setAviso(`Ahora es variante de ${[d.marca, d.nombre].filter(Boolean).join(' ')}: ${d.nombreCompleto}`);
+    avisar('exito', `Ahora es variante de ${[d.marca, d.nombre].filter(Boolean).join(' ')}: ${d.nombreCompleto}`);
     window.setTimeout(() => document.querySelector('.tabla-familias tr.sel')?.scrollIntoView({ block: 'nearest' }), 400);
   };
 
@@ -675,6 +872,10 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const esPaquete = form?.tipoVenta === 'paquete';
   const verInventario = detalle !== null && form?.id === detalle.id && detalle.controlaInventario;
 
+  const claseError = (campo: string) => (errorFicha?.campo === campo ? ' con-error' : '');
+  const textoError = (campo: string) =>
+    errorFicha?.campo === campo ? <span className="error-campo">{errorFicha.corto ?? errorFicha.mensaje}</span> : null;
+
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
   const hayFiltros = hayFiltrosActivos(filtros);
@@ -702,6 +903,14 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
             placeholder="Buscar por nombre, marca, sabor o código…"
             value={filtros.texto}
             onChange={(e) => fijarFiltro('texto', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.repeat) return;
+              e.preventDefault();
+              // El lector manda Enter: se consulta ya, y lo siguiente que se escanee reemplaza el texto
+              e.currentTarget.select();
+              const texto = filtros.texto;
+              void listar(filtros).then((r) => avisarSinResultados(texto, r));
+            }}
           />
           {puedeEditar && (
             <button className="btn btn-ok fijo" onClick={() => void nuevo()}>
@@ -733,6 +942,12 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                 <tr className="fila-vacia">
                   <td colSpan={3} className="vacio">
                     {hayFiltros ? 'Sin coincidencias' : 'Todavía no hay productos'}
+                    {puedeEditar && filtros.texto.trim() !== '' && (
+                      <button type="button" className="btn vacio-crear" title="Nuevo producto o variante" onClick={() => void ofrecerAlta()}>
+                        <Icono de={PackagePlus} tono="acento" />
+                        Crear con «{filtros.texto.trim()}»
+                      </button>
+                    )}
                   </td>
                 </tr>
               )}
@@ -819,9 +1034,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
       </section>
 
       {/* ---------------- Ficha del producto ---------------- */}
-      <section className="columna scroll">
-        {error && <div className="mensaje error">{error}</div>}
-        {info && <div className="mensaje info">{info}</div>}
+      <section className="columna ficha-columna">
+        <div className="columna scroll ficha-scroll" ref={refFicha}>
         {!form || !catalogos ? (
           <div className="panel vacio">Selecciona un producto o crea uno nuevo.</div>
         ) : (
@@ -853,16 +1067,17 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                   )}
                 </h3>
                 <fieldset className="sin-marco" disabled={soloLectura}>
-                  <label className="campo">
+                  <label className={`campo${claseError('nombre')}`}>
                     <span>Nombre del producto base</span>
                     <input
-                      ref={refNombre}
+                      data-campo="nombre"
                       className="input-nombre"
                       maxLength={160}
                       placeholder="Jugo, Refresco, Galletas…"
                       value={form.nombre}
                       onChange={(e) => fijar('nombre', e.target.value)}
                     />
+                    {textoError('nombre')}
                   </label>
                   <div className="rejilla-identidad">
                     <SelectorCatalogo
@@ -891,9 +1106,9 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                         <option value="paquete">Paquete</option>
                       </select>
                     </label>
-                    <label className="campo">
+                    <label className={`campo${claseError('unidad')}`}>
                       <span>Unidad</span>
-                      <select value={form.unidadMedidaId} onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}>
+                      <select data-campo="unidad" value={form.unidadMedidaId} onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}>
                         {catalogos.unidades.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.clave}
@@ -998,22 +1213,21 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     )}
                   </div>
                   <div className="rejilla-2">
-                    <CampoPresentacion
-                      refEntrada={refPresentacion}
-                      sugerencias="sugerencias-presentacion"
-                      valor={form}
-                      onCambiar={fijar}
-                    />
-                    <label className="campo">
+                    <div data-campo="presentacion" className={claseError('presentacion').trim()}>
+                      <CampoPresentacion sugerencias="sugerencias-presentacion" valor={form} onCambiar={fijar} />
+                      {textoError('presentacion')}
+                    </div>
+                    <label className={`campo${claseError('sabor')}`}>
                       <span>Sabor</span>
                       <input
-                        ref={refSabor}
+                        data-campo="sabor"
                         list="sugerencias-sabor"
                         maxLength={120}
                         placeholder="Mango, Guayaba… (opcional)"
                         value={form.sabor}
                         onChange={(e) => fijar('sabor', e.target.value)}
                       />
+                      {textoError('sabor')}
                     </label>
                   </div>
                   <datalist id="sugerencias-presentacion">
@@ -1037,26 +1251,28 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                 </h3>
                 <fieldset className="sin-marco" disabled={soloLectura}>
                   <div className="rejilla-precios">
-                    <label className="campo">
+                    <label className={`campo${claseError('costo')}`}>
                       <span>Precio de costo</span>
                       <div className="campo-precio">
                         <span className="prefijo">$</span>
-                        <CampoNumero valor={form.costo} onValor={(v) => fijar('costo', v)} placeholder="0.00" />
+                        <CampoNumero data-campo="costo" valor={form.costo} onValor={(v) => fijar('costo', v)} placeholder="0.00" />
                       </div>
+                      {textoError('costo')}
                     </label>
-                    <label className="campo">
+                    <label className={`campo${claseError('venta')}`}>
                       <span className="etiqueta-venta">
                         Precio de venta{form.tipoVenta === 'granel' ? ` por ${unidad?.clave ?? ''}` : ''}
                       </span>
                       <div className="campo-precio">
                         <span className="prefijo">$</span>
-                        <CampoNumero
+                        <CampoNumero data-campo="venta"
                           className="venta"
                           valor={form.venta}
                           onValor={(v) => fijar('venta', v)}
                           placeholder="0.00"
                         />
                       </div>
+                      {textoError('venta')}
                     </label>
                     <div className="campo">
                       <span>Ganancia</span>
@@ -1086,21 +1302,23 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     </div>
                   </div>
                   <div className="rejilla-precios">
-                    <label className="campo">
+                    <label className={`campo${claseError('mayoreo')}`}>
                       <span>Precio de mayoreo</span>
                       <div className="campo-precio">
                         <span className="prefijo">$</span>
-                        <CampoNumero valor={form.mayoreo} onValor={(v) => fijar('mayoreo', v)} placeholder="0.00" />
+                        <CampoNumero data-campo="mayoreo" valor={form.mayoreo} onValor={(v) => fijar('mayoreo', v)} placeholder="0.00" />
                       </div>
+                      {textoError('mayoreo')}
                     </label>
-                    <label className="campo">
+                    <label className={`campo${claseError('cantidadMayoreo')}`}>
                       <span>A partir de (cantidad)</span>
-                      <CampoNumero
+                      <CampoNumero data-campo="cantidadMayoreo"
                         className="input-cantidad"
                         valor={form.cantidadMayoreo}
                         onValor={(v) => fijar('cantidadMayoreo', v)}
                         placeholder="0 = solo con F11"
                       />
+                      {textoError('cantidadMayoreo')}
                     </label>
                     <span />
                   </div>
@@ -1128,13 +1346,15 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     <tbody>
                       {form.codigos.map((c, i) => (
                         <tr key={c.id ?? `n${i}`}>
-                          <td>
+                          <td className={claseError(`codigo:${i}`).trim()}>
                             <input
+                              data-campo={`codigo:${i}`}
                               value={c.codigo}
                               maxLength={40}
                               placeholder="Escanea o escribe"
                               onChange={(e) => fijarCodigo(i, { codigo: e.target.value })}
                             />
+                            {textoError(`codigo:${i}`)}
                           </td>
                           <td>
                             <input
@@ -1143,11 +1363,16 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                               onChange={(e) => fijarCodigo(i, { presentacion: e.target.value })}
                             />
                           </td>
-                          <td>
-                            <CampoNumero valor={c.factor} onValor={(v) => fijarCodigo(i, { factor: v })} />
+                          <td className={claseError(`factor:${i}`).trim()}>
+                            <CampoNumero data-campo={`factor:${i}`} valor={c.factor} onValor={(v) => fijarCodigo(i, { factor: v })} />
                           </td>
-                          <td>
-                            <CampoNumero valor={c.precio} placeholder="auto" onValor={(v) => fijarCodigo(i, { precio: v })} />
+                          <td className={claseError(`precioCodigo:${i}`).trim()}>
+                            <CampoNumero
+                              data-campo={`precioCodigo:${i}`}
+                              valor={c.precio}
+                              placeholder="auto"
+                              onValor={(v) => fijarCodigo(i, { precio: v })}
+                            />
                           </td>
                           <td style={{ textAlign: 'center' }}>
                             <input
@@ -1210,14 +1435,16 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     </label>
                   </div>
                   <div className="rejilla-3">
-                    <label className="campo">
+                    <label className={`campo${claseError('minimo')}`}>
                       <span>Inventario mínimo</span>
-                      <CampoNumero valor={form.minimo} onValor={(v) => fijar('minimo', v)} placeholder="0" />
+                      <CampoNumero data-campo="minimo" valor={form.minimo} onValor={(v) => fijar('minimo', v)} placeholder="0" />
+                      {textoError('minimo')}
                     </label>
                     {!form.id && !esPaquete && form.controla && puedeAjustar ? (
-                      <label className="campo">
+                      <label className={`campo${claseError('inicial')}`}>
                         <span>Existencia inicial</span>
-                        <CampoNumero valor={form.inicial} onValor={(v) => fijar('inicial', v)} placeholder="0" />
+                        <CampoNumero data-campo="inicial" valor={form.inicial} onValor={(v) => fijar('inicial', v)} placeholder="0" />
+                        {textoError('inicial')}
                       </label>
                     ) : (
                       <span />
@@ -1226,47 +1453,6 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                 </fieldset>
               </section>
 
-              {puedeEditar && (
-                <div className="barra-guardar">
-                  <button className="btn btn-ok btn-grande" disabled={guardando} onClick={() => void guardar()}>
-                    <Icono de={Save} />
-                    {guardando ? 'Guardando…' : 'Guardar producto'}
-                  </button>
-                  {sucio && <span className="insignia pendiente">Cambios sin guardar</span>}
-                  {form.id !== undefined && detalle?.id === form.id && (
-                    <div className="acciones-eliminar">
-                      {!detalle.activo && (
-                        <button className="btn btn-ok" disabled={quitando} onClick={() => void reactivar()}>
-                          <Icono de={RotateCcw} />
-                          Reactivar producto
-                        </button>
-                      )}
-                      {variantes.length >= 2 ? (
-                        <>
-                          <button className="btn btn-eliminar" disabled={quitando} onClick={() => void quitar('variante')}>
-                            <Icono de={Trash2} />
-                            Eliminar esta variante
-                          </button>
-                          <button
-                            className="btn btn-eliminar"
-                            disabled={quitando}
-                            title={`Elimina el producto con sus ${variantes.length} variantes`}
-                            onClick={() => void quitar('familia')}
-                          >
-                            <Icono de={Trash2} />
-                            Eliminar producto completo
-                          </button>
-                        </>
-                      ) : (
-                        <button className="btn btn-eliminar" disabled={quitando} onClick={() => void quitar('variante')}>
-                          <Icono de={Trash2} />
-                          Eliminar producto
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {verInventario && detalle && (
@@ -1290,6 +1476,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       </button>
                     </div>
                   )}
+                  {errorAjuste && <div className="mensaje error">{errorAjuste}</div>}
                   <table className="tabla">
                     <thead>
                       <tr>
@@ -1320,14 +1507,79 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
             )}
           </>
         )}
-      </section>
-      <div className="toast-zona" role="status" aria-live="polite">
-        {aviso && (
-          <div className="toast" onMouseDown={(e) => e.preventDefault()} onClick={() => setAviso(null)}>
-            {aviso}
+        </div>
+
+        {/* Pie fijo: Cancelar cambios y Guardar siempre a la vista, con el error justo encima */}
+        {form && catalogos && puedeEditar && (
+          <div className="pie-ficha">
+            {errorFicha && (
+              <div className="mensaje error franja-error" role="alert">
+                <span>{errorFicha.mensaje}</span>
+                {errorFicha.dueno && (
+                  <button type="button" className="btn" onClick={() => void verProducto(errorFicha.dueno!)}>
+                    Ver producto
+                  </button>
+                )}
+                {errorFicha.dueno && !errorFicha.dueno.activo && (
+                  <button type="button" className="btn" disabled={guardando} onClick={() => void desvincular()}>
+                    Desvincular y asignar aquí
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="pie-botones">
+              <button type="button" className="btn" disabled={guardando || (!sucio && form.id !== undefined)} onClick={cancelarCambios}>
+                <Icono de={Undo2} />
+                Cancelar cambios
+              </button>
+              <button className="btn btn-ok btn-grande" disabled={guardando} onClick={() => void guardar()}>
+                <Icono de={Save} />
+                {guardando ? 'Guardando…' : 'Guardar producto'}
+              </button>
+              {form.id !== undefined && detalle?.id === form.id && (
+                <div className="acciones-eliminar">
+                  {!detalle.activo && (
+                    <button className="btn btn-ok" disabled={quitando} onClick={() => void reactivar()}>
+                      <Icono de={RotateCcw} />
+                      Reactivar producto
+                    </button>
+                  )}
+                  {variantes.length >= 2 ? (
+                    <>
+                      <button className="btn btn-eliminar" disabled={quitando} onClick={() => void quitar('variante')}>
+                        <Icono de={Trash2} />
+                        Eliminar esta variante
+                      </button>
+                      <button
+                        className="btn btn-eliminar"
+                        disabled={quitando}
+                        title={`Elimina el producto con sus ${variantes.length} variantes`}
+                        onClick={() => void quitar('familia')}
+                      >
+                        <Icono de={Trash2} />
+                        Eliminar producto completo
+                      </button>
+                    </>
+                  ) : (
+                    <button className="btn btn-eliminar" disabled={quitando} onClick={() => void quitar('variante')}>
+                      <Icono de={Trash2} />
+                      Eliminar producto
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
-      </div>
+      </section>
+      {altaDesde !== null && (
+        <NuevoDesdeBusquedaModal
+          texto={altaDesde}
+          onNuevo={nuevoConTexto}
+          onVariante={(f) => void varianteDeFamilia(f)}
+          onCerrar={() => setAltaDesde(null)}
+        />
+      )}
       {moviendo && (
         <MoverAFamiliaModal
           producto={moviendo}

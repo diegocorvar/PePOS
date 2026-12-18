@@ -305,6 +305,19 @@ fieldset.panel { min-width: 0; }
 .toast.aviso::before { background: var(--aviso); }
 .toast.error { border-color: var(--peligro-borde); background: var(--peligro-suave); color: #991b1b; }
 .toast.error::before { background: var(--peligro); }
+.toast.exito::before { background: var(--cobro); }
+/* Avisos globales (<Toasts />): apilados, sin tomar foco ni bloquear lo de abajo fuera de cada aviso */
+.toast-zona.global { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 40; }
+.toast-zona.global .toast { max-width: 100%; cursor: default; }
+.toast-texto { min-width: 0; overflow-wrap: anywhere; }
+.toast-cerrar {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+  background: var(--control); color: var(--texto-2); border: 1px solid var(--borde); border-radius: var(--radio); cursor: pointer;
+}
+
+/* Error de formulario: campo marcado y texto corto debajo */
+.con-error input, input.con-error, .con-error select, .con-error input:focus, input.con-error:focus { border-color: var(--peligro); }
+.error-campo, .campo > span.error-campo { display: block; font-size: 13px; font-weight: 600; color: var(--peligro); overflow-wrap: anywhere; }
 
 /* Toolbar: botones tactiles con icono + atajo */
 .toolbar-venta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }
@@ -759,19 +772,20 @@ fieldset.panel { min-width: 0; }
 .tabla-codigos input { height: 40px; }
 .btn-icono { min-height: 40px; padding: 0 10px; }
 .fila-estado { gap: 22px; }
-.barra-guardar {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 0;
-  background: var(--superficie);
-  border-top: 1px solid var(--borde);
-}
-.barra-guardar { flex-wrap: wrap; }
-.barra-guardar .btn-grande { flex: 0 1 360px; }
+/* Ficha: solo el contenido se desplaza; Cancelar / Guardar y su error quedan siempre a la vista */
+.ficha-columna { gap: 0; }
+.ficha-scroll { flex: 1 1 0; }
+.pie-ficha { display: flex; flex: none; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--borde); }
+.franja-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.franja-error > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.franja-error .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.pie-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pie-botones .btn-grande { flex: 0 1 300px; }
+.cabecera-ficha { justify-content: space-between; align-items: flex-start; }
+.cabecera-ficha h2 { min-width: 0; overflow-wrap: anywhere; }
+.vacio-crear { display: inline-flex; max-width: 100%; margin-top: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.opciones-alta { display: flex; flex-direction: column; gap: 6px; }
+.opciones-alta .tenue { margin-bottom: 10px; font-size: 14px; }
 .acciones-eliminar { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .insignia.inactivo { background: var(--peligro-suave); color: var(--peligro); font-size: 12px; padding: 3px 8px; }
 .plegable { padding: 10px 14px; }
@@ -1115,9 +1129,10 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .rejilla-identidad > :nth-child(5) { grid-column: span 3; }
   .grupo-pastillas { flex-wrap: wrap; }
   .pastilla-check { padding: 0 7px; }
-  .barra-guardar { gap: 8px; padding: 8px 0; }
-  .barra-guardar .btn { padding: 0 8px; font-size: 13px; gap: 5px; }
-  .barra-guardar .btn-grande { flex: 0 1 auto; min-height: 44px; font-size: 14px; }
+  .tabla-codigos td:first-child input { min-width: 15ch; padding: 0 8px; font-size: 14px; }
+  .pie-botones { gap: 6px; }
+  .pie-botones .btn { min-height: 40px; padding: 0 8px; font-size: 13px; gap: 5px; }
+  .pie-botones .btn-grande { flex: 0 1 auto; font-size: 14px; }
   .acciones-eliminar { gap: 6px; }
   .cat-admin { gap: 8px; padding: 10px; }
   .cat-columna { padding: 8px; }
@@ -1187,8 +1202,10 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .filtros-corte input, .filtros-corte select { height: 36px; }
   .filtros-corte .btn { min-height: 36px; }
   .tarjetas-3 .caja-dato, .kpis .caja-dato { padding: 6px 10px; }
-  .barra-guardar { padding: 6px 0; }
-  .barra-guardar .btn, .barra-guardar .btn-grande { min-height: 38px; }
+  .pie-ficha { gap: 4px; padding-top: 6px; }
+  .pie-botones .btn, .pie-botones .btn-grande { min-height: 36px; }
+  .franja-error { padding-top: 5px; padding-bottom: 5px; font-size: 14px; }
+  .franja-error .btn { min-height: 32px; }
   .modal-cabecera { padding: 8px 14px; }
   .modal-cuerpo { padding: 10px 14px; gap: 8px; }
   .modal-pie { padding: 8px 14px; }

@@ -1,6 +1,8 @@
 // Utilidades de interfaz sin dependencias.
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
+export { normalizarBusqueda } from './texto';
+
 let audio: AudioContext | null = null;
 
 /** Pitido corto (Web Audio, sin archivos). Error: grave y largo; ok: agudo y breve. */
@@ -30,11 +32,6 @@ export function corregirDecimalNumpad(e: ReactKeyboardEvent<HTMLInputElement>, a
     input.setRangeText('.', input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
     alCambiar(input.value);
   }
-}
-
-/** Minusculas y sin acentos, para filtrar listas en memoria ("Panaderia" ~ "panadería"). */
-export function normalizarBusqueda(texto: string): string {
-  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 export function mensajeError(error: unknown): string {
