@@ -83,11 +83,6 @@ function rutaBd(): string {
     : path.join(app.getPath('userData'), 'pos.db');
 }
 
-/** Base migrada incluida en el instalador (extraResources → resources/seed). Solo empaquetado. */
-function rutaSemilla(): string | undefined {
-  return esDesarrollo ? undefined : path.join(process.resourcesPath, 'seed', 'pos_eleventa.db');
-}
-
 function origenPermitido(url: string): boolean {
   if (URL_DESARROLLO && url.startsWith(URL_DESARROLLO)) return true;
   return url.startsWith('file://');
@@ -99,7 +94,6 @@ async function arrancar(): Promise<void> {
   initDatabase({
     rutaBd: rutaBd(),
     carpetaSql: carpetaSql(),
-    rutaSemilla: rutaSemilla(),
     cargarDemo: esDesarrollo || process.env.POS_DEMO === '1',
   });
   // Quien es esta PC (terminal.json, fuera de la base) y los datos globales del negocio

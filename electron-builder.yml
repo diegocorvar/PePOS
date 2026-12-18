@@ -21,12 +21,8 @@ asarUnpack:
   - node_modules/file-uri-to-path/**
   - electron/db/*.sql
 
-# Base migrada desde Eleventa: queda en resources/seed/. Solo se copia a userData si no hay base
-# (ver instalarSemilla en connection.ts). data/*.db esta en .gitignore; scripts/verificar-semilla.mjs
-# exige que exista antes de empaquetar.
-extraResources:
-  - from: data/pos_eleventa.db
-    to: seed/pos_eleventa.db
+# El instalador NO lleva ninguna base de datos: cada PC copia el pos.db real de la tienda (o
+# `npm run sync:preparar-caja` para las cajas secundarias). Sin pos.db, PePOS crea una base v6 vacia.
 
 # Recompila better-sqlite3 contra el ABI de Electron al empaquetar
 npmRebuild: true
