@@ -8,6 +8,7 @@ import {
   corregirCodigoSinCeros,
   crearDepartamento,
   crearMarca,
+  duenosDeCodigos,
   eliminarFamilia,
   eliminarVariante,
   familiasDestino,
@@ -76,6 +77,7 @@ function validarProducto(v: unknown): ProductoGuardarInput {
     }),
     inventarioInicial: p.inventarioInicial === undefined ? undefined : numero(p.inventarioInicial, 'Inventario inicial'),
     proveedoresDe: p.proveedoresDe === undefined || p.proveedoresDe === null ? undefined : entero(p.proveedoresDe, 'Variante de origen'),
+    desvincularDe: Array.isArray(p.desvincularDe) ? p.desvincularDe.slice(0, 20).map((i) => entero(i, 'Producto a desvincular')) : undefined,
   };
 }
 
@@ -159,6 +161,16 @@ export function registrarProductos(): void {
     const datos = validarProducto(input);
     if (datos.inventarioInicial) requierePermiso('inventario.ajustar');
     return guardarProducto(datos, u.id);
+  });
+
+  manejar(CANAL.productoDuenosCodigos, (codigos: unknown, productoId: unknown) => {
+    requierePermiso('productos.editar');
+    const lista = Array.isArray(codigos) ? codigos : [];
+    if (lista.length > 20) throw new Error('Demasiados codigos');
+    return duenosDeCodigos(
+      lista.map((c) => texto(c, 'Codigo de barras', 40)),
+      productoId === undefined || productoId === null ? undefined : entero(productoId, 'Producto'),
+    );
   });
 
   manejar(CANAL.productoAjustar, (id: unknown, existencia: unknown, nota: unknown) => {

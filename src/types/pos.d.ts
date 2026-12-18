@@ -445,6 +445,17 @@ export interface ProductoGuardarInput {
   inventarioInicial?: number;
   /** Solo al crear: copia los proveedores de esta variante (Nuevo Sabor) */
   proveedoresDe?: number;
+  /** Productos DESHABILITADOS a los que se les retiran los codigos de `codigos` (el cajero lo confirmo) */
+  desvincularDe?: number[];
+}
+
+/** Producto que ya usa un codigo de barras */
+export interface DuenoCodigo {
+  codigo: string;
+  productoId: number;
+  familiaId: number;
+  nombreCompleto: string;
+  activo: boolean;
 }
 
 /** Variante (SKU) en la lista plana de F4 Inventario y en sus modales de captura rapida */
@@ -1082,6 +1093,8 @@ export interface PosAPI {
     crearDepartamento(nombre: string): Promise<OpcionCatalogo>;
     obtener(id: number): Promise<ProductoDetalle>;
     guardar(input: ProductoGuardarInput): Promise<ProductoDetalle>;
+    /** Quien usa ya cada codigo, sin contar a `productoId` (permiso productos.editar) */
+    duenosDeCodigos(codigos: string[], productoId?: number): Promise<DuenoCodigo[]>;
     ajustarInventario(productoId: number, nuevaExistencia: number, nota: string): Promise<ProductoDetalle>;
     /** Entrada de compra: suma existencia y, si se indica, actualiza el costo */
     entradaCompra(productoId: number, cantidad: number, costoCentavos: number | null, nota: string): Promise<ProductoDetalle>;

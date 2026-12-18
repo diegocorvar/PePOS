@@ -19,6 +19,7 @@ import type {
   Catalogos,
   CodigoProducto,
   CorregirCodigoInput,
+  DuenoCodigo,
   FamiliaDestino,
   FamiliaListado,
   FiltrosFamilias,
@@ -714,6 +715,43 @@ function resolverPresentacion(
   return { cantidad: null, unidad: null, texto: libre };
 }
 
+/** Quien usa hoy cada codigo (sin contar a `productoId`). El articulo comun no se expone: su codigo es del sistema. */
+export function duenosDeCodigos(codigos: string[], productoId?: number): DuenoCodigo[] {
+  const limpios = codigos.map((c) => c.trim()).filter((c) => c !== '' && c !== CODIGO_ARTICULO_COMUN);
+  if (limpios.length === 0) return [];
+  const filas = sql(
+    `SELECT c.codigo_barras AS codigo, v.producto_id, v.familia_id, v.nombre_completo, v.activo
+     FROM producto_codigos c
+     JOIN v_productos_busqueda v ON v.producto_id = c.producto_id
+     WHERE c.eliminado = 0 AND c.codigo_barras IN (SELECT value FROM json_each(?)) AND c.producto_id IS NOT ?`,
+  ).all(JSON.stringify(limpios), productoId ?? null) as {
+    codigo: string;
+    producto_id: number;
+    familia_id: number;
+    nombre_completo: string;
+    activo: number;
+  }[];
+  const orden = new Map(limpios.map((c, i) => [c, i]));
+  return filas
+    .sort((a, b) => orden.get(a.codigo)! - orden.get(b.codigo)!)
+    .map((f) => ({ codigo: f.codigo, productoId: f.producto_id, familiaId: f.familia_id, nombreCompleto: f.nombre_completo, activo: bool(f.activo) }));
+}
+
+/**
+ * Retira de sus duenos (deshabilitados) los codigos que pasan a otro producto. Solo toca la fila del codigo: el dueno
+ * conserva datos e historial; si pierde el principal y le quedan otros, el mas antiguo pasa a serlo.
+ */
+function desvincularCodigos(filas: { id: number; producto_id: number }[]): void {
+  for (const f of filas) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(f.id);
+  for (const productoId of new Set(filas.map((f) => f.producto_id))) {
+    if (sql('SELECT 1 FROM producto_codigos WHERE producto_id = ? AND es_principal = 1 AND eliminado = 0').pluck().get(productoId) !== undefined) continue;
+    sql(
+      `UPDATE producto_codigos SET es_principal = 1
+       WHERE id = (SELECT id FROM producto_codigos WHERE producto_id = ? AND eliminado = 0 ORDER BY id LIMIT 1)`,
+    ).run(productoId);
+  }
+}
+
 /**
  * Guarda una variante y los atributos de su producto base en una sola
  * transaccion. Los atributos de familia (nombre, marca, departamento, tipo de
@@ -745,14 +783,24 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
   const id = transaccion(() => {
     validarCatalogoId('marcas', input.marcaId, 'Marca');
     validarCatalogoId('departamentos', input.departamentoId, 'Departamento');
+    // Codigos de otro producto: solo se pueden tomar de uno deshabilitado y con confirmacion (`desvincularDe`)
+    const liberar = new Set(input.desvincularDe ?? []);
+    const porLiberar: { id: number; producto_id: number }[] = [];
     for (const c of codigos) {
-      const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0').pluck().get(c.codigoBarras) as
-        | number
-        | undefined;
-      if (dueno !== undefined && dueno !== input.id) {
-        throw new ErrorNegocio(`El codigo ${c.codigoBarras} ya pertenece a otro producto`);
+      const fila = sql(
+        `SELECT c.id, c.producto_id, v.nombre_completo, v.activo
+         FROM producto_codigos c JOIN v_productos_busqueda v ON v.producto_id = c.producto_id
+         WHERE c.codigo_barras = ? AND c.eliminado = 0`,
+      ).get(c.codigoBarras) as { id: number; producto_id: number; nombre_completo: string; activo: number } | undefined;
+      if (!fila || fila.producto_id === input.id) continue;
+      if (c.codigoBarras === CODIGO_ARTICULO_COMUN) throw new ErrorNegocio(`El codigo ${c.codigoBarras} esta reservado por PePOS`);
+      if (bool(fila.activo) || !liberar.has(fila.producto_id)) {
+        throw new ErrorNegocio(`El codigo ${c.codigoBarras} ya pertenece a "${fila.nombre_completo}" (${bool(fila.activo) ? 'activo' : 'deshabilitado'})`);
       }
+      porLiberar.push(fila);
     }
+    // La baja va antes que el alta: el indice unico no admite dos codigos vigentes iguales ni un instante
+    desvincularCodigos(porLiberar);
 
     // 1. Producto base: el de la variante editada, el indicado o uno nuevo
     const familia = [nombre, input.marcaId, input.departamentoId, input.tipoVenta, input.unidadMedidaId, controla];
@@ -842,8 +890,11 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
       `SELECT id, codigo_barras, descripcion_presentacion, factor_conversion, precio_venta_centavos, es_principal
        FROM producto_codigos WHERE producto_id = ? AND eliminado = 0`,
     ).all(productoId) as FilaCodigoActual[];
-    const porId = new Map(actuales.map((f) => [f.id, f]));
-    const conservados = new Set(codigos.filter((c) => c.id && porId.has(c.id)).map((c) => c.id as number));
+    // Cambiar el numero de un codigo es baja + alta: la fila vieja queda como lapida (el historial conserva el numero
+    // que se vendio y la nube puede ver que ese codigo quedo libre antes de que otro producto lo tome)
+    const vigentes = new Map(codigos.filter((c) => c.id).map((c) => [c.id as number, c.codigoBarras]));
+    const porId = new Map(actuales.filter((f) => vigentes.get(f.id) === f.codigo_barras).map((f) => [f.id, f]));
+    const conservados = new Set(porId.keys());
     for (const f of actuales) {
       if (!conservados.has(f.id)) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(f.id);
     }
@@ -857,16 +908,15 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
       const f = c.id ? porId.get(c.id) : undefined;
       if (f) {
         const igual =
-          f.codigo_barras === c.codigoBarras &&
           f.descripcion_presentacion === descripcion &&
           f.factor_conversion === c.factorConversion &&
           f.precio_venta_centavos === c.precioVentaCentavos &&
           f.es_principal === (c.esPrincipal ? 1 : 0);
         if (!igual) {
           sql(
-            `UPDATE producto_codigos SET codigo_barras = ?, descripcion_presentacion = ?, factor_conversion = ?,
+            `UPDATE producto_codigos SET descripcion_presentacion = ?, factor_conversion = ?,
                precio_venta_centavos = ?, es_principal = ? WHERE id = ?`,
-          ).run(c.codigoBarras, descripcion, c.factorConversion, c.precioVentaCentavos, c.esPrincipal ? 1 : 0, f.id);
+          ).run(descripcion, c.factorConversion, c.precioVentaCentavos, c.esPrincipal ? 1 : 0, f.id);
         }
       } else {
         sql(
