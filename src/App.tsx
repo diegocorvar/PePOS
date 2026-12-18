@@ -12,10 +12,12 @@ import Reloj from './components/Reloj';
 import ControlesVentana from './components/ControlesVentana';
 import SalirModal from './components/SalirModal';
 import SyncIndicador from './components/SyncIndicador';
+import Toasts from './components/Toasts';
+import { avisar, limpiarToasts } from './utils/toasts';
 import RespaldoCierreOverlay from './components/RespaldoCierreOverlay';
 import { fijarAtajoCajon, usarAtajos, type Manejador } from './utils/atajos';
 import type { TeclaPePOS } from './utils/atajoCajon';
-import { abrirCajonManual, type AvisoCajon } from './utils/cajon';
+import { abrirCajonManual } from './utils/cajon';
 import type { Sesion } from './types/pos';
 import type { Pestana as PestanaAjustes } from './pages/AjustesPage';
 
@@ -96,19 +98,13 @@ function Aplicacion() {
       .catch(() => undefined);
   }, [usuarioId]);
 
+  // Los avisos son del modulo que los genero: al cambiar no deben encimarse con los de Ventas
+  useEffect(() => limpiarToasts(), [pagina]);
   // Fuera de Ventas (que tiene sus propios avisos) el atajo del cajon avisa aqui
-  const [avisoCajon, setAvisoCajon] = useState<AvisoCajon | null>(null);
-  // Al cambiar de modulo se descarta: no debe encimarse con los avisos de Ventas
-  useEffect(() => setAvisoCajon(null), [pagina]);
-  useEffect(() => {
-    if (!avisoCajon) return;
-    const t = window.setTimeout(() => setAvisoCajon(null), 5000);
-    return () => window.clearTimeout(t);
-  }, [avisoCajon]);
   usarAtajos(
     {
       Cajon: () => {
-        void abrirCajonManual(sesion?.permisos.includes('caja.abrir_cajon') === true).then(setAvisoCajon);
+        void abrirCajonManual(sesion?.permisos.includes('caja.abrir_cajon') === true).then((a) => a && avisar(a.tipo, a.texto, 'cajon'));
       },
     },
     { nivel: 0, activo: !!sesion?.turno },
@@ -230,9 +226,7 @@ function Aplicacion() {
         {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
         {pagina === 'ajustes' && <AjustesPage key={pestanaAjustes} sesion={sesion} pestanaInicial={pestanaAjustes} />}
       </main>
-      <div className="toast-zona" role="status" aria-live="polite">
-        {avisoCajon && <div className={`toast ${avisoCajon.tipo}`}>{avisoCajon.texto}</div>}
-      </div>
+      <Toasts />
       {saliendo && <SalirModal onCerrarSesion={() => void salir()} onCancelar={() => setSaliendo(false)} />}
     </div>
   );
