@@ -18,7 +18,7 @@ Cada cuenta lleva `app_metadata.terminal_id` igual al de su PC (lo fija el admin
 2. **Prepara la copia** (con PePOS cerrado; el origen se abre solo lectura):
    `npm run sync:preparar-caja -- --origen "%APPDATA%\PePOS\pos.db" --destino-dir D:\caja1 --terminal 1 --serie B`
    Si la base está en esquema 5, la copia sigue en 5 y se migra sola a 6 al abrirla.
-3. **Lleva a la caja 1** solo la carpeta generada (`pos.db` + `terminal.json`) a `%APPDATA%\PePOS\` de esa PC.
+3. **Lleva a la caja 1** solo la carpeta generada (`pos.db` + `terminal.json`) a `%APPDATA%\PePOS\` de esa PC. Crea antes la carpeta `PePOS` a mano (`Win + R` → `%APPDATA%`) y **no abras PePOS hasta haber copiado ambos archivos**: si se abre antes, crea una base vacía como terminal 0 / serie A. Para corregirlo: cierra PePOS, borra `pos.db`, `pos.db-wal`, `pos.db-shm` y `terminal.json`, y pega los buenos.
 4. Abre PePOS en la caja 1, entra a **Configuración → Sincronización**, captura URL, llave **publicable**, `caja1@pepos.local` y su contraseña, y pulsa **Sincronizar ahora**.
    Resumen esperado: `Subidos: 0 · Recibidos: N · Conflictos: 0`.
 5. **Abre turno** en cada caja (cada una tiene el suyo; los cortes no se mezclan).

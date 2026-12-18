@@ -66,11 +66,14 @@ Antes de seguir, revisa:
 
 **3. Colocar la base en la PC de la tienda.**
 
-1. Instala PePOS con `release\<versión>\PePOS-Setup-<versión>-x64.exe` y ábrelo una vez para que cree `%APPDATA%\PePOS`. Ciérralo.
-2. Si ya existía una base, respáldala: mueve `%APPDATA%\PePOS\pos.db`, `pos.db-wal` y `pos.db-shm` a otra carpeta.
+1. Instala PePOS con `release\<versión>\PePOS-Setup-<versión>-x64.exe`. **No lo abras todavía.**
+2. Crea a mano la carpeta de datos: `Win + R` → `%APPDATA%` → carpeta nueva `PePOS` (o en PowerShell `mkdir "$env:APPDATA\PePOS"`).
+   Si ya existía una base, respáldala: mueve `pos.db`, `pos.db-wal` y `pos.db-shm` a otra carpeta.
    No dejes un `-wal` o `-shm` viejo junto a la base nueva.
-3. Copia `pos_eleventa.db` a `%APPDATA%\PePOS\pos.db`. También puedes dejarla en otra ruta y definir la variable de
-   entorno `POS_DB_PATH` con esa ruta.
+3. Copia la base de la tienda a `%APPDATA%\PePOS\pos.db` y el `terminal.json` que corresponda a esta PC (en la caja principal, el de la terminal 0 / serie A).
+   Hazlo **antes** del primer arranque. También puedes dejar la base en otra ruta y definir la variable de entorno `POS_DB_PATH` con esa ruta.
+   Si abriste PePOS por error antes de copiarlos: ciérralo, borra `pos.db`, `pos.db-wal`, `pos.db-shm` y `terminal.json` de `%APPDATA%\PePOS` y pega los buenos antes de volver a abrirlo.
+   Sin `pos.db`, PePOS crea una base v6 vacía y se identifica como terminal 0 / serie A; el candado de `terminal_id` impide sincronizar con la cuenta de otra caja, pero aun así conviene corregirlo como se indica arriba.
 4. Abre PePOS y entra como `admin` con la contraseña inicial. Cámbiala de inmediato en **Ajustes → Cambiar mi contraseña**.
    En **Configuración → Impresora y cajón**, configura la impresora. Las ventas se registran en la caja de Eleventa cuyo nombre de PC
    coincide con el de este equipo o, si ninguno coincide, en la primera caja.
