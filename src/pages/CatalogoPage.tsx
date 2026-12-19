@@ -73,6 +73,9 @@ import {
   enDesplegable,
   filtrosParaVer,
   puedeGuardarConAtajo,
+  estaEnIdentidad,
+  identidadAlCargar,
+  resumenIdentidad,
 } from '../utils/edicionProducto';
 import { avisar, avisarFalla, limpiarToasts } from '../utils/toasts';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
@@ -322,6 +325,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   /** Producto que se esta convirtiendo en variante de otra familia (modal abierto) */
   const [moviendo, setMoviendo] = useState<ProductoDetalle | null>(null);
   const [eligiendoProveedores, setEligiendoProveedores] = useState(false);
+  /** Bloque Identidad desplegado (ver identidadAlCargar) */
+  const [identidadAbierta, setIdentidadAbierta] = useState(false);
   /** Como se lee el % de ganancia (se recuerda mientras la pantalla siga montada) */
   const [modoPct, setModoPct] = useState<ModoPorcentaje>('costo');
   /** Lo que se esta escribiendo en el %; null = se muestra el % que dan costo y venta */
@@ -399,7 +404,10 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   }, [enfocar]);
 
   useEffect(() => {
-    if (errorFicha?.campo) enfocarCampo(errorFicha.campo);
+    if (!errorFicha?.campo) return;
+    // Un campo plegado no se puede enfocar: primero se despliega Identidad y se enfoca en el siguiente render
+    if (estaEnIdentidad(errorFicha.campo)) setIdentidadAbierta(true);
+    setEnfocar(errorFicha.campo);
   }, [errorFicha]);
 
   // Al corregir el campo marcado, el error desaparece
@@ -443,7 +451,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     // El foco regresa al ultimo campo que se editaba (al buscador si no habia ninguno)
     window.setTimeout(() => {
       const el = ultimoCampo.current;
-      (el?.isConnected ? el : refBusqueda.current)?.focus();
+      (el?.isConnected && !el.closest('[hidden]') ? el : refBusqueda.current)?.focus();
     }, 0);
   }, [activa, listar]);
   /**
@@ -456,6 +464,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     confirmar({ ...PREGUNTA_DESCARTAR, foco: (ok) => (ok ? destino?.() ?? ultimoCampo.current : ultimoCampo.current) });
 
   const cargar = (f: Formulario) => {
+    setIdentidadAbierta((abierta) => identidadAlCargar(f.id, form?.id, abierta));
     setForm(f);
     setBase(JSON.stringify(f));
   };
@@ -491,6 +500,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     setVariantes([]);
     setKardex([]);
     setForm({ ...vacio, ...cambios });
+    setIdentidadAbierta(true);
     setBase(JSON.stringify(vacio));
     limpiarErrores();
     setEnfocar(foco);
@@ -561,6 +571,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
       setKardex(k);
       setNuevaExistencia(existenciaContable(d));
       setForm(lleno);
+      setIdentidadAbierta(true);
       setBase(JSON.stringify(vacio));
       limpiarErrores();
       setEnfocar(captura?.tipo === 'codigo' ? 'presentacion' : 'codigo:0');
@@ -957,6 +968,119 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const precioCelda = (centavos: number, tipo: TipoVenta, unidadClave: string) =>
     `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;
 
+  const resumenFicha =
+    form && catalogos
+      ? resumenIdentidad({
+          departamento: form.departamento?.nombre ?? null,
+          marca: form.marca?.nombre ?? null,
+          tipoVenta: form.tipoVenta,
+          unidad: unidad?.clave ?? '',
+          impuestos: catalogos.impuestos.filter((i) => form.impuestoIds.includes(i.id)),
+        })
+      : '';
+
+  // Variantes (presentacion + sabor): al final en un producto existente; en un alta, arriba, porque hay que capturarlas
+  const bloqueVariantes = form && catalogos && (
+    <section className="bloque">
+      <h3 className="bloque-titulo">
+        <Icono de={Layers} />
+        Variantes
+      </h3>
+      {variantes.length > 0 ? (
+        <div className="chips-variantes">
+          {variantes.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              className={`chip-variante${form.id === v.id ? ' activa' : ''}${v.activo ? '' : ' inactiva'}`}
+              aria-pressed={form.id === v.id}
+              onClick={() => void abrir(v.id)}
+            >
+              <span className="chip-nombre">{etiquetaVariante(v.presentacion, v.sabor)}</span>
+              <span className="chip-datos">
+                {formatoMoneda(v.precioVentaCentavos)}
+                {!esPaquete && ` · ${formatoCantidad(v.inventarioActual)} ${unidad?.clave ?? ''}`}
+              </span>
+            </button>
+          ))}
+          {!form.id && (
+            <span className="chip-variante nueva activa" aria-current="true">
+              <span className="chip-nombre">{etiquetaVariante(presVista, form.sabor.trim() || null)}</span>
+              <span className="chip-datos">sin guardar</span>
+            </span>
+          )}
+        </div>
+      ) : (
+        <p className="tenue ayuda">
+          Guarda el producto y después agrega sus otros sabores o presentaciones.
+        </p>
+      )}
+      <fieldset className="sin-marco" disabled={soloLectura}>
+        <div className="fila">
+          <button
+            type="button"
+            className="btn fijo"
+            disabled={!detalle}
+            title="Misma presentación y precios; cambia el sabor"
+            onClick={() => void nuevaVariante('sabor')}
+          >
+            <Icono de={Plus} tono="acento" />
+            Nuevo sabor
+          </button>
+          <button
+            type="button"
+            className="btn fijo"
+            disabled={!detalle}
+            title="Mismo sabor; nueva presentación con sus propios precios"
+            onClick={() => void nuevaVariante('presentacion')}
+          >
+            <Icono de={Plus} tono="acento" />
+            Nueva presentación
+          </button>
+          {form.id !== undefined && detalle?.id === form.id && (
+            <button
+              type="button"
+              className="btn fijo"
+              title="Mover este producto como variante de otra familia"
+              onClick={() => void abrirMover()}
+            >
+              <Icono de={GitMerge} tono="acento" />
+              Hacer variante de...
+            </button>
+          )}
+        </div>
+        <div className="rejilla-2">
+          <div data-campo="presentacion" className={claseError('presentacion').trim()}>
+            <CampoPresentacion sugerencias="sugerencias-presentacion" valor={form} onCambiar={fijar} />
+            {textoError('presentacion')}
+          </div>
+          <label className={`campo${claseError('sabor')}`}>
+            <span>Sabor</span>
+            <input
+              data-campo="sabor"
+              list="sugerencias-sabor"
+              maxLength={120}
+              placeholder="Mango, Guayaba… (opcional)"
+              value={form.sabor}
+              onChange={(e) => fijar('sabor', e.target.value)}
+            />
+            {textoError('sabor')}
+          </label>
+        </div>
+        <datalist id="sugerencias-presentacion">
+          {sugerencias.presentaciones.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        <datalist id="sugerencias-sabor">
+          {sugerencias.sabores.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      </fieldset>
+    </section>
+  );
+
   return (
     <div
       className="dos-columnas catalogo"
@@ -1142,16 +1266,32 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                 <h2>{nombreVista || 'Producto sin nombre'}</h2>
               </div>
 
-              {/* 1. Identidad: atributos del producto base */}
-              <section className="bloque">
-                <h3 className="bloque-titulo">
-                  <Icono de={Package} />
-                  Identidad
-                  {variantes.length > 1 && (
+              {/* 1. Identidad (atributos del producto base): plegada en productos existentes */}
+              <section className={`bloque bloque-identidad${identidadAbierta ? '' : ' plegada'}`}>
+                <div className="identidad-cabecera">
+                  <h3 className="bloque-titulo">
+                    <Icono de={Package} />
+                    Identidad
+                  </h3>
+                  {!identidadAbierta && (
+                    <span className="identidad-resumen" title={resumenFicha}>
+                      {resumenFicha}
+                    </span>
+                  )}
+                  {identidadAbierta && variantes.length > 1 && (
                     <span className="bloque-nota">Se aplica a las {variantes.length} variantes</span>
                   )}
-                </h3>
-                <fieldset className="sin-marco" disabled={soloLectura}>
+                  <button
+                    type="button"
+                    className="btn btn-identidad"
+                    aria-expanded={identidadAbierta}
+                    onClick={() => setIdentidadAbierta((a) => !a)}
+                  >
+                    <Icono de={identidadAbierta ? ChevronDown : ChevronRight} />
+                    {identidadAbierta ? 'Ocultar identidad' : soloLectura ? 'Ver identidad' : 'Editar identidad'}
+                  </button>
+                </div>
+                <fieldset className="sin-marco" disabled={soloLectura} hidden={!identidadAbierta}>
                   <label className={`campo${claseError('nombre')}`}>
                     <span>Nombre del producto base</span>
                     <input
@@ -1228,107 +1368,9 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                 </fieldset>
               </section>
 
-              {/* 2. Variantes: presentacion + sabor */}
-              <section className="bloque">
-                <h3 className="bloque-titulo">
-                  <Icono de={Layers} />
-                  Variantes
-                </h3>
-                {variantes.length > 0 ? (
-                  <div className="chips-variantes">
-                    {variantes.map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        className={`chip-variante${form.id === v.id ? ' activa' : ''}${v.activo ? '' : ' inactiva'}`}
-                        aria-pressed={form.id === v.id}
-                        onClick={() => void abrir(v.id)}
-                      >
-                        <span className="chip-nombre">{etiquetaVariante(v.presentacion, v.sabor)}</span>
-                        <span className="chip-datos">
-                          {formatoMoneda(v.precioVentaCentavos)}
-                          {!esPaquete && ` · ${formatoCantidad(v.inventarioActual)} ${unidad?.clave ?? ''}`}
-                        </span>
-                      </button>
-                    ))}
-                    {!form.id && (
-                      <span className="chip-variante nueva activa" aria-current="true">
-                        <span className="chip-nombre">{etiquetaVariante(presVista, form.sabor.trim() || null)}</span>
-                        <span className="chip-datos">sin guardar</span>
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <p className="tenue ayuda">
-                    Guarda el producto y después agrega sus otros sabores o presentaciones.
-                  </p>
-                )}
-                <fieldset className="sin-marco" disabled={soloLectura}>
-                  <div className="fila">
-                    <button
-                      type="button"
-                      className="btn fijo"
-                      disabled={!detalle}
-                      title="Misma presentación y precios; cambia el sabor"
-                      onClick={() => void nuevaVariante('sabor')}
-                    >
-                      <Icono de={Plus} tono="acento" />
-                      Nuevo sabor
-                    </button>
-                    <button
-                      type="button"
-                      className="btn fijo"
-                      disabled={!detalle}
-                      title="Mismo sabor; nueva presentación con sus propios precios"
-                      onClick={() => void nuevaVariante('presentacion')}
-                    >
-                      <Icono de={Plus} tono="acento" />
-                      Nueva presentación
-                    </button>
-                    {form.id !== undefined && detalle?.id === form.id && (
-                      <button
-                        type="button"
-                        className="btn fijo"
-                        title="Mover este producto como variante de otra familia"
-                        onClick={() => void abrirMover()}
-                      >
-                        <Icono de={GitMerge} tono="acento" />
-                        Hacer variante de...
-                      </button>
-                    )}
-                  </div>
-                  <div className="rejilla-2">
-                    <div data-campo="presentacion" className={claseError('presentacion').trim()}>
-                      <CampoPresentacion sugerencias="sugerencias-presentacion" valor={form} onCambiar={fijar} />
-                      {textoError('presentacion')}
-                    </div>
-                    <label className={`campo${claseError('sabor')}`}>
-                      <span>Sabor</span>
-                      <input
-                        data-campo="sabor"
-                        list="sugerencias-sabor"
-                        maxLength={120}
-                        placeholder="Mango, Guayaba… (opcional)"
-                        value={form.sabor}
-                        onChange={(e) => fijar('sabor', e.target.value)}
-                      />
-                      {textoError('sabor')}
-                    </label>
-                  </div>
-                  <datalist id="sugerencias-presentacion">
-                    {sugerencias.presentaciones.map((p) => (
-                      <option key={p} value={p} />
-                    ))}
-                  </datalist>
-                  <datalist id="sugerencias-sabor">
-                    {sugerencias.sabores.map((s) => (
-                      <option key={s} value={s} />
-                    ))}
-                  </datalist>
-                </fieldset>
-              </section>
+              {form.id === undefined && bloqueVariantes}
 
-              {/* 3. Precios: el bloque mas importante de la ficha */}
+              {/* 2. Precios: lo que mas se edita, sin desplazarse */}
               <section className="bloque-precios">
                 <h3 className="bloque-titulo">
                   <Icono de={CircleDollarSign} tono="acento" />
@@ -1447,11 +1489,11 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                 </fieldset>
               </section>
 
-              {/* 4. Codigos, inventario y estado */}
+              {/* 3. Codigos */}
               <section className="bloque">
                 <h3 className="bloque-titulo">
                   <Icono de={Barcode} />
-                  Códigos e inventario
+                  Códigos
                 </h3>
                 <fieldset className="sin-marco" disabled={soloLectura}>
                   <table className="tabla tabla-codigos">
@@ -1537,6 +1579,16 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       Factor = piezas que descuenta (caja de 24 = 24). Precio propio vacío = factor × precio de venta.
                     </span>
                   </div>
+                </fieldset>
+              </section>
+
+              {/* 4. Inventario, estado y proveedores */}
+              <section className="bloque">
+                <h3 className="bloque-titulo">
+                  <Icono de={Truck} />
+                  Inventario y proveedores
+                </h3>
+                <fieldset className="sin-marco" disabled={soloLectura}>
                   <div className="fila fila-estado">
                     <label className="check fijo">
                       <input
@@ -1609,6 +1661,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                   </div>
                 </fieldset>
               </section>
+
+              {form.id !== undefined && bloqueVariantes}
 
             </div>
 

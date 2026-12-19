@@ -59,6 +59,35 @@ export function puedeGuardarConAtajo(e: { hayFicha: boolean; puedeEditar: boolea
   return e.hayFicha && e.puedeEditar && !e.guardando && !e.repetida;
 }
 
+/** Campos (data-campo) que viven dentro del bloque Identidad */
+const CAMPOS_IDENTIDAD: ReadonlySet<string> = new Set(['nombre', 'unidad']);
+
+/** Un error en uno de estos campos obliga a desplegar Identidad antes de enfocarlo */
+export const estaEnIdentidad = (campo: string | undefined): boolean => campo !== undefined && CAMPOS_IDENTIDAD.has(campo);
+
+/**
+ * Identidad al cargar una ficha: un alta (sin id) la muestra desplegada y un producto existente, plegada. Recargar el
+ * mismo producto (guardar, «Cancelar cambios», ajustar existencia) la deja como estaba.
+ */
+export function identidadAlCargar(id: number | undefined, idPrevio: number | undefined, abierta: boolean): boolean {
+  if (id === undefined) return true;
+  return id === idPrevio && abierta;
+}
+
+/** Linea que resume Identidad plegada: «Abarrotes · Sabritas · PZA · IVA 16%» (el nombre ya va en el encabezado) */
+export function resumenIdentidad(d: {
+  departamento: string | null;
+  marca: string | null;
+  tipoVenta: string;
+  unidad: string;
+  impuestos: { nombre: string; tasaBp: number }[];
+}): string {
+  const tipo = d.tipoVenta === 'granel' ? 'Granel' : d.tipoVenta === 'paquete' ? 'Paquete' : null;
+  return [d.departamento ?? 'Sin depto.', d.marca ?? 'Sin marca', tipo, d.unidad, ...d.impuestos.filter((i) => i.tasaBp > 0).map((i) => i.nombre)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** Filtros para que «Ver producto» lo muestre aunque este deshabilitado o fuera de la busqueda actual. */
 export function filtrosParaVer(f: FiltrosFamilias, codigo: string, activo: boolean): FiltrosFamilias {
   return { ...sinFiltros(f), texto: codigo, mostrarInactivos: f.mostrarInactivos || !activo };

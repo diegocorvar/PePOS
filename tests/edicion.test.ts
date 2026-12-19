@@ -4,7 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { guardarProducto, listarFamilias, obtenerProducto } from '../electron/db/repositories/productos';
 import { detectarCaptura, restoDeNombre } from '../src/utils/deteccionCaptura';
-import { accionEscape, destinoCancelar, filtrosParaVer, puedeGuardarConAtajo, type EstadoEscape } from '../src/utils/edicionProducto';
+import {
+  accionEscape,
+  destinoCancelar,
+  estaEnIdentidad,
+  filtrosParaVer,
+  identidadAlCargar,
+  puedeGuardarConAtajo,
+  resumenIdentidad,
+  type EstadoEscape,
+} from '../src/utils/edicionProducto';
 import { ATAJOS_PEPOS, validarAtajo } from '../src/utils/atajoCajon';
 import { crearPila, nombreAtajo } from '../src/utils/pilaAtajos';
 import { FILTROS_BAJO_STOCK, contarFiltros, sinFiltros } from '../src/utils/filtrosProductos';
@@ -223,4 +232,33 @@ test('Escape con el panel de filtros abierto: lo cierra antes que la busqueda y 
   assert.equal(accionEscape({ ...abierto, busqueda: '', hayProducto: false, sucio: false }), 'cerrar-filtros');
   assert.equal(accionEscape({ ...abierto, enDesplegable: true }), 'soltar-foco');
   assert.equal(accionEscape({ ...abierto, panelFiltros: false }), 'limpiar-busqueda');
+});
+
+test('Identidad: plegada en un producto existente, abierta en un alta, y se respeta al recargar el mismo', () => {
+  assert.equal(identidadAlCargar(5, undefined, false), false); // abrir un producto
+  assert.equal(identidadAlCargar(5, 3, true), false); // cambiar de producto la vuelve a plegar
+  assert.equal(identidadAlCargar(undefined, 5, false), true); // producto o variante nuevos
+  assert.equal(identidadAlCargar(5, 5, true), true); // guardar o «Cancelar cambios»: como estaba
+  assert.equal(identidadAlCargar(5, 5, false), false);
+  assert.equal(identidadAlCargar(9, undefined, true), false); // tras guardar un alta
+});
+
+test('Identidad plegada: un error en un campo suyo obliga a desplegarla', () => {
+  const vacio = validarFicha(ficha({ nombre: '' }), contexto);
+  assert.equal(estaEnIdentidad(vacio?.campo), true);
+  const granel = validarFicha(ficha({ tipoVenta: 'granel' }), contexto);
+  assert.equal(granel?.campo, 'unidad');
+  assert.equal(estaEnIdentidad(granel?.campo), true);
+  const venta = validarFicha(ficha({ venta: '' }), contexto);
+  assert.equal(estaEnIdentidad(venta?.campo), false);
+  assert.equal(estaEnIdentidad(undefined), false);
+});
+
+test('resumen de Identidad plegada', () => {
+  const base = { departamento: 'Abarrotes', marca: 'Sabritas', tipoVenta: 'unidad', unidad: 'PZA', impuestos: [{ nombre: 'IVA 16%', tasaBp: 1600 }] };
+  assert.equal(resumenIdentidad(base), 'Abarrotes · Sabritas · PZA · IVA 16%');
+  assert.equal(
+    resumenIdentidad({ departamento: null, marca: null, tipoVenta: 'granel', unidad: 'KG', impuestos: [{ nombre: 'IVA 0%', tasaBp: 0 }] }),
+    'Sin depto. · Sin marca · Granel · KG',
+  );
 });
