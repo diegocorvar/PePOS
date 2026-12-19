@@ -570,6 +570,69 @@ test('C vuelve a corte propio: lo suyo hasta ese momento sigue en el grupo, sus 
   }
 });
 
+test('salir del grupo conserva en el historial los cortes del grupo de cuando era miembro, y nada mas', async () => {
+  const t = await montarTres();
+  try {
+    const { precio } = await escenarioBase(t);
+    const esperado = 100_000 + 6 * precio - 5_000;
+    // B corta el grupo; A y C rotan
+    t.activar(t.B);
+    const turnoB = turnoAbierto(t.B.cajaId)!.id;
+    cerrarTurno(turnoB, t.B.usuarioId, esperado);
+    hora('turnos_caja', turnoB, 'cerrado_en', H(20));
+    await convergir(t);
+    for (const c of [t.A, t.C]) {
+      t.activar(c);
+      horaRotacion(c, H(21));
+    }
+    await convergir(t);
+    // C vuelve a corte propio a las 08:30 y rota
+    t.activar(t.C);
+    configurarCorteGrupo(null);
+    const clave = 'negocio_corte_terminal_2';
+    const cfg = JSON.parse(getDb().prepare('SELECT valor FROM ajustes WHERE clave = ?').pluck().get(clave) as string) as {
+      desde: string;
+      historial: { hasta: string }[];
+    };
+    cfg.desde = H(30);
+    cfg.historial[cfg.historial.length - 1].hasta = H(30);
+    getDb().prepare('UPDATE ajustes SET valor = ? WHERE clave = ?').run(JSON.stringify(cfg), clave);
+    evaluarRotacion();
+    horaRotacion(t.C, H(30));
+    await convergir(t, 3);
+    // A corta el grupo A+B despues de la salida de C: ese corte ya no es de C
+    t.activar(t.A);
+    const turnoA = turnoAbierto(t.A.cajaId)!.id;
+    cerrarTurno(turnoA, t.A.usuarioId, resumenActual(turnoA).efectivoEsperadoCentavos);
+    hora('turnos_caja', turnoA, 'cerrado_en', H(40));
+    await convergir(t, 3);
+
+    t.activar(t.C);
+    assert.deepEqual(
+      listarCortesCerrados(t.C.cajaId, { limite: 50 }).map((l) => [l.caja, l.efectivoEsperadoCentavos, l.diferenciaCentavos]),
+      [['B', esperado, 0]],
+      'C ve el corte del grupo de cuando era miembro, sin sus rotaciones ni el corte posterior de A',
+    );
+    // Su propio corte despues de salir si aparece, con el resumen de su turno
+    vender(t.C, 2, H(45));
+    const propio = turnoAbierto(t.C.cajaId)!.id;
+    cerrarTurno(propio, t.C.usuarioId, resumenActual(propio).efectivoEsperadoCentavos);
+    hora('turnos_caja', propio, 'cerrado_en', H(50));
+    assert.deepEqual(
+      listarCortesCerrados(t.C.cajaId, { limite: 50 }).map((l) => [l.caja, l.efectivoEsperadoCentavos]),
+      [['C', 2 * precio], ['B', esperado]],
+    );
+    // A y B siguen viendo los dos cortes del grupo
+    t.activar(t.B);
+    assert.deepEqual(
+      listarCortesCerrados(t.B.cajaId, { limite: 50 }).map((l) => l.caja),
+      ['A', 'B'],
+    );
+  } finally {
+    await t.cerrar();
+  }
+});
+
 // ---------------------------------------------------------------------
 // 3. Rotacion aplazada y orden cierre -> apertura (una sola base)
 // ---------------------------------------------------------------------
