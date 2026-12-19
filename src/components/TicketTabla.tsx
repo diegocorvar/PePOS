@@ -7,6 +7,8 @@ interface Props {
   lineas: LineaTicket[];
   seleccion: number;
   onSeleccionar: (indice: number) => void;
+  /** Doble clic en la cantidad de una linea a granel */
+  onEditarCantidad: (indice: number) => void;
 }
 
 /** Precio por presentacion escaneada (ej. la caja completa), no por unidad base. */
@@ -27,7 +29,7 @@ function avisoExistencia(l: LineaTicket, pedida: number): { clase: string; titul
 }
 
 /** Misma disposicion de columnas que Eleventa: Codigo | Descripcion | Precio | Cant. | Importe | Existencia. */
-function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
+function TicketTabla({ lineas, seleccion, onSeleccionar, onEditarCantidad }: Props) {
   const filaSel = useRef<HTMLTableRowElement>(null);
 
   useEffect(() => {
@@ -76,7 +78,13 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
                 {l.tipoPrecio === 'mayoreo' && <span className="insignia mayoreo">MAYOREO</span>}
               </td>
               <td className="num">{formatoMoneda(precioMostrado(l))}</td>
-              <td className="num">{textoCantidadLinea(l)}</td>
+              {l.tipoVenta === 'granel' ? (
+                <td className="num cant-editable" title="Doble clic para capturar la cantidad" onDoubleClick={() => onEditarCantidad(i)}>
+                  {textoCantidadLinea(l)}
+                </td>
+              ) : (
+                <td className="num">{textoCantidadLinea(l)}</td>
+              )}
               <td className="num col-importe">{formatoMoneda(l.importeCentavos)}</td>
               <td className={`num${aviso.clase}`} title={aviso.titulo}>
                 {l.existencia === null ? '—' : formatoCantidad(l.existencia, esPorPeso(l.tipoVenta, l.unidadClave))}

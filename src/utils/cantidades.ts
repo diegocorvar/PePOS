@@ -16,6 +16,14 @@ export function esPorPeso(tipoVenta: string, unidadClave: string): boolean {
   return tipoVenta === 'granel' && unidadClave !== UNIDAD_PIEZA;
 }
 
+/**
+ * Lo que suman o restan las teclas + y -, en lo que muestra la columna Cant.: medio kilo o litro en lo pesado,
+ * una pieza (o presentacion) en lo demas.
+ */
+export function pasoDeTecla(tipoVenta: string, unidadClave: string): number {
+  return esPorPeso(tipoVenta, unidadClave) ? 0.5 : 1;
+}
+
 const fraccionaria = (n: number): boolean => Math.abs(n - Math.round(n)) > 1e-9;
 
 /**

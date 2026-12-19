@@ -377,6 +377,7 @@ fieldset.panel { min-width: 0; }
 .tabla-ticket td { font-size: 18px; height: 44px; font-variant-numeric: tabular-nums; }
 .tabla-ticket .codigo { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabla-ticket .descripcion { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabla-ticket .cant-editable { cursor: pointer; }
 .tabla th.num { text-align: right; }
 .tabla .col-importe { background: var(--importe-fondo); color: var(--importe-texto); font-weight: 600; }
 .tabla th.col-importe { background: #d9f5e6; color: var(--importe-texto); }

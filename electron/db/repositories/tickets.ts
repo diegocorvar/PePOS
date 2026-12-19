@@ -44,6 +44,7 @@ interface FilaProducto {
   precio_mayoreo_centavos: number;
   cantidad_mayoreo: number;
   permite_decimales: number;
+  unidad_clave: string;
 }
 
 interface FilaCodigo {
@@ -62,7 +63,7 @@ interface PrecioCalculado {
 
 const SELECT_PRODUCTO = `
   SELECT p.id, v.nombre_completo, p.tipo_venta, p.activo, p.precio_costo_centavos, p.precio_venta_centavos,
-         p.precio_mayoreo_centavos, p.cantidad_mayoreo, u.permite_decimales
+         p.precio_mayoreo_centavos, p.cantidad_mayoreo, u.permite_decimales, u.clave AS unidad_clave
   FROM v_productos p
   JOIN v_productos_busqueda v ON v.producto_id = p.id
   JOIN unidades_medida u      ON u.id = p.unidad_medida_id
@@ -446,15 +447,22 @@ export function establecerCantidad(lineaId: number, cantidadBase: number, ctx: C
   });
 }
 
-/** delta en presentaciones: +1 en una linea de "caja de 24" suma 24 unidades base. */
+/**
+ * delta en lo que muestra la columna Cant.: presentaciones (+1 en una linea de "caja de 24" suma 24 unidades base)
+ * o, en lo pesado, kg o litros. Llegar a cero quita la linea.
+ */
 export function cambiarCantidad(lineaId: number, delta: number, ctx: ContextoCaja): TicketVista {
   if (!Number.isFinite(delta) || delta === 0) throw new ErrorNegocio('Cambio de cantidad invalido');
-  const l = sql('SELECT codigo_id, cantidad FROM ticket_detalles WHERE id = ?').get(lineaId) as
-    | { codigo_id: number | null; cantidad: number }
+  const l = sql('SELECT producto_id, codigo_id, cantidad FROM ticket_detalles WHERE id = ?').get(lineaId) as
+    | { producto_id: number; codigo_id: number | null; cantidad: number }
     | undefined;
   if (!l) throw new ErrorNegocio('La linea ya no existe');
-  const factor = codigoPorId(l.codigo_id)?.factor_conversion ?? 1;
-  return establecerCantidad(lineaId, l.cantidad + delta * factor, ctx);
+  const p = producto(l.producto_id);
+  const porPeso = esPorPeso(p.tipo_venta, p.unidad_clave);
+  const factor = porPeso ? 1 : (codigoPorId(l.codigo_id)?.factor_conversion ?? 1);
+  const nueva = redondear6(l.cantidad + delta * factor);
+  // Una captura por importe guarda 6 decimales: lo que se veria como 0.000 tambien quita la linea
+  return establecerCantidad(lineaId, porPeso && Math.round(nueva * 1000) <= 0 ? 0 : nueva, ctx);
 }
 
 /**
