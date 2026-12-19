@@ -327,7 +327,8 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
           <input
             ref={buscador}
             autoFocus
-            placeholder="Buscar producto por marca, nombre, presentación o código…"
+            placeholder="Buscar por marca, nombre o código…"
+            title="Buscar por marca, nombre, presentación o código"
             value={filtros.texto}
             onChange={(e) => fijarFiltro('texto', e.target.value)}
             onKeyDown={(e) => {

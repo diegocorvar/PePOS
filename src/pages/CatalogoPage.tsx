@@ -1101,7 +1101,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
           <input
             ref={refBusqueda}
             autoFocus
-            placeholder="Buscar por nombre, marca, sabor o código…"
+            placeholder="Buscar producto"
+            title="Buscar por nombre, marca, sabor o código"
             value={filtros.texto}
             onChange={(e) => fijarFiltro('texto', e.target.value)}
             onKeyDown={(e) => {
