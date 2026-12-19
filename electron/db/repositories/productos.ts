@@ -29,8 +29,10 @@ import type {
   OpcionCatalogo,
   OrdenFamilias,
   ProductoBusqueda,
+  ProveedorOpcion,
   ProductoDetalle,
   ProductoGuardarInput,
+  ProveedorAsignado,
   ResultadoCorregirCodigo,
   ResultadoEliminar,
   ResultadoMover,
@@ -594,6 +596,12 @@ export function obtenerProducto(id: number): ProductoDetalle {
     .pluck()
     .all(id) as number[];
 
+  const proveedores = sql(
+    `SELECT pp.proveedor_id, pr.nombre, pr.telefono, pp.es_principal, pp.ultimo_costo_centavos
+     FROM producto_proveedores pp JOIN proveedores pr ON pr.id = pp.proveedor_id
+     WHERE pp.producto_id = ? ORDER BY pp.es_principal DESC, pr.nombre COLLATE NOCASE`,
+  ).all(id) as { proveedor_id: number; nombre: string; telefono: string | null; es_principal: number; ultimo_costo_centavos: number }[];
+
   return {
     id: p.id,
     familiaId: p.familia_id,
@@ -619,6 +627,13 @@ export function obtenerProducto(id: number): ProductoDetalle {
     esAccesoRapido: bool(p.es_acceso_rapido),
     activo: bool(p.variante_activa),
     impuestoIds,
+    proveedores: proveedores.map((x) => ({
+      proveedorId: x.proveedor_id,
+      nombre: x.nombre,
+      telefono: x.telefono,
+      esPrincipal: bool(x.es_principal),
+      ultimoCostoCentavos: x.ultimo_costo_centavos,
+    })),
     codigos: codigos.map((c) => ({
       id: c.id,
       codigoBarras: c.codigo_barras,
@@ -654,7 +669,7 @@ export function catalogos(): Catalogos {
     impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, tasaBp: i.tasa_bp, incluidoEnPrecio: bool(i.incluido_en_precio) })),
     marcas: sql('SELECT id, nombre FROM marcas WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
     departamentos: sql('SELECT id, nombre FROM departamentos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
-    proveedores: sql('SELECT id, nombre FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
+    proveedores: sql('SELECT id, nombre, telefono FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as ProveedorOpcion[],
   };
 }
 
@@ -779,6 +794,45 @@ function desvincularCodigos(filas: { id: number; producto_id: number }[]): void 
       `UPDATE producto_codigos SET es_principal = 1
        WHERE id = (SELECT id FROM producto_codigos WHERE producto_id = ? AND eliminado = 0 ORDER BY id LIMIT 1)`,
     ).run(productoId);
+  }
+}
+
+/**
+ * Deja la variante con exactamente estos proveedores. Un vinculo nuevo toma el costo de la ficha como ultimo costo; los
+ * que siguen conservan su costo y su clave SKU. Con proveedores, exactamente uno es el principal.
+ */
+function guardarProveedores(productoId: number, deseados: ProveedorAsignado[], costoCentavos: number): void {
+  const ids = [...new Set(deseados.map((d) => d.proveedorId))];
+  if (ids.length > 30) throw new ErrorNegocio('Demasiados proveedores para un producto (maximo 30)');
+  const pedido = deseados.find((d) => d.esPrincipal)?.proveedorId;
+  const principal = ids.length === 0 ? null : pedido !== undefined && ids.includes(pedido) ? pedido : ids[0];
+  const actuales = new Map(
+    (sql('SELECT proveedor_id, es_principal FROM producto_proveedores WHERE producto_id = ?').all(productoId) as {
+      proveedor_id: number;
+      es_principal: number;
+    }[]).map((f) => [f.proveedor_id, f.es_principal]),
+  );
+  for (const id of ids) {
+    if (!actuales.has(id) && sql('SELECT 1 FROM proveedores WHERE id = ? AND eliminado = 0').pluck().get(id) === undefined) {
+      throw new ErrorNegocio('Uno de los proveedores elegidos ya no existe');
+    }
+  }
+  for (const [id, esPrincipal] of actuales) {
+    if (!ids.includes(id)) sql('DELETE FROM producto_proveedores WHERE producto_id = ? AND proveedor_id = ?').run(productoId, id);
+    else if (esPrincipal === 1 && id !== principal) {
+      sql('UPDATE producto_proveedores SET es_principal = 0 WHERE producto_id = ? AND proveedor_id = ?').run(productoId, id);
+    }
+  }
+  for (const id of ids) {
+    const marca = id === principal ? 1 : 0;
+    if (!actuales.has(id)) {
+      sql(
+        `INSERT INTO producto_proveedores (producto_id, proveedor_id, codigo_sku_proveedor, ultimo_costo_centavos, es_principal)
+         VALUES (?, ?, NULL, ?, ?)`,
+      ).run(productoId, id, Math.max(0, costoCentavos), marca);
+    } else if (marca === 1 && actuales.get(id) !== 1) {
+      sql('UPDATE producto_proveedores SET es_principal = 1 WHERE producto_id = ? AND proveedor_id = ?').run(productoId, id);
+    }
   }
 }
 
@@ -974,6 +1028,9 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
          SELECT ?, proveedor_id, NULL, ultimo_costo_centavos, es_principal FROM producto_proveedores WHERE producto_id = ?`,
       ).run(productoId, input.proveedoresDe);
     }
+
+    // 7. Proveedores de la variante: solo si la ficha los manda, y solo la diferencia (cada cambio sube la ficha)
+    if (input.proveedores) guardarProveedores(productoId, input.proveedores, input.precioCostoCentavos);
 
     if (!input.id && controla === 1 && input.inventarioInicial && input.inventarioInicial !== 0) {
       if (unidad.permite_decimales !== 1 && !esEntero(input.inventarioInicial)) {

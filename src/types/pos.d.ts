@@ -379,6 +379,8 @@ export interface ProductoDetalle {
   esAccesoRapido: boolean;
   activo: boolean;
   impuestoIds: number[];
+  /** Proveedores de esta variante, el principal primero */
+  proveedores: ProveedorProducto[];
   codigos: CodigoProducto[];
   /** Todas las variantes del mismo producto base, incluida esta */
   variantes: VarianteResumen[];
@@ -447,8 +449,26 @@ export interface ProductoGuardarInput {
   inventarioInicial?: number;
   /** Solo al crear: copia los proveedores de esta variante (Nuevo Sabor) */
   proveedoresDe?: number;
+  /** Proveedores de la variante; sin el campo no se tocan */
+  proveedores?: ProveedorAsignado[];
   /** Productos DESHABILITADOS a los que se les retiran los codigos de `codigos` (el cajero lo confirmo) */
   desvincularDe?: number[];
+}
+
+export interface ProveedorAsignado {
+  proveedorId: number;
+  esPrincipal: boolean;
+}
+
+export interface ProveedorProducto extends ProveedorAsignado {
+  nombre: string;
+  telefono: string | null;
+  ultimoCostoCentavos: number;
+}
+
+/** Proveedor activo para elegir en la ficha */
+export interface ProveedorOpcion extends OpcionCatalogo {
+  telefono: string | null;
 }
 
 /** Producto que ya usa un codigo de barras */
@@ -491,7 +511,7 @@ export interface Catalogos {
   impuestos: { id: number; nombre: string; tasaBp: number; incluidoEnPrecio: boolean }[];
   marcas: OpcionCatalogo[];
   departamentos: OpcionCatalogo[];
-  proveedores: OpcionCatalogo[];
+  proveedores: ProveedorOpcion[];
 }
 
 export interface MovimientoKardex {

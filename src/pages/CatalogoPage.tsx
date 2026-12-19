@@ -12,7 +12,9 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Star,
   Trash2,
+  Truck,
   Undo2,
   X,
 } from 'lucide-react';
@@ -23,6 +25,7 @@ import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltros
 import Icono from '../components/Icono';
 import MoverAFamiliaModal from '../components/MoverAFamiliaModal';
 import NuevoDesdeBusquedaModal from '../components/productos/NuevoDesdeBusquedaModal';
+import ProveedoresModal from '../components/productos/ProveedoresModal';
 import SelectorCatalogo from '../components/SelectorCatalogo';
 import type {
   Catalogos,
@@ -60,6 +63,7 @@ import {
   tasaIncluidaBp,
   type ModoPorcentaje,
 } from '../utils/precioPorcentaje';
+import { hacerPrincipal, quitarProveedor, type ProveedorEnFicha } from '../utils/proveedoresFicha';
 import { usarAtajos } from '../utils/atajos';
 import { detectarCaptura, restoDeNombre } from '../utils/deteccionCaptura';
 import { PREGUNTA_DESCARTAR, accionEscape, destinoCancelar, enDesplegable, filtrosParaVer } from '../utils/edicionProducto';
@@ -113,6 +117,8 @@ interface Formulario {
   rapido: boolean;
   activo: boolean;
   impuestoIds: number[];
+  /** Proveedores de la variante, el principal primero */
+  proveedores: ProveedorEnFicha[];
   codigos: FilaCodigo[];
   inicial: string;
 }
@@ -157,6 +163,7 @@ function formularioVacio(c: Catalogos): Formulario {
     rapido: false,
     activo: true,
     impuestoIds: c.impuestos.filter((i) => i.tasaBp === 0).map((i) => i.id).slice(0, 1),
+    proveedores: [],
     codigos: [codigoVacio()],
     inicial: '',
   };
@@ -182,6 +189,7 @@ function desdeDetalle(d: ProductoDetalle): Formulario {
     rapido: d.esAccesoRapido,
     activo: d.activo,
     impuestoIds: d.impuestoIds,
+    proveedores: d.proveedores.map(({ proveedorId, nombre, telefono, esPrincipal }) => ({ proveedorId, nombre, telefono, esPrincipal })),
     codigos: d.codigos.map((c) => ({
       id: c.id,
       codigo: c.codigoBarras,
@@ -234,6 +242,7 @@ function aEntrada(f: Formulario): ProductoGuardarInput {
     esAccesoRapido: f.rapido,
     activo: f.activo,
     impuestoIds: f.impuestoIds,
+    proveedores: f.proveedores.map((p) => ({ proveedorId: p.proveedorId, esPrincipal: p.esPrincipal })),
     codigos: f.codigos
       .filter((c) => c.codigo.trim() !== '')
       .map((c) => {
@@ -305,6 +314,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const [quitando, setQuitando] = useState(false);
   /** Producto que se esta convirtiendo en variante de otra familia (modal abierto) */
   const [moviendo, setMoviendo] = useState<ProductoDetalle | null>(null);
+  const [eligiendoProveedores, setEligiendoProveedores] = useState(false);
   /** Como se lee el % de ganancia (se recuerda mientras la pantalla siga montada) */
   const [modoPct, setModoPct] = useState<ModoPorcentaje>('costo');
   /** Lo que se esta escribiendo en el %; null = se muestra el % que dan costo y venta */
@@ -493,7 +503,16 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     activo: true,
     inicial: '',
   });
-  const sinPrecios = { presCantidad: '', presTexto: '', costo: '', venta: '', mayoreo: '', cantidadMayoreo: '', proveedoresDe: undefined };
+  const sinPrecios = {
+    presCantidad: '',
+    presTexto: '',
+    costo: '',
+    venta: '',
+    mayoreo: '',
+    cantidadMayoreo: '',
+    proveedoresDe: undefined,
+    proveedores: [],
+  };
 
   /**
    * Nueva variante a partir de la variante guardada que se esta viendo.
@@ -1521,6 +1540,41 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       <span />
                     )}
                   </div>
+                  <div className="fila fila-proveedores">
+                    <span className="etiqueta-proveedores">Proveedores</span>
+                    <div className="chips-proveedores">
+                      {form.proveedores.length === 0 && <span className="tenue">Sin proveedor asignado</span>}
+                      {form.proveedores.map((p) => (
+                        <span key={p.proveedorId} className={`chip-proveedor${p.esPrincipal ? ' principal' : ''}`}>
+                          <button
+                            type="button"
+                            className="chip-estrella"
+                            title={p.esPrincipal ? 'Proveedor principal' : 'Hacer principal'}
+                            aria-label={p.esPrincipal ? `${p.nombre}, proveedor principal` : `Hacer principal a ${p.nombre}`}
+                            onClick={() => fijar('proveedores', hacerPrincipal(form.proveedores, p.proveedorId))}
+                          >
+                            <Icono de={Star} />
+                          </button>
+                          <span className="chip-proveedor-nombre" title={p.telefono ?? undefined}>
+                            {p.nombre}
+                          </span>
+                          <button
+                            type="button"
+                            className="chip-quitar"
+                            title="Quitar proveedor"
+                            aria-label={`Quitar a ${p.nombre}`}
+                            onClick={() => fijar('proveedores', quitarProveedor(form.proveedores, p.proveedorId))}
+                          >
+                            <Icono de={X} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <button type="button" className="btn fijo" onClick={() => setEligiendoProveedores(true)}>
+                      <Icono de={Truck} />
+                      Elegir proveedores…
+                    </button>
+                  </div>
                 </fieldset>
               </section>
 
@@ -1649,6 +1703,18 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
           onNuevo={nuevoConTexto}
           onVariante={(f) => void varianteDeFamilia(f)}
           onCerrar={() => setAltaDesde(null)}
+        />
+      )}
+      {eligiendoProveedores && form && catalogos && (
+        <ProveedoresModal
+          catalogo={catalogos.proveedores}
+          elegidos={form.proveedores}
+          onCerrar={() => setEligiendoProveedores(false)}
+          onAceptar={(lista) => {
+            setEligiendoProveedores(false);
+            // Sin cambios reales no se toca el formulario (ni queda «sin guardar»)
+            if (JSON.stringify(lista) !== JSON.stringify(form.proveedores)) fijar('proveedores', lista);
+          }}
         />
       )}
       {moviendo && (
