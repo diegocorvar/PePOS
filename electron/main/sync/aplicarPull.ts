@@ -511,7 +511,13 @@ function aplicarProducto(ctx: Ctx, c: CambioPull): Veredicto {
     reemplazarHijos(db, 'producto_proveedores', 'producto_id', id, ['proveedor_id'], hijos.proveedores);
   }
   if (hijos.componentes) reemplazarHijos(db, 'producto_componentes', 'paquete_id', id, ['componente_id'], hijos.componentes);
-  if (hijos.promociones) reemplazarHijos(db, 'promociones_cantidad', 'producto_id', id, ['id'], hijos.promociones);
+  if (hijos.promociones) {
+    // Igual que el servidor (borrar + insertar): si dos promociones intercambiaron su «desde», el upsert fila por fila
+    // chocaria con UNIQUE(producto_id, cantidad_desde). Las FK estan apagadas en la pagina: ticket_detalles.promocion_id
+    // no se toca y vuelve a apuntar a la misma id al reinsertarla.
+    sentencia(db, 'DELETE FROM promociones_cantidad WHERE producto_id = ?').run(id);
+    reemplazarHijos(db, 'promociones_cantidad', 'producto_id', id, ['id'], hijos.promociones);
+  }
 
   const ventaDespues = una(db, 'SELECT precio_venta_centavos FROM productos WHERE id = ?', id);
   if (ventaAntes !== null && ventaDespues && Number(ventaDespues.precio_venta_centavos) !== ventaAntes) ctx.resumen.preciosCambiados.push(id);
