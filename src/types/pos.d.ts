@@ -207,8 +207,8 @@ export interface FilaAnalitica {
   gananciaCentavos: number;
   /** null = combo o sin control de inventario; puede ser negativa */
   existencia: number | null;
-  /** El producto se vende a granel (cantidades con decimales) */
-  granel: boolean;
+  /** Se vende por peso o volumen (cantidades con decimales); el granel por pieza no cuenta */
+  porPeso: boolean;
 }
 
 export interface AnaliticaProductos {
@@ -232,7 +232,7 @@ export interface EvolucionProducto {
   productoId: number;
   nombre: string;
   existencia: number | null;
-  granel: boolean;
+  porPeso: boolean;
   granularidad: GranularidadReporte;
   /** Solo los puntos con ventas; el renderer rellena con ceros el resto del intervalo */
   puntos: PuntoProducto[];
@@ -638,7 +638,7 @@ export interface LineaVenta {
   /** Articulo comun (Ctrl+P) */
   comun: boolean;
   tipoPrecio: TipoPrecio;
-  granel: boolean;
+  porPeso: boolean;
   unidadClave: string;
   /** Unidades base por presentacion vendida (24 en una caja de 24) */
   factor: number;
@@ -659,7 +659,7 @@ export interface DevolucionRegistrada {
   metodo: MetodoReembolso;
   motivo: string | null;
   totalCentavos: number;
-  lineas: { descripcion: string; cantidad: number; granel: boolean; montoCentavos: number }[];
+  lineas: { descripcion: string; cantidad: number; porPeso: boolean; montoCentavos: number }[];
 }
 
 export interface DetalleVenta {

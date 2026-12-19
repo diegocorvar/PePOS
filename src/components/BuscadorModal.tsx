@@ -5,6 +5,7 @@ import Icono from './Icono';
 import Modal from './Modal';
 import type { Catalogos, FiltrosFamilias, ProductoBusqueda, ProductoListado } from '../types/pos';
 import { FILTROS_INICIALES, TIPOS_VENTA, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { esPorPeso } from '../utils/cantidades';
 import { formatoCantidad, formatoMoneda } from '../utils/format';
 import { mensajeError } from '../utils/ui';
 
@@ -265,7 +266,7 @@ export default function BuscadorModal({ textoInicial = '', titulo = 'Buscar prod
                       className={`num${p.inventarioActual <= 0 ? ' error-texto' : ''}`}
                       title={p.inventarioActual <= 0 ? 'Sin existencia registrada; se puede vender' : undefined}
                     >
-                      {formatoCantidad(p.inventarioActual, p.tipoVenta === 'granel')}
+                      {formatoCantidad(p.inventarioActual, esPorPeso(p.tipoVenta, p.unidadClave))}
                     </td>
                   )}
                 </tr>

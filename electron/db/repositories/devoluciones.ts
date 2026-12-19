@@ -9,6 +9,7 @@ import { nuevoId } from '../identidad';
 import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import { resumenTurno } from './turnos';
+import { admiteDecimalesDevolucion } from '../../../src/utils/cantidades';
 import type { ContextoCaja } from './tickets';
 import type { DevolucionInput, DevolucionResultado, LineaDevolvible, MetodoReembolso, TipoVenta } from '../../../src/types/pos';
 
@@ -42,7 +43,7 @@ export function lineasDevolvibles(ticketId: number): LineaDevolvible[] {
     descripcion: f.descripcion_snapshot,
     tipoVenta: f.tipo_venta,
     unidadClave: f.unidad_clave,
-    permiteDecimales: bool(f.permite_decimales),
+    permiteDecimales: admiteDecimalesDevolucion(bool(f.permite_decimales), f.cantidad, redondear6(f.cantidad_disponible)),
     cantidadVendida: f.cantidad,
     cantidadDisponible: redondear6(f.cantidad_disponible),
     importeCentavos: f.total_centavos,

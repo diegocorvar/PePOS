@@ -1,17 +1,12 @@
 import { memo, useEffect, useRef } from 'react';
 import type { LineaTicket } from '../types/pos';
 import { formatoCantidad, formatoMoneda } from '../utils/format';
+import { esPorPeso, textoCantidadLinea } from '../utils/cantidades';
 
 interface Props {
   lineas: LineaTicket[];
   seleccion: number;
   onSeleccionar: (indice: number) => void;
-}
-
-function cantidadTexto(l: LineaTicket): string {
-  if (l.tipoVenta === 'granel') return `${formatoCantidad(l.cantidad, true)} ${l.unidadClave}`;
-  if (l.factor !== 1) return `${formatoCantidad(l.cantidad / l.factor)} × ${l.factor}`;
-  return formatoCantidad(l.cantidad);
 }
 
 /** Precio por presentacion escaneada (ej. la caja completa), no por unidad base. */
@@ -25,7 +20,7 @@ function precioMostrado(l: LineaTicket): number {
  */
 function avisoExistencia(l: LineaTicket, pedida: number): { clase: string; titulo?: string } {
   if (l.existencia === null || (l.existencia > 0 && pedida <= l.existencia)) return { clase: ' tenue' };
-  const queda = formatoCantidad(Math.round((l.existencia - pedida) * 1e6) / 1e6 || 0, l.tipoVenta === 'granel');
+  const queda = formatoCantidad(Math.round((l.existencia - pedida) * 1e6) / 1e6 || 0, esPorPeso(l.tipoVenta, l.unidadClave));
   return l.existencia <= 0
     ? { clase: ' error-texto', titulo: `Sin existencia registrada (quedará en ${queda})` }
     : { clase: ' aviso-texto', titulo: `Supera la existencia registrada (quedará en ${queda})` };
@@ -81,10 +76,10 @@ function TicketTabla({ lineas, seleccion, onSeleccionar }: Props) {
                 {l.tipoPrecio === 'mayoreo' && <span className="insignia mayoreo">MAYOREO</span>}
               </td>
               <td className="num">{formatoMoneda(precioMostrado(l))}</td>
-              <td className="num">{cantidadTexto(l)}</td>
+              <td className="num">{textoCantidadLinea(l)}</td>
               <td className="num col-importe">{formatoMoneda(l.importeCentavos)}</td>
               <td className={`num${aviso.clase}`} title={aviso.titulo}>
-                {l.existencia === null ? '—' : formatoCantidad(l.existencia, l.tipoVenta === 'granel')}
+                {l.existencia === null ? '—' : formatoCantidad(l.existencia, esPorPeso(l.tipoVenta, l.unidadClave))}
               </td>
             </tr>
             );

@@ -2,6 +2,8 @@
 // Un producto "a granel" abre la ventana de cantidad en caja. Con KG o LT se vende por peso/volumen
 // (decimales y unidad a la vista); con PZA se cuenta por piezas enteras y se muestra como cualquier pieza.
 
+import { formatoCantidad } from './format';
+
 export const UNIDAD_PIEZA = 'PZA';
 
 /** Unidades con las que se puede vender a granel: las que admiten decimales y la pieza. */
@@ -18,11 +20,19 @@ const fraccionaria = (n: number): boolean => Math.abs(n - Math.round(n)) > 1e-9;
 
 /**
  * Cuanto suma una linea al contador de articulos: las presentaciones vendidas (3 piezas = 3; una caja de 24 = 1).
- * Lo pesado cuenta 1 por linea; tambien una cantidad fraccionaria, que solo queda de una venta por peso de un
- * producto que despues paso a PZA.
+ * Lo pesado cuenta 1 por linea; tambien una cantidad fraccionaria a granel, que solo queda de una venta por peso
+ * de un producto que despues paso a PZA.
  */
-export function articulosDeLinea(porPeso: boolean, presentaciones: number): number {
-  return porPeso || fraccionaria(presentaciones) ? 1 : presentaciones;
+export function articulosDeLinea(tipoVenta: string, unidadClave: string, presentaciones: number): number {
+  const pesada = esPorPeso(tipoVenta, unidadClave) || (tipoVenta === 'granel' && fraccionaria(presentaciones));
+  return pesada ? 1 : presentaciones;
+}
+
+/** Columna Cant. de la venta: '0.350 KG', '2 × 24' (presentacion) o '3'. */
+export function textoCantidadLinea(l: { tipoVenta: string; unidadClave: string; cantidad: number; factor: number }): string {
+  if (esPorPeso(l.tipoVenta, l.unidadClave)) return `${formatoCantidad(l.cantidad, true)} ${l.unidadClave}`;
+  if (l.factor !== 1) return `${formatoCantidad(l.cantidad / l.factor)} × ${l.factor}`;
+  return formatoCantidad(l.cantidad);
 }
 
 /**

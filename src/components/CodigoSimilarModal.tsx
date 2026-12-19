@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import Modal from './Modal';
 import type { SugerenciaCodigo } from '../types/pos';
+import { esPorPeso } from '../utils/cantidades';
 import { formatoCantidad, formatoMoneda } from '../utils/format';
 import { separarCeros } from '../utils/codigoSinCeros';
 
@@ -101,7 +102,7 @@ export default function CodigoSimilarModal({ codigo, sugerencia, puedeEditar, on
         <div className="caja-dato">
           <div className="etiqueta">Existencia</div>
           <div className="valor">
-            {producto.tipoVenta === 'paquete' ? '—' : `${formatoCantidad(producto.stock, producto.tipoVenta === 'granel')} ${producto.unidadClave}`}
+            {producto.tipoVenta === 'paquete' ? '—' : `${formatoCantidad(producto.stock, esPorPeso(producto.tipoVenta, producto.unidadClave))} ${producto.unidadClave}`}
           </div>
         </div>
       </div>

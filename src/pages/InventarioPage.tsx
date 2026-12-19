@@ -10,6 +10,7 @@ import { usarConfirmacion } from '../components/ConfirmModal';
 import type { Catalogos, FiltrosFamilias, MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
 import { FILTROS_BAJO_STOCK, FILTROS_INICIALES, contarFiltros, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { esPorPeso } from '../utils/cantidades';
 import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { usarAtajos } from '../utils/atajos';
@@ -268,9 +269,9 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
       'entrada',
       () => window.posAPI.productos.entradaCompra(detalle.id, n, nuevoCosto, notaEntrada),
       (d) => {
-        const granel = d.tipoVenta === 'granel';
-        const antes = formatoCantidad(existenciaPrevia(d.inventarioActual, n), granel);
-        return `Entrada registrada: +${formatoCantidad(n, granel)} ${d.nombreCompleto} · Existencia: ${antes} → ${formatoCantidad(d.inventarioActual, granel)}`;
+        const porPeso = esPorPeso(d.tipoVenta, catalogos?.unidades.find((u) => u.id === d.unidadMedidaId)?.clave ?? '');
+        const antes = formatoCantidad(existenciaPrevia(d.inventarioActual, n), porPeso);
+        return `Entrada registrada: +${formatoCantidad(n, porPeso)} ${d.nombreCompleto} · Existencia: ${antes} → ${formatoCantidad(d.inventarioActual, porPeso)}`;
       },
     );
   };
@@ -416,7 +417,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
                   </td>
                   {p.controlaInventario ? (
                     <td className={`num${claseExistencia(p.inventarioActual, p.inventarioMinimo)}`}>
-                      {formatoCantidad(p.inventarioActual, p.tipoVenta === 'granel')}
+                      {formatoCantidad(p.inventarioActual, esPorPeso(p.tipoVenta, p.unidadClave))}
                     </td>
                   ) : (
                     <td className="num tenue">—</td>
@@ -446,7 +447,10 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
                 <div className="caja-dato">
                   <div className="etiqueta">Existencia</div>
                   <div className={`valor${detalle.inventarioActual < 0 ? ' error-texto' : ''}`}>
-                    {formatoCantidad(detalle.inventarioActual, detalle.tipoVenta === 'granel')}
+                    {formatoCantidad(
+                      detalle.inventarioActual,
+                      esPorPeso(detalle.tipoVenta, catalogos?.unidades.find((u) => u.id === detalle.unidadMedidaId)?.clave ?? ''),
+                    )}
                   </div>
                 </div>
                 <div className="caja-dato">

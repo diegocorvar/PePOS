@@ -35,8 +35,8 @@ const COLORES = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--se
 const TOP_PASTEL = 6;
 const TOP_RENTABLES = 8;
 
-const cantidad = (f: { unidades: number; granel: boolean }) => formatoCantidad(f.unidades, f.granel && f.unidades % 1 !== 0);
-const existenciaTexto = (n: number | null, granel: boolean) => (n === null ? '—' : formatoCantidad(n, granel && n % 1 !== 0));
+const cantidad = (f: { unidades: number; porPeso: boolean }) => formatoCantidad(f.unidades, f.porPeso && f.unidades % 1 !== 0);
+const existenciaTexto = (n: number | null, porPeso: boolean) => (n === null ? '—' : formatoCantidad(n, porPeso && n % 1 !== 0));
 
 function Kpi({ etiqueta, valor, detalle, clase }: { etiqueta: string; valor: string; detalle?: string; clase?: string }) {
   return (
@@ -52,8 +52,8 @@ function Kpi({ etiqueta, valor, detalle, clase }: { etiqueta: string; valor: str
 
 function detalleCobertura(e: EvolucionProducto): string | undefined {
   if (e.existencia === null) return undefined;
-  if (e.existencia >= 0) return `Existencia actual: ${existenciaTexto(e.existencia, e.granel)}`;
-  return `Déficit: ${existenciaTexto(-e.existencia, e.granel)} (existencia ${existenciaTexto(e.existencia, e.granel)})`;
+  if (e.existencia >= 0) return `Existencia actual: ${existenciaTexto(e.existencia, e.porPeso)}`;
+  return `Déficit: ${existenciaTexto(-e.existencia, e.porPeso)} (existencia ${existenciaTexto(e.existencia, e.porPeso)})`;
 }
 
 /** Texto de cobertura: existencia actual / velocidad diaria de venta. Nunca muestra dias negativos. */
@@ -329,7 +329,7 @@ export default function AnaliticaProductos() {
                         {f.nombre}
                       </td>
                       <td className="num">{cantidad(f)}</td>
-                      {ranking === 'mas' ? <td className="num">{formatoMoneda(f.ingresosCentavos)}</td> : <td className={`num${(f.existencia ?? 0) < 0 ? ' error-texto' : ''}`}>{existenciaTexto(f.existencia, f.granel)}</td>}
+                      {ranking === 'mas' ? <td className="num">{formatoMoneda(f.ingresosCentavos)}</td> : <td className={`num${(f.existencia ?? 0) < 0 ? ' error-texto' : ''}`}>{existenciaTexto(f.existencia, f.porPeso)}</td>}
                       <td className="num">{formatoMoneda(f.gananciaCentavos)}</td>
                     </tr>
                   ))}
@@ -355,7 +355,7 @@ export default function AnaliticaProductos() {
         ) : (
           <>
             <div className="mini-metricas">
-              <Kpi etiqueta="Unidades vendidas" valor={formatoCantidad(unidadesProd, evolucion?.granel && unidadesProd % 1 !== 0)} />
+              <Kpi etiqueta="Unidades vendidas" valor={formatoCantidad(unidadesProd, evolucion?.porPeso && unidadesProd % 1 !== 0)} />
               <Kpi etiqueta="Ganancia generada" valor={formatoMoneda(gananciaProd)} clase="verde-texto" />
               <Kpi etiqueta="Velocidad promedio" valor={`${formatoDecimal1(velocidad)} unid/día`} />
               <Kpi
@@ -366,7 +366,7 @@ export default function AnaliticaProductos() {
               />
             </div>
             {puntosLinea.length > 0 ? (
-              <GraficaLinea puntos={puntosLinea} granel={evolucion?.granel ?? false} descripcion={`Unidades vendidas de ${evolucion?.nombre ?? 'producto'}`} />
+              <GraficaLinea puntos={puntosLinea} porPeso={evolucion?.porPeso ?? false} descripcion={`Unidades vendidas de ${evolucion?.nombre ?? 'producto'}`} />
             ) : (
               <p className="tenue">Cargando…</p>
             )}

@@ -7,6 +7,7 @@
 import { normalizarTexto, sql } from '../connection';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio, redondear6 } from './comun';
 import { datosImpresion, obtenerTicket } from './tickets';
+import { articulosDeLinea, esPorPeso } from '../../../src/utils/cantidades';
 import type {
   DetalleVenta,
   DevolucionRegistrada,
@@ -52,19 +53,22 @@ function filasVentas(donde: string, ...valores: (string | number)[]): FilaVenta[
 /** Articulos, avance de la devolucion y texto de busqueda de un ticket del listado. */
 function resumenLineas(ticketId: number): Pick<VentaDia, 'articulos' | 'devolucion' | 'descripciones' | 'codigos'> {
   const lineas = sql(
-    `SELECT d.descripcion_snapshot AS descripcion, d.cantidad, f.tipo_venta, COALESCE(c.factor_conversion, 1) AS factor,
+    `SELECT d.descripcion_snapshot AS descripcion, d.cantidad, f.tipo_venta, u.clave AS unidad_clave,
+            COALESCE(c.factor_conversion, 1) AS factor,
             COALESCE((SELECT SUM(dd.cantidad) FROM devolucion_detalles dd WHERE dd.ticket_detalle_id = d.id), 0) AS devuelta,
             (SELECT group_concat(x.codigo_barras, ' ') FROM producto_codigos x
              WHERE x.producto_id = d.producto_id AND x.eliminado = 0 AND x.codigo_barras <> ?) AS codigos
      FROM ticket_detalles d
      JOIN productos p         ON p.id = d.producto_id
      JOIN productos_familia f ON f.id = p.familia_id
+     JOIN unidades_medida u   ON u.id = f.unidad_medida_id
      LEFT JOIN producto_codigos c ON c.id = d.codigo_id
      WHERE d.ticket_id = ?`,
   ).all(CODIGO_ARTICULO_COMUN, ticketId) as {
     descripcion: string;
     cantidad: number;
     tipo_venta: TipoVenta;
+    unidad_clave: string;
     factor: number;
     devuelta: number;
     codigos: string | null;
@@ -73,8 +77,8 @@ function resumenLineas(ticketId: number): Pick<VentaDia, 'articulos' | 'devoluci
   const algo = lineas.some((l) => l.devuelta > 0);
   const todo = algo && lineas.every((l) => redondear6(l.cantidad - l.devuelta) <= 0);
   return {
-    // Igual que en caja: una caja de 24 cuenta 1 y cada linea a granel cuenta 1
-    articulos: redondear6(lineas.reduce((s, l) => s + (l.tipo_venta === 'granel' ? 1 : l.cantidad / l.factor), 0)),
+    // Igual que en caja: una caja de 24 cuenta 1 y cada linea pesada cuenta 1
+    articulos: redondear6(lineas.reduce((s, l) => s + articulosDeLinea(l.tipo_venta, l.unidad_clave, l.cantidad / l.factor), 0)),
     devolucion: todo ? 'total' : algo ? 'parcial' : 'ninguna',
     descripciones: normalizarTexto(lineas.map((l) => l.descripcion).join(' | ')),
     codigos: lineas.map((l) => l.codigos ?? '').join(' '),
@@ -129,20 +133,22 @@ function devolucionesDeTicket(ticketId: number): DevolucionRegistrada[] {
 
   return cabeceras.map((c) => {
     const lineas = sql(
-      `SELECT d.descripcion_snapshot AS descripcion, dd.cantidad, dd.monto_reembolso_centavos AS monto, f.tipo_venta
+      `SELECT d.descripcion_snapshot AS descripcion, dd.cantidad, dd.monto_reembolso_centavos AS monto, f.tipo_venta,
+              u.clave AS unidad_clave
        FROM devolucion_detalles dd
        JOIN ticket_detalles d    ON d.id = dd.ticket_detalle_id
        JOIN productos p          ON p.id = d.producto_id
        JOIN productos_familia f  ON f.id = p.familia_id
+       JOIN unidades_medida u    ON u.id = f.unidad_medida_id
        WHERE dd.devolucion_id = ? ORDER BY dd.id`,
-    ).all(c.id) as { descripcion: string; cantidad: number; monto: number; tipo_venta: TipoVenta }[];
+    ).all(c.id) as { descripcion: string; cantidad: number; monto: number; tipo_venta: TipoVenta; unidad_clave: string }[];
     return {
       ...c,
       totalCentavos: lineas.reduce((s, l) => s + l.monto, 0),
       lineas: lineas.map((l) => ({
         descripcion: l.descripcion,
         cantidad: l.cantidad,
-        granel: l.tipo_venta === 'granel',
+        porPeso: esPorPeso(l.tipo_venta, l.unidad_clave),
         montoCentavos: l.monto,
       })),
     };
@@ -201,7 +207,7 @@ export function detalleVenta(ticketId: number): DetalleVenta {
         codigo: l.codigo,
         comun: comunes.has(l.id),
         tipoPrecio: l.tipoPrecio,
-        granel: impreso.lineas[i].granel,
+        porPeso: impreso.lineas[i].porPeso,
         unidadClave: l.unidadClave,
         factor: l.factor,
         cantidad: impreso.lineas[i].cantidad,

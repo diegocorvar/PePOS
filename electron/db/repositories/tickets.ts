@@ -15,6 +15,7 @@ import { registrarMovimiento } from './inventario';
 import { buscarCodigoSinCeros, productoBusquedaPorId } from './productos';
 import { saldoCliente } from './clientes';
 import { formatoFolio, formatoMoneda } from '../../../src/utils/format';
+import { articulosDeLinea, esPorPeso } from '../../../src/utils/cantidades';
 import type {
   CobroInput,
   LineaTicket,
@@ -213,8 +214,8 @@ export function obtenerTicket(ticketId: number): TicketVista {
     importeCentavos: f.total_centavos,
   }));
 
-  // Articulos = presentaciones vendidas (una caja de 24 cuenta 1; granel cuenta 1 por linea)
-  const articulos = lineas.reduce((s, l) => s + (l.tipoVenta === 'granel' ? 1 : l.cantidad / l.factor), 0);
+  // Articulos = presentaciones vendidas (una caja de 24 cuenta 1; lo pesado cuenta 1 por linea)
+  const articulos = lineas.reduce((s, l) => s + articulosDeLinea(l.tipoVenta, l.unidadClave, l.cantidad / l.factor), 0);
   return {
     id: t.id,
     folio: t.folio,
@@ -727,7 +728,17 @@ export interface TicketImpresion {
   fecha: string;
   cajero: string;
   cliente: string | null;
-  lineas: { descripcion: string; cantidad: number; granel: boolean; unidad: string; precioCentavos: number; importeCentavos: number }[];
+  lineas: {
+    descripcion: string;
+    cantidad: number;
+    /** Se vende por peso o volumen: la cantidad lleva 3 decimales y su unidad */
+    porPeso: boolean;
+    /** Lo que suma al contador de articulos del comprobante */
+    articulos: number;
+    unidad: string;
+    precioCentavos: number;
+    importeCentavos: number;
+  }[];
   subtotalCentavos: number;
   impuestos: { nombre: string; montoCentavos: number }[];
   totalCentavos: number;
@@ -769,7 +780,8 @@ export function datosImpresion(ticketId: number): TicketImpresion {
     lineas: vista.lineas.map((l) => ({
       descripcion: l.presentacion ? `${l.descripcion} (${l.presentacion})` : l.descripcion,
       cantidad: l.presentacion ? l.cantidad / l.factor : l.cantidad,
-      granel: l.tipoVenta === 'granel',
+      porPeso: esPorPeso(l.tipoVenta, l.unidadClave),
+      articulos: articulosDeLinea(l.tipoVenta, l.unidadClave, l.presentacion ? l.cantidad / l.factor : l.cantidad),
       unidad: l.unidadClave,
       precioCentavos: l.presentacion
         ? Math.round(l.importeCentavos / (l.cantidad / l.factor))

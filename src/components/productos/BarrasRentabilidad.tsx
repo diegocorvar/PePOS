@@ -26,7 +26,7 @@ export default function BarrasRentabilidad({ filas }: { filas: FilaAnalitica[] }
         {filas.map((f, i) => {
           const y = 4 + i * FILA;
           const margen = f.ingresosCentavos > 0 ? (f.gananciaCentavos / f.ingresosCentavos) * 100 : 0;
-          const unidades = `${formatoCantidad(f.unidades, f.granel && f.unidades % 1 !== 0)} unid.`;
+          const unidades = `${formatoCantidad(f.unidades, f.porPeso && f.unidades % 1 !== 0)} unid.`;
           return (
             <g key={f.productoId} onMouseEnter={() => setActiva(i)}>
               <rect x={0} y={y} width={W} height={FILA - 4} className={activa === i ? 'grafica-resalte' : 'grafica-zona'} />
