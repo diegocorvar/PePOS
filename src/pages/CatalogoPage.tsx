@@ -1575,8 +1575,14 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       <Icono de={Plus} />
                       Agregar código
                     </button>
-                    <span className="tenue ayuda">
-                      Factor = piezas que descuenta (caja de 24 = 24). Precio propio vacío = factor × precio de venta.
+                    {/* Ayuda bajo demanda: un span enfocable sirve tambien con el fieldset deshabilitado */}
+                    <span className="ayuda-globo fijo">
+                      <span className="ayuda-punto" tabIndex={0} aria-label="Ayuda sobre los códigos" aria-describedby="ayuda-codigos">
+                        ?
+                      </span>
+                      <span className="globo" role="tooltip" id="ayuda-codigos">
+                        Factor = piezas que descuenta (caja de 24 = 24). Precio propio vacío = factor × precio de venta.
+                      </span>
                     </span>
                   </div>
                 </fieldset>

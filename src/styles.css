@@ -811,6 +811,11 @@ fieldset.panel { min-width: 0; }
 .tabla-codigos input { height: 40px; }
 .btn-icono { min-height: 40px; padding: 0 10px; }
 .fila-estado { gap: 22px; }
+/* Ayuda como globo: sin sombra ni animacion; aparece con el raton o al enfocar con Tab */
+.ayuda-globo { position: relative; display: inline-flex; }
+.ayuda-punto { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; background: var(--control); border: 1px solid var(--borde); border-bottom: 2px solid var(--borde-base); border-radius: var(--radio); font-weight: 700; color: var(--texto-2); cursor: help; }
+.globo { display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; width: 300px; padding: 8px 10px; background: var(--control); border: 1px solid var(--borde-base); border-radius: var(--radio); font-size: 13px; line-height: 1.4; color: var(--texto); }
+.ayuda-globo:hover .globo, .ayuda-globo:focus-within .globo { display: block; }
 /* Ficha: solo el contenido se desplaza; Cancelar / Guardar y su error quedan siempre a la vista */
 .ficha-columna { gap: 0; }
 .ficha-scroll { flex: 1 1 0; }
@@ -1203,6 +1208,20 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .texto-salir { display: none; }
   .controles-ventana { gap: 3px; }
   .reloj { min-width: 0; }
+}
+
+/* Ficha de F3 en 1024×768 y 1366×768: menos aire entre bloques para ver precios y codigos sin desplazarse */
+@media (max-height: 800px) {
+  .catalogo .ficha { gap: 8px; }
+  .catalogo .ficha-cabecera h2 { font-size: 20px; }
+  .catalogo .bloque, .catalogo .bloque-precios { padding: 8px 12px; gap: 8px; }
+  .catalogo .bloque.plegada { padding-top: 4px; padding-bottom: 4px; }
+  .catalogo .sin-marco { gap: 8px; }
+  .catalogo .bloque-precios .campo-precio input, .catalogo .bloque-precios .campo input.input-cantidad { height: 44px; }
+  .catalogo .bloque-precios .campo-precio input.venta { height: 48px; }
+  .catalogo .ganancia { min-height: 44px; padding: 2px 10px; }
+  .catalogo .tabla-codigos th { padding-top: 4px; padding-bottom: 4px; }
+  .catalogo .tabla-codigos td { padding: 4px 6px; }
 }
 
 @media (max-height: 740px) {
