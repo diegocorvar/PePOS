@@ -3,7 +3,7 @@ import Modal from '../Modal';
 import CampoNumero from '../CampoNumero';
 import type { DevolucionResultado, LineaDevolvible, MetodoReembolso } from '../../types/pos';
 import { formatoCantidad, formatoMoneda, textoACantidad } from '../../utils/format';
-import { esPorPeso } from '../../utils/cantidades';
+import { cantidadADevolver, esPorPeso, textoDevolverTodo } from '../../utils/cantidades';
 import { mensajeError } from '../../utils/ui';
 
 export const ETIQUETA_METODO: Record<string, string> = {
@@ -57,7 +57,8 @@ export default function DevolucionModal({ ticketId, folio, cliente, lineas, onRe
 
   const reembolsoEstimado = lineas.reduce((s, l) => {
     const c = textoACantidad(cantidades[l.lineaId] ?? '') ?? 0;
-    return s + (c > 0 ? Math.round((l.importeCentavos * Math.min(c, l.cantidadDisponible)) / l.cantidadVendida) : 0);
+    const devuelta = Math.min(cantidadADevolver(c, l.cantidadDisponible), l.cantidadDisponible);
+    return s + (c > 0 ? Math.round((l.importeCentavos * devuelta) / l.cantidadVendida) : 0);
   }, 0);
 
   return (
@@ -123,7 +124,7 @@ export default function DevolucionModal({ ticketId, folio, cliente, lineas, onRe
           className="btn fijo"
           onClick={() =>
             setCantidades(
-              Object.fromEntries(lineas.filter((l) => l.cantidadDisponible > 0).map((l) => [l.lineaId, String(l.cantidadDisponible)])),
+              Object.fromEntries(lineas.filter((l) => l.cantidadDisponible > 0).map((l) => [l.lineaId, textoDevolverTodo(l.cantidadDisponible)])),
             )
           }
         >

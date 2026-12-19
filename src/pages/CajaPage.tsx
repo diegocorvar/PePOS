@@ -49,6 +49,7 @@ import type { TeclaPePOS } from '../utils/atajoCajon';
 import { avisoDeMovimiento } from '../utils/avisoMovimiento';
 import { abrirCajonManual } from '../utils/cajon';
 import { mensajeError, pitido } from '../utils/ui';
+import { pasoDeTecla } from '../utils/cantidades';
 
 interface Props {
   sesion: Sesion;
@@ -345,17 +346,20 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
 
   const lineaSeleccionada = (): LineaTicket | null => ticketRef.current?.lineas[sel] ?? null;
 
-  const cambiarCantidad = (delta: number) => {
+  const cambiarCantidad = (signo: 1 | -1) => {
     const linea = lineaSeleccionada();
     if (!linea) return;
-    if (linea.tipoVenta === 'granel') {
-      setModal({ tipo: 'granel', producto: productoDesdeLinea(linea), lineaId: linea.id });
-      return;
-    }
+    const delta = signo * pasoDeTecla(linea.tipoVenta, linea.unidadClave);
     void encolar(async () => {
       aplicarTicket(await window.posAPI.tickets.cambiarCantidad(linea.id, delta), linea.id);
     });
   };
+
+  /** Doble clic en Cant. de una linea a granel: captura el valor exacto y reemplaza la cantidad. */
+  const editarCantidad = useCallback((indice: number) => {
+    const linea = ticketRef.current?.lineas[indice];
+    if (linea?.tipoVenta === 'granel') setModal({ tipo: 'granel', producto: productoDesdeLinea(linea), lineaId: linea.id });
+  }, []);
 
   const quitarLinea = () => {
     const linea = lineaSeleccionada();
@@ -637,7 +641,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         ))}
       </div>
 
-      <TicketTabla lineas={ticket?.lineas ?? []} seleccion={sel} onSeleccionar={setSel} />
+      <TicketTabla lineas={ticket?.lineas ?? []} seleccion={sel} onSeleccionar={setSel} onEditarCantidad={editarCantidad} />
 
       <footer className="pie-caja">
         <div className="pie-izq">
@@ -721,6 +725,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       {modal?.tipo === 'granel' && (
         <GranelModal
           producto={modal.producto}
+          reemplaza={modal.lineaId !== undefined}
           onCerrar={() => setModal(null)}
           onAceptar={(cantidad) => {
             const lineaId = modal.lineaId;

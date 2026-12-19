@@ -1,20 +1,26 @@
-import { useState } from 'react';
+import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import Modal from './Modal';
 import CampoNumero from './CampoNumero';
 import type { ProductoBusqueda } from '../types/pos';
-import { formatoCantidad, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
-import { CAPTURA_PIEZAS_VACIA, UNIDAD_PIEZA, editarPiezas, textoAPiezas } from '../utils/cantidades';
+import { formatoCantidad, formatoMoneda } from '../utils/format';
+import {
+  CAPTURA_PESO_VACIA,
+  CAPTURA_PIEZAS_VACIA,
+  MAXIMO_CAPTURA_GRANEL,
+  UNIDAD_PIEZA,
+  calcularCapturaPeso,
+  editarCapturaPeso,
+  editarPiezas,
+  textoAPiezas,
+} from '../utils/cantidades';
 
 interface Props {
   producto: ProductoBusqueda;
+  /** Se reemplaza la cantidad de una linea que ya esta en el ticket */
+  reemplaza?: boolean;
   onAceptar: (cantidad: number) => void;
   onCerrar: () => void;
 }
-
-type Modo = 'peso' | 'importe';
-
-/** Tope de una sola captura (kg, litros o piezas): frena un codigo escaneado dentro del campo */
-const MAXIMO = 1000;
 
 /** Ventana de cantidad de los productos a granel: por piezas enteras si la unidad es PZA, si no por peso o importe. */
 export default function GranelModal(props: Props) {
@@ -22,7 +28,7 @@ export default function GranelModal(props: Props) {
 }
 
 /** Piezas enteras (cigarros sueltos, dulces). Sin captura por importe: daria fracciones de pieza. */
-function CapturaPorPiezas({ producto, onAceptar, onCerrar }: Props) {
+function CapturaPorPiezas({ producto, reemplaza, onAceptar, onCerrar }: Props) {
   const [captura, setCaptura] = useState(CAPTURA_PIEZAS_VACIA);
   const [error, setError] = useState<string | null>(null);
   const precio = producto.precioVentaCentavos;
@@ -34,7 +40,7 @@ function CapturaPorPiezas({ producto, onAceptar, onCerrar }: Props) {
   const aceptar = () => {
     if (captura.bloqueada) return setError('No se admiten decimales. Borra y captura las piezas de nuevo.');
     if (piezas === null) return setError('Captura cuántas piezas son: un número entero de 1 en adelante.');
-    if (piezas > MAXIMO) return setError(`Máximo ${formatoCantidad(MAXIMO)} piezas por captura.`);
+    if (piezas > MAXIMO_CAPTURA_GRANEL) return setError(`Máximo ${formatoCantidad(MAXIMO_CAPTURA_GRANEL)} piezas por captura.`);
     onAceptar(piezas);
   };
 
@@ -50,7 +56,7 @@ function CapturaPorPiezas({ producto, onAceptar, onCerrar }: Props) {
             Cancelar
           </button>
           <button className="btn btn-ok" onClick={aceptar}>
-            Agregar
+            {reemplaza ? 'Cambiar' : 'Agregar'}
           </button>
         </>
       }
@@ -97,40 +103,38 @@ function CapturaPorPiezas({ producto, onAceptar, onCerrar }: Props) {
   );
 }
 
-/**
- * Captura de productos a granel por peso (kg) o por importe en pesos.
- * Por importe, la cantidad se guarda con 6 decimales para que
- * ROUND(cantidad x precio) reproduzca exactamente el importe pedido.
- */
-function CapturaPorPeso({ producto, onAceptar, onCerrar }: Props) {
-  const [modo, setModo] = useState<Modo>('peso');
-  const [valor, setValor] = useState('');
-  const precio = producto.precioVentaCentavos;
+/** Propiedades de los campos de la ventana de peso: al entrar se selecciona todo, para sobrescribir el valor calculado. */
+const SELECCIONAR_AL_ENTRAR = {
+  onFocus: (e: FocusEvent<HTMLInputElement>) => e.currentTarget.select(),
+  onMouseDown: (e: MouseEvent<HTMLInputElement>) => {
+    if (document.activeElement === e.currentTarget) return;
+    e.preventDefault(); // sin esto el clic coloca el cursor y deshace la seleccion
+    e.currentTarget.focus();
+  },
+};
 
-  let cantidad: number | null = null;
-  let importe: number | null = null;
-  if (modo === 'peso') {
-    cantidad = textoACantidad(valor);
-    importe = cantidad !== null ? Math.round(cantidad * precio) : null;
-  } else {
-    importe = pesosACentavos(valor);
-    cantidad = importe !== null && precio > 0 ? Math.round((importe / precio) * 1e6) / 1e6 : null;
-  }
-  const valido = cantidad !== null && cantidad > 0 && cantidad <= MAXIMO;
+/** Productos a granel por peso o volumen: cantidad e importe lado a lado; cada uno calcula al otro. */
+function CapturaPorPeso({ producto, reemplaza, onAceptar, onCerrar }: Props) {
+  const [captura, setCaptura] = useState(CAPTURA_PESO_VACIA);
+  const precio = producto.precioVentaCentavos;
+  const { cantidad, textoCantidad, textoImporte, valida } = calcularCapturaPeso(captura, precio);
+  const etiqueta = producto.unidadClave === 'LT' ? 'Volumen' : 'Peso';
 
   const aceptar = () => {
-    if (valido && cantidad !== null) onAceptar(cantidad);
+    if (valida && cantidad !== null) onAceptar(cantidad);
   };
 
-  const cambiarModo = (m: Modo) => {
-    setModo(m);
-    setValor('');
+  const alPresionar = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      aceptar();
+    }
   };
 
   return (
     <Modal
       titulo={producto.nombreCompleto}
-      ayuda={`${formatoMoneda(precio)} / ${producto.unidadClave} · Tab cambia modo`}
+      ayuda={`${formatoMoneda(precio)} / ${producto.unidadClave}`}
       angosto
       onCerrar={onCerrar}
       pie={
@@ -138,46 +142,38 @@ function CapturaPorPeso({ producto, onAceptar, onCerrar }: Props) {
           <button className="btn" onClick={onCerrar}>
             Cancelar
           </button>
-          <button className="btn btn-ok" disabled={!valido} onClick={aceptar}>
-            Agregar
+          <button className="btn btn-ok" disabled={!valida} onClick={aceptar}>
+            {reemplaza ? 'Cambiar' : 'Agregar'}
           </button>
         </>
       }
     >
-      <div className="granel-modo">
-        <button className={`btn${modo === 'peso' ? ' activa' : ''}`} tabIndex={-1} onClick={() => cambiarModo('peso')}>
-          Por peso ({producto.unidadClave})
-        </button>
-        <button className={`btn${modo === 'importe' ? ' activa' : ''}`} tabIndex={-1} onClick={() => cambiarModo('importe')}>
-          Por importe ($)
-        </button>
-      </div>
-      <CampoNumero
-        key={modo}
-        autoFocus
-        className="granel-input"
-        placeholder={modo === 'peso' ? '0.000' : '$0.00'}
-        valor={valor}
-        onValor={setValor}
-        onKeyDown={(e) => {
-          if (e.key === 'Tab') {
-            e.preventDefault();
-            cambiarModo(modo === 'peso' ? 'importe' : 'peso');
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            aceptar();
-          }
-        }}
-      />
-      <div className="cobro-resumen">
-        <div className="caja-dato">
-          <div className="etiqueta">Cantidad</div>
-          <div className="valor">{cantidad !== null ? `${formatoCantidad(cantidad, true)} ${producto.unidadClave}` : '—'}</div>
-        </div>
-        <div className="caja-dato">
-          <div className="etiqueta">Importe</div>
-          <div className="valor">{importe !== null ? formatoMoneda(importe) : '—'}</div>
-        </div>
+      <div className="rejilla-2">
+        <label className="campo">
+          <span>
+            {etiqueta} ({producto.unidadClave})
+          </span>
+          <CampoNumero
+            {...SELECCIONAR_AL_ENTRAR}
+            autoFocus
+            className="granel-input"
+            placeholder="0.000"
+            valor={textoCantidad}
+            onValor={(texto) => setCaptura((c) => editarCapturaPeso(c, 'cantidad', texto))}
+            onKeyDown={alPresionar}
+          />
+        </label>
+        <label className="campo">
+          <span>Importe ($)</span>
+          <CampoNumero
+            {...SELECCIONAR_AL_ENTRAR}
+            className="granel-input"
+            placeholder="0.00"
+            valor={textoImporte}
+            onValor={(texto) => setCaptura((c) => editarCapturaPeso(c, 'importe', texto))}
+            onKeyDown={alPresionar}
+          />
+        </label>
       </div>
     </Modal>
   );

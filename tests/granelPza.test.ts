@@ -167,25 +167,25 @@ test('granel por pieza: pide cantidad, solo enteros y sale como pieza en carrito
     assert.throws(() => establecerCantidad(r.lineaId, 1.5, ctx), /entera/);
     assert.throws(() => cambiarCantidad(r.lineaId, 0.5, ctx), /entera/);
     cambiarCantidad(r.lineaId, 1, ctx);
-    // Como todo el granel, volver a escanear agrega otra linea
+    // Las piezas repetidas se juntan en la misma linea
     agregarPorCodigo(ticketId, CODIGO, 2, ctx);
 
     const vista = obtenerTicket(ticketId);
-    assert.deepEqual(vista.lineas.map(textoCantidadLinea), ['4', '2']);
-    assert.deepEqual(vista.lineas.map((l) => l.importeCentavos), [1400, 700]);
+    assert.deepEqual(vista.lineas.map(textoCantidadLinea), ['6']);
+    assert.deepEqual(vista.lineas.map((l) => l.importeCentavos), [2100]);
     assert.equal(vista.totales.totalCentavos, 2100);
     assert.equal(vista.totales.articulos, 6);
     pagar(ticketId, ctx);
     assert.equal(obtenerProducto(d.id).inventarioActual, 14);
 
     const papel = comprobante(ticketId);
-    assert.ok(papel.includes('  4 x 3.50                 14.00'), papel.join('\n'));
+    assert.ok(papel.includes('  6 x 3.50                 21.00'), papel.join('\n'));
     assert.ok(papel.includes('Articulos: 6'));
     assert.ok(papel.every((l) => l.length <= 32));
     assert.ok(!papel.some((l) => /PZA|KG|LT\b|4\.000|4\.00 x/.test(l)), papel.join('\n'));
 
     const detalle = detalleVenta(ticketId);
-    assert.deepEqual(detalle.lineas.map((l) => [l.cantidad, l.porPeso]), [[4, false], [2, false]]);
+    assert.deepEqual(detalle.lineas.map((l) => [l.cantidad, l.porPeso]), [[6, false]]);
     assert.equal(listarVentas({ turnoId: ctx.turnoId }).ventas[0].articulos, 6);
 
     const [linea] = lineasDevolvibles(ticketId);
@@ -194,7 +194,7 @@ test('granel por pieza: pide cantidad, solo enteros y sale como pieza en carrito
     const dev = registrarDevolucion({ ticketId, metodo: 'efectivo', motivo: '', lineas: [{ lineaId: linea.lineaId, cantidad: 1 }] }, ctx);
     assert.equal(dev.reembolsoCentavos, 350);
     const despues = detalleVenta(ticketId);
-    assert.equal(despues.lineas[0].cantidadDisponible, 3);
+    assert.equal(despues.lineas[0].cantidadDisponible, 5);
     assert.deepEqual(despues.devoluciones[0].lineas.map((l) => [l.cantidad, l.porPeso]), [[1, false]]);
     assert.equal(obtenerProducto(d.id).inventarioActual, 15);
   } finally {
