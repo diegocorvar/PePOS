@@ -15,6 +15,7 @@ import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { usarAtajos } from '../utils/atajos';
 import { claveFila, type FilaNav } from '../utils/navegacionLista';
+import { enfocarBuscador } from '../utils/buscadorPantalla';
 import { usarFlechasLista } from '../utils/usarFlechasLista';
 import { PREGUNTA_DESCARTAR, accionEscape, enDesplegable } from '../utils/edicionProducto';
 import { avisar, avisarFalla, limpiarToasts } from '../utils/toasts';
@@ -268,7 +269,8 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
     abrir: (id) => void abrir(id),
   });
   // Los modales de captura rapida y los dialogos estan un nivel arriba; al salir de F4 la pagina se desmonta
-  usarAtajos({ Escape: alEscape, ArrowDown: alFlecha(1), ArrowUp: alFlecha(-1) }, { nivel: 1 });
+  const irAlBuscador = () => void enfocarBuscador(buscador.current);
+  usarAtajos({ Escape: alEscape, ArrowDown: alFlecha(1), ArrowUp: alFlecha(-1), 'Ctrl+E': irAlBuscador }, { nivel: 1 });
 
   const cerrarModal = (huboCambios: boolean) => {
     setModal(null);

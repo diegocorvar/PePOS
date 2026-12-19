@@ -1141,6 +1141,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
         <div className="fila">
           <input
             ref={refBusqueda}
+            data-buscador
             autoFocus
             placeholder="Buscar producto"
             title="Buscar por nombre, marca, sabor o código"

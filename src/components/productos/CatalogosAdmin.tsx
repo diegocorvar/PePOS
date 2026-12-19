@@ -204,6 +204,7 @@ function Columna({ def, puedeEditar }: { def: Definicion; puedeEditar: boolean }
         )}
       </header>
       <input
+        data-buscador
         placeholder={`Buscar ${def.singular}…`}
         aria-label={`Buscar ${def.singular}`}
         value={busqueda}

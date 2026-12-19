@@ -34,6 +34,7 @@ export const ATAJOS_PEPOS = {
   Delete: 'Borrar art.',
   'Ctrl+P': 'Art. común',
   'Ctrl+Enter': 'Guardar producto',
+  'Ctrl+E': 'Ir al buscador',
   'Ctrl+Shift+I': 'Herramientas de desarrollo',
   Enter: 'Agregar producto',
   Escape: 'Cerrar / limpiar',

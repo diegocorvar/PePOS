@@ -343,6 +343,7 @@ export default function PromocionesAdmin({ sesion }: { sesion: Sesion }) {
           <span className="tenue num">{lista ? lista.length : '…'}</span>
           <input
             className="promo-filtro"
+            data-buscador
             aria-label="Filtrar promociones"
             placeholder="Filtrar por nombre, producto o código…"
             value={filtro}
