@@ -26,7 +26,8 @@ export function nombreAtajo(e: TeclaBasica): string | null {
     // AltGr llega como Ctrl+Alt y ya quedo fuera arriba
     const tecla = e.key.toLowerCase();
     if (tecla === 'p') return 'Ctrl+P';
-    return tecla === 'e' ? 'Ctrl+E' : null;
+    if (tecla === 'e') return 'Ctrl+E';
+    return /^[1-9]$/.test(tecla) ? `Ctrl+${tecla}` : null;
   }
   if (RE_FUNCION.test(e.key)) return e.shiftKey ? null : e.key;
   switch (e.key) {

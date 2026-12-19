@@ -12,6 +12,8 @@ import { centavosATexto, formatoFechaHora, formatoHora, formatoMoneda, pesosACen
 import { mensajeError } from '../utils/ui';
 import { preguntarImprimirCorte } from '../utils/corteImpresion';
 import { usarDatosSync } from '../utils/datosSync';
+import { usarAtajos } from '../utils/atajos';
+import { mapaPestanas, pestanasCorte, tituloPestana, type PestanaCorte } from '../utils/subpestanas';
 
 interface Props {
   sesion: Sesion;
@@ -27,15 +29,6 @@ function Dato({ etiqueta, valor, clase }: { etiqueta: string; valor: number; cla
     </div>
   );
 }
-
-type Pestana = 'turno' | 'historial' | 'proveedores' | 'graficas';
-
-const PESTANAS: { id: Pestana; etiqueta: string; soloCorte: boolean }[] = [
-  { id: 'turno', etiqueta: 'Turno actual', soloCorte: false },
-  { id: 'historial', etiqueta: 'Historial de cortes', soloCorte: true },
-  { id: 'proveedores', etiqueta: 'Proveedores y pagos', soloCorte: true },
-  { id: 'graficas', etiqueta: 'Gráficas', soloCorte: true },
-];
 
 const TIPOS_MOVIMIENTO: { id: TipoMovimientoCaja; etiqueta: string }[] = [
   { id: 'salida', etiqueta: 'Salida' },
@@ -58,7 +51,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
   const [montoMov, setMontoMov] = useState('');
   const [conceptoMov, setConceptoMov] = useState('');
   const [proveedorMov, setProveedorMov] = useState<OpcionCatalogo | null>(null);
-  const [pestana, setPestana] = useState<Pestana>('turno');
+  const [pestana, setPestana] = useState<PestanaCorte>('turno');
   // Mensajes del formulario de movimientos (columna derecha), separados de los del corte (izquierda)
   const [errorMov, setErrorMov] = useState<string | null>(null);
   const [infoMov, setInfoMov] = useState<ReturnType<typeof avisoDeMovimiento> | null>(null);
@@ -495,17 +488,21 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     </div>
   );
 
-  const pestanasVisibles = PESTANAS.filter((p) => !p.soloCorte || puede('caja.corte'));
+  const pestanasVisibles = pestanasCorte(puede('caja.corte'));
   const activa = pestanasVisibles.some((p) => p.id === pestana) ? pestana : 'turno';
+  // Ctrl+1..N. Lo capturado del turno (fondo, contado, movimiento) vive en esta pantalla: cambiar de pestana no lo pierde.
+  // El dialogo de cerrar o imprimir el corte bloquea estas teclas.
+  usarAtajos(mapaPestanas(pestanasVisibles, setPestana), { nivel: 1 });
 
   return (
     <div className="corte-pagina">
       {pestanasVisibles.length > 1 && (
         <div className="subtabs" role="tablist" aria-label="Secciones del corte">
-          {pestanasVisibles.map((p) => (
+          {pestanasVisibles.map((p, i) => (
             <button
               key={p.id}
               role="tab"
+              title={tituloPestana(p.etiqueta, i)}
               aria-selected={activa === p.id}
               className={`subtab${activa === p.id ? ' activa' : ''}`}
               onClick={() => setPestana(p.id)}

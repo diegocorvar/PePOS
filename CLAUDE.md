@@ -113,8 +113,9 @@ y en fechas. Todo formato vive en `src/utils/format.ts`; no usar `toLocale*`, `I
 Propio de PePOS (no de Eleventa): `Ctrl+Enter` guarda la ficha en F3. No actúa con un modal o diálogo abierto, sin permiso, mientras
 guarda ni con la tecla repetida (`puedeGuardarConAtajo`); F4 no lo tiene porque cada captura se envía con `Enter`.
 
-- `Ctrl+E` enfoca y selecciona el buscador de F3 (el de la sub-pestaña a la vista) o de F4. Con un modal o diálogo abierto no actúa,
-  y `AltGr` (Ctrl+Alt) queda fuera.
+- `Ctrl+E` enfoca y selecciona el buscador de F3 (el de la sub-pestaña a la vista) o de F4. `Ctrl+1`…`Ctrl+4` cambian de sub-pestaña en
+  Productos y Corte, en su orden de izquierda a derecha (`utils/subpestanas.ts`); en Productos pregunta si hay una promoción sin guardar.
+  Con un modal o diálogo abierto no actúan, y `AltGr` (Ctrl+Alt) queda fuera.
 - `↑`/`↓` recorren la lista de F3 y de F4 (desde el buscador o desde una fila), abren el producto al llegar y preguntan antes de
   descartar cambios (`utils/navegacionLista.ts` + `utils/usarFlechasLista.ts`); en F4, `Enter` sobre la fila va a la cantidad que entra.
 - `F5`, `F11`, `F12` y `Ctrl+P` se interceptan en `webContents.on('before-input-event')` de `electron/main/index.ts` (bloquean recarga,

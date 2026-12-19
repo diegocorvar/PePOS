@@ -53,11 +53,13 @@ function conUnidad(n: number, porPeso: boolean, unidad: string): string {
  * F1 la aplica sola cuando la cantidad de la linea cae en el rango; un codigo con precio propio la ignora y,
  * dentro del rango, manda sobre el mayoreo automatico. Eliminar es baja logica.
  */
-export default function PromocionesAdmin({ sesion }: { sesion: Sesion }) {
+export default function PromocionesAdmin({ sesion, onCaptura }: { sesion: Sesion; onCaptura: (sinGuardar: boolean) => void }) {
   const puedeEditar = sesion.permisos.includes('productos.editar');
   const [lista, setLista] = useState<Promocion[] | null>(null);
   const [filtro, setFiltro] = useState('');
   const [b, setB] = useState<Borrador>(VACIO);
+  /** Como se abrio la captura (vacia o una promocion a editar): distinto de esto = sin guardar */
+  const [base, setBase] = useState<Borrador>(VACIO);
   const [error, setError] = useState<ErrorPromocion | null>(null);
   const [errorLista, setErrorLista] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -136,8 +138,14 @@ export default function PromocionesAdmin({ sesion }: { sesion: Sesion }) {
   const precioCentavos = pesosACentavos(b.precio);
   const hayCambios = b.id !== undefined || b.nombre !== '' || prod !== null || b.desde !== '' || b.hasta !== '' || b.precio !== '';
 
+  const huella = (x: Borrador) => JSON.stringify([x.id, x.nombre, x.producto?.productoId, x.desde, x.hasta, x.precio]);
+  const sinGuardar = huella(b) !== huella(base);
+  useEffect(() => onCaptura(sinGuardar), [sinGuardar, onCaptura]);
+  useEffect(() => () => onCaptura(false), [onCaptura]);
+
   const limpiar = () => {
     setB(VACIO);
+    setBase(VACIO);
     setTextoProducto('');
     setError(null);
     window.setTimeout(() => nombreRef.current?.focus(), 0);
@@ -181,7 +189,9 @@ export default function PromocionesAdmin({ sesion }: { sesion: Sesion }) {
     }
     try {
       const producto = await window.posAPI.promociones.producto(p.productoId);
-      setB(aBorrador(p, producto));
+      const cargada = aBorrador(p, producto);
+      setB(cargada);
+      setBase(cargada);
       setTextoProducto('');
       setError(null);
       formRef.current?.scrollIntoView({ block: 'nearest' });
