@@ -1,4 +1,4 @@
-// Navegacion con ↑/↓ en la lista de F3 (sin DOM, para poder probarla).
+// Navegacion con ↑/↓ en las listas de F3 y F4 (sin DOM, para poder probarla).
 // Las filas se recorren en el orden en que se ven: un producto de una sola variante es una fila; un producto base con
 // varias es su fila de familia y, solo si esta desplegado, sus variantes debajo. Las variantes ocultas se saltan.
 
@@ -40,4 +40,39 @@ export function destinoFlecha(total: number, actual: number | null, delta: 1 | -
   if (siguiente < 0) return { tipo: 'buscador' };
   if (siguiente >= total) return { tipo: 'ninguno' };
   return { tipo: 'fila', indice: siguiente };
+}
+
+/** Donde esta el foco al pulsar la flecha; null = en otra parte (ficha, filtros, un boton...) */
+export type OrigenFlecha = { tipo: 'buscador' } | { tipo: 'fila'; clave: string } | null;
+
+export type AccionFlecha =
+  /** No es para la lista: la tecla hace lo suyo (mover el cursor, desplazar) */
+  | { tipo: 'libre' }
+  /** Es de la lista pero no hay a donde ir */
+  | { tipo: 'consumir' }
+  | { tipo: 'buscador' }
+  /** `abrir`: la fila es un producto distinto del abierto; `preguntar`: antes hay que confirmar el descarte */
+  | { tipo: 'fila'; fila: FilaNav; abrir: boolean; preguntar: boolean };
+
+/** Que hace una flecha en las listas de F3 y F4. Los modales y dialogos las cortan antes, en el bus de atajos. */
+export function accionFlecha(e: {
+  filas: readonly FilaNav[];
+  delta: 1 | -1;
+  origen: OrigenFlecha;
+  panelFiltros: boolean;
+  /** Ya hay una pregunta de descarte en curso */
+  preguntando: boolean;
+  abiertoId: number | null;
+  sucio: boolean;
+}): AccionFlecha {
+  if (e.panelFiltros || e.origen === null) return { tipo: 'libre' };
+  if (e.preguntando) return { tipo: 'consumir' };
+  const origen = e.origen;
+  const actual = origen.tipo === 'buscador' ? null : e.filas.findIndex((f) => claveFila(f) === origen.clave);
+  const destino = destinoFlecha(e.filas.length, actual, e.delta);
+  if (destino.tipo === 'ninguno') return { tipo: actual === null ? 'libre' : 'consumir' };
+  if (destino.tipo === 'buscador') return { tipo: 'buscador' };
+  const fila = e.filas[destino.indice];
+  const abrir = fila.tipo === 'variante' && fila.id !== e.abiertoId;
+  return { tipo: 'fila', fila, abrir, preguntar: abrir && e.sucio };
 }

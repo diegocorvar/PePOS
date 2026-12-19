@@ -113,6 +113,8 @@ y en fechas. Todo formato vive en `src/utils/format.ts`; no usar `toLocale*`, `I
 Propio de PePOS (no de Eleventa): `Ctrl+Enter` guarda la ficha en F3. No actúa con un modal o diálogo abierto, sin permiso, mientras
 guarda ni con la tecla repetida (`puedeGuardarConAtajo`); F4 no lo tiene porque cada captura se envía con `Enter`.
 
+- `↑`/`↓` recorren la lista de F3 y de F4 (desde el buscador o desde una fila), abren el producto al llegar y preguntan antes de
+  descartar cambios (`utils/navegacionLista.ts` + `utils/usarFlechasLista.ts`); en F4, `Enter` sobre la fila va a la cantidad que entra.
 - `F5`, `F11`, `F12` y `Ctrl+P` se interceptan en `webContents.on('before-input-event')` de `electron/main/index.ts` (bloquean recarga,
   pantalla completa, etc.) y se reenvían al renderer por IPC (`CANAL.atajo`).
 - El bus vive en `src/utils/atajos.ts` (`usarAtajos`, niveles 0 app / 1 página / 2 modal). Un modal abierto bloquea los niveles inferiores.

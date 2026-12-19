@@ -66,7 +66,8 @@ import {
 } from '../utils/precioPorcentaje';
 import { hacerPrincipal, quitarProveedor, type ProveedorEnFicha } from '../utils/proveedoresFicha';
 import { usarAtajos } from '../utils/atajos';
-import { claveFila, destinoFlecha, filasVisibles, type FilaNav } from '../utils/navegacionLista';
+import { claveFila, filasVisibles } from '../utils/navegacionLista';
+import { usarFlechasLista } from '../utils/usarFlechasLista';
 import { detectarCaptura, restoDeNombre } from '../utils/deteccionCaptura';
 import {
   PREGUNTA_DESCARTAR,
@@ -768,39 +769,16 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   // ↑/↓ en la lista: desde el buscador o desde una fila, en el orden en que se ven (las variantes plegadas se saltan).
   // No actuan en los campos de la ficha ni con el panel de filtros abierto; los modales y dialogos bloquean este nivel.
   const filasNav = useMemo(() => filasVisibles(familias, expandidas), [familias, expandidas]);
-  const filaDom = (f: FilaNav) => document.querySelector<HTMLElement>(`.tabla-familias tr[data-nav="${claveFila(f)}"]`);
-  const navegando = useRef(false);
-  const irAFila = async (f: FilaNav) => {
-    if (f.tipo === 'variante' && form?.id !== f.id) {
-      if (sucio) {
-        // Al cancelar, el foco vuelve a donde estaba (la fila o el buscador); al descartar, a la fila nueva
-        navegando.current = true;
-        const ok = await confirmar({ ...PREGUNTA_DESCARTAR, foco: (si) => (si ? filaDom(f) : null) }).finally(() => {
-          navegando.current = false;
-        });
-        if (!ok) return;
-      }
-      void abrir(f.id, false);
-    }
-    const el = filaDom(f);
-    el?.focus({ preventScroll: true });
-    el?.scrollIntoView({ block: 'nearest' });
-  };
-  const alFlecha =
-    (delta: 1 | -1) =>
-    (evento: KeyboardEvent | null): false | void => {
-      if (!evento || panelFiltros.abierto) return false;
-      const destino = evento.target instanceof HTMLElement ? evento.target : null;
-      const enBuscador = destino !== null && destino === refBusqueda.current;
-      const fila = destino?.closest<HTMLElement>('.tabla-familias tr[data-nav]') ?? null;
-      if (!enBuscador && !fila) return false;
-      if (navegando.current) return;
-      const actual = enBuscador ? null : filasNav.findIndex((f) => claveFila(f) === fila!.dataset.nav);
-      const r = destinoFlecha(filasNav.length, actual, delta);
-      if (r.tipo === 'ninguno') return enBuscador ? false : undefined;
-      if (r.tipo === 'buscador') refBusqueda.current?.focus();
-      else void irAFila(filasNav[r.indice]);
-    };
+  const alFlecha = usarFlechasLista({
+    filas: filasNav,
+    tabla: '.tabla-familias',
+    buscador: refBusqueda,
+    panelFiltros: panelFiltros.abierto,
+    abiertoId: form?.id ?? null,
+    sucio,
+    confirmar,
+    abrir: (id) => void abrir(id, false),
+  });
   /** En una fila de producto base: Enter, Espacio o → la despliegan; ← la pliega */
   const teclaFamilia = (familiaId: number, abierta: boolean) => (e: React.KeyboardEvent) => {
     if (e.repeat) return;
