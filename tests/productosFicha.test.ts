@@ -17,6 +17,7 @@ import {
   tasaIncluidaBp,
 } from '../src/utils/precioPorcentaje';
 import { FILTROS_BAJO_STOCK, FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../src/utils/filtrosProductos';
+import { claseExistencia } from '../src/utils/existencia';
 import { filtrarProveedores, hacerPrincipal, quitarProveedor, type ProveedorEnFicha } from '../src/utils/proveedoresFicha';
 import { baseNueva, cerrarYBorrar, comoTerminal, TERMINAL_A } from './ayudas';
 
@@ -158,6 +159,15 @@ test('filtro de bajo stock: cuenta como filtro activo y «Limpiar» lo quita', (
   assert.equal(FILTROS_BAJO_STOCK.orden, 'existencia');
   assert.equal(FILTROS_BAJO_STOCK.descendente, false);
   assert.equal(sinFiltros(FILTROS_BAJO_STOCK).bajoStock, false);
+});
+
+test('resaltado en listas: ambar con el mismo criterio del contador; la existencia negativa siempre en rojo', () => {
+  assert.equal(claseExistencia(3, 5), ' aviso-texto');
+  assert.equal(claseExistencia(5, 5), ' aviso-texto');
+  assert.equal(claseExistencia(6, 5), '');
+  assert.equal(claseExistencia(0, 0), ''); // minimo 0 = sin alerta
+  assert.equal(claseExistencia(-2, 0), ' error-texto');
+  assert.equal(claseExistencia(-2, 5), ' error-texto');
 });
 
 // ---------------------------------------------------------------- proveedores

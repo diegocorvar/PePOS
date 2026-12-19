@@ -1025,7 +1025,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                         </div>
                       </td>
                       <td className="num">{precioCelda(v.precioVentaCentavos, f.tipoVenta, f.unidadClave)}</td>
-                      <td className={`num${!paquete && v.inventarioActual <= v.inventarioMinimo ? ' aviso-texto' : ''}`}>
+                      <td className={`num${paquete ? '' : claseExistencia(v.inventarioActual, v.inventarioMinimo)}`}>
                         {paquete ? '—' : formatoCantidad(v.inventarioActual)}
                       </td>
                     </tr>
