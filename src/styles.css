@@ -29,6 +29,7 @@
   --acento-base: #1e3a8a;
   --acento-suave: #e0ecff;
   --acento-borde: #93c5fd;
+  --acento-tenue: #eef4ff;
   --cobro: #047857;
   --cobro-hover: #065f46;
   --cobro-base: #064e3b;
@@ -543,6 +544,17 @@ fieldset.panel { min-width: 0; }
 .tabla-familias tr.fila-familia.contiene-sel strong { color: var(--acento); }
 .tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
 .tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
+/* Seleccion en la lista de F3: fondo de seleccion y franja de 3 px a la izquierda (fondo en degradado duro: sin sombra
+   y sin cambiar el ancho de la columna). Va despues de .fila-variante, que con la misma especificidad tapaba el fondo. */
+.tabla-familias tbody tr.sel td,
+.tabla-familias tbody tr.sel:hover td { background: var(--acento-suave); }
+.tabla-familias tbody tr.sel td:first-child,
+.tabla-familias tbody tr.sel:hover td:first-child { background: linear-gradient(to right, var(--acento) 3px, var(--acento-suave) 3px); }
+/* Producto base plegado cuya variante esta abierta: tinte sutil y franja clara (al desplegarlo, la marca pasa a la variante) */
+.tabla-familias tbody tr.fila-familia.contiene-sel[aria-expanded='false'] td { background: var(--acento-tenue); }
+.tabla-familias tbody tr.fila-familia.contiene-sel[aria-expanded='false'] td:first-child {
+  background: linear-gradient(to right, var(--acento-borde) 3px, var(--acento-tenue) 3px);
+}
 .btn-filtros { padding: 0 10px; white-space: nowrap; }
 .btn-filtros.activos { border-color: var(--acento-borde); border-bottom-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
 .panel-filtros { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
