@@ -555,6 +555,12 @@ fieldset.panel { min-width: 0; }
 .tabla-familias tbody tr.fila-familia.contiene-sel[aria-expanded='false'] td:first-child {
   background: linear-gradient(to right, var(--acento-borde) 3px, var(--acento-tenue) 3px);
 }
+/* Fila con el foco del teclado (↑/↓) que no es la seleccionada, p. ej. un producto base: gris de hover y franja neutra */
+.tabla-familias tbody tr[data-nav]:focus { outline: none; }
+.tabla-familias tbody tr[data-nav]:not(.sel):focus-visible td { background: var(--hover); }
+.tabla-familias tbody tr[data-nav]:not(.sel):focus-visible td:first-child {
+  background: linear-gradient(to right, var(--borde-base) 3px, var(--hover) 3px);
+}
 .btn-filtros { padding: 0 10px; white-space: nowrap; }
 .btn-filtros.activos { border-color: var(--acento-borde); border-bottom-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
 .panel-filtros { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
