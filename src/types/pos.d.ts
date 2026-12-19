@@ -324,6 +324,51 @@ export interface ReporteFinanzas {
 // ---------------------------------------------------------------------
 // Productos
 // ---------------------------------------------------------------------
+/** Producto elegido en el formulario de promociones (F3 > Promociones) */
+export interface ProductoPromocion {
+  productoId: number;
+  nombreCompleto: string;
+  codigoPrincipal: string | null;
+  unidadClave: string;
+  /** KG/LT a granel: cantidades con 3 decimales; si no, piezas enteras */
+  porPeso: boolean;
+  activo: boolean;
+  precioVentaCentavos: number;
+  precioCostoCentavos: number;
+  precioMayoreoCentavos: number;
+  /** 0 = mayoreo solo manual (F11) */
+  cantidadMayoreo: number;
+  /** Rangos de las demas promociones activas del producto (para avisar traslapes antes de guardar) */
+  promociones: { id: number; nombre: string | null; desde: number; hasta: number | null; precioCentavos: number }[];
+}
+
+export interface Promocion {
+  id: number;
+  nombre: string | null;
+  productoId: number;
+  producto: string;
+  codigoPrincipal: string | null;
+  unidadClave: string;
+  porPeso: boolean;
+  productoActivo: boolean;
+  desde: number;
+  /** null = en adelante */
+  hasta: number | null;
+  precioCentavos: number;
+  precioVentaCentavos: number;
+  precioCostoCentavos: number;
+}
+
+export interface PromocionInput {
+  /** Ausente = alta */
+  id?: number;
+  nombre: string;
+  productoId: number;
+  desde: number;
+  hasta: number | null;
+  precioCentavos: number;
+}
+
 export interface ProductoBusqueda {
   productoId: number;
   nombreCompleto: string;
@@ -1174,6 +1219,16 @@ export interface PosAPI {
     activar(tipo: TipoCatalogo, id: number, activo: boolean): Promise<EntradaCatalogo>;
     /** Solo si no tiene productos ni pagos vinculados */
     eliminar(tipo: TipoCatalogo, id: number): Promise<void>;
+  };
+  /** Promociones por cantidad (F3 > Promociones). F1 las aplica solo en calcularPrecio. */
+  promociones: {
+    /** Promociones activas de productos no eliminados, por producto y «desde» */
+    listar(): Promise<Promocion[]>;
+    /** Datos del producto para el formulario (precios y promociones vigentes); null si no existe o esta eliminado */
+    producto(productoId: number): Promise<ProductoPromocion | null>;
+    guardar(input: PromocionInput): Promise<Promocion>;
+    /** Baja logica (activa = 0): los tickets que la usaron la conservan como referencia */
+    eliminar(id: number): Promise<void>;
   };
   analitica: {
     /** KPIs, rankings y rezago de productos de tickets cerrados en el intervalo */

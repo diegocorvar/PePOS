@@ -85,6 +85,12 @@ const api: PosAPI = {
     activar: (tipo, id, activo) => invocar(CANAL.catalogoActivar, tipo, id, activo),
     eliminar: (tipo, id) => invocar(CANAL.catalogoEliminar, tipo, id),
   },
+  promociones: {
+    listar: () => invocar(CANAL.promocionListar),
+    producto: (productoId) => invocar(CANAL.promocionProducto, productoId),
+    guardar: (input) => invocar(CANAL.promocionGuardar, input),
+    eliminar: (id) => invocar(CANAL.promocionEliminar, id),
+  },
   analitica: {
     productos: (filtro) => invocar(CANAL.analiticaProductos, filtro),
     evolucion: (productoId, desde, hasta, granularidad) => invocar(CANAL.analiticaEvolucion, productoId, desde, hasta, granularidad),

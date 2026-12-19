@@ -44,6 +44,10 @@ export const CANAL = {
   catalogoGuardar: 'catalogos:guardar',
   catalogoActivar: 'catalogos:activar',
   catalogoEliminar: 'catalogos:eliminar',
+  promocionListar: 'promociones:listar',
+  promocionProducto: 'promociones:producto',
+  promocionGuardar: 'promociones:guardar',
+  promocionEliminar: 'promociones:eliminar',
 
   analiticaProductos: 'analitica:productos',
   analiticaEvolucion: 'analitica:evolucion',

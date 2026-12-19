@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import AnaliticaProductos from '../components/productos/AnaliticaProductos';
 import CatalogosAdmin from '../components/productos/CatalogosAdmin';
+import PromocionesAdmin from '../components/productos/PromocionesAdmin';
 import type { Sesion } from '../types/pos';
 import CatalogoPage from './CatalogoPage';
 
@@ -12,18 +13,19 @@ interface Props {
   onBorrador: (hayBorrador: boolean) => void;
 }
 
-type SubPestana = 'catalogo' | 'catalogos' | 'graficas';
+type SubPestana = 'catalogo' | 'promociones' | 'catalogos' | 'graficas';
 
 const SUBPESTANAS: { id: SubPestana; etiqueta: string }[] = [
   { id: 'catalogo', etiqueta: 'Catálogo' },
+  { id: 'promociones', etiqueta: 'Promociones' },
   { id: 'catalogos', etiqueta: 'Marcas, Deptos. y Proveedores' },
   { id: 'graficas', etiqueta: 'Gráficas y análisis' },
 ];
 
 /**
- * F3 Productos en tres sub-pestanas (mismo patron que Corte). `Catalogo` nunca se desmonta: al cambiar de
+ * F3 Productos en sub-pestanas (mismo patron que Corte). `Catalogo` nunca se desmonta: al cambiar de
  * sub-pestana solo se oculta con display:none, asi un borrador de producto o variante sin guardar sobrevive.
- * Las otras dos se montan al abrirlas. Al volver a `Catalogo`, su efecto de reactivacion recarga marcas,
+ * Las demas se montan al abrirlas. Al volver a `Catalogo`, su efecto de reactivacion recarga marcas,
  * departamentos y proveedores sin tocar los campos en edicion.
  */
 export default function ProductosPage({ sesion, activa, onBorrador }: Props) {
@@ -53,6 +55,7 @@ export default function ProductosPage({ sesion, activa, onBorrador }: Props) {
         <div className="sub-panel" style={{ display: actual === 'catalogo' ? undefined : 'none' }}>
           <CatalogoPage sesion={sesion} activa={activa && actual === 'catalogo'} onBorrador={alBorrador} />
         </div>
+        {actual === 'promociones' && <PromocionesAdmin sesion={sesion} />}
         {actual === 'catalogos' && <CatalogosAdmin sesion={sesion} />}
         {actual === 'graficas' && <AnaliticaProductos />}
       </div>

@@ -1092,6 +1092,30 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .cat-acciones .btn-icono { gap: 6px; padding: 0 8px; }
 .cat-acciones .btn-icono:disabled { opacity: 0.45; cursor: not-allowed; }
 
+/* ---------- F3 Productos: promociones por cantidad ---------- */
+.promos { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.promo-form, .promo-lista { padding: 12px 14px; }
+.promo-form h2, .promo-lista h2 { margin: 0; font-size: 18px; }
+.promo-campos { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) repeat(3, minmax(0, 0.9fr)); gap: 10px; align-items: start; }
+.promo-campos input { width: 100%; min-width: 0; }
+.promo-producto-fila { display: flex; gap: 6px; }
+.promo-producto-fila input { flex: 1; }
+.promo-producto-fila .btn { flex: none; }
+.promo-elegido { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; overflow-wrap: anywhere; }
+.promo-referencia { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }
+.promo-pie { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.promo-pie .mensaje { flex: 1 1 260px; margin: 0; }
+.promo-botones { display: flex; gap: 8px; flex: none; }
+.promo-cabecera { display: flex; align-items: center; gap: 10px; }
+.promo-filtro { margin-left: auto; width: min(340px, 45%); }
+.tabla-promos td { vertical-align: top; }
+.tabla-promos td.num { white-space: nowrap; }
+.promo-codigo, .promo-normal { font-size: 13px; }
+.promo-codigo .insignia { margin-left: 6px; }
+.promo-acciones { width: 1%; white-space: nowrap; }
+.promo-acciones .btn-icono + .btn-icono { margin-left: 4px; }
+.modal.buscador-promo { height: min(560px, 92vh); }
+
 /* ---------- F3 Productos: graficas y analisis ---------- */
 .campo-depto { width: 240px; }
 .kpi-texto { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1218,6 +1242,11 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .texto-salir { display: none; }
   .controles-ventana { gap: 3px; }
   .reloj { min-width: 0; }
+  /* Promociones: nombre y producto en una fila; cantidades y precio debajo */
+  .promo-campos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .promo-campos > .promo-nombre { grid-column: span 2; }
+  .promo-campos > .promo-producto { grid-column: span 4; }
+  .promo-campos > label:not(.promo-nombre) { grid-column: span 2; }
 }
 
 /* Ficha de F3 en 1024×768 y 1366×768: menos aire entre bloques para ver precios y codigos sin desplazarse */
