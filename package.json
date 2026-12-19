@@ -1,7 +1,7 @@
 {
   "name": "pepos",
   "productName": "PePOS",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "Punto de venta para tienda de abarrotes (Electron + SQLite)",
   "author": "PePOS",
