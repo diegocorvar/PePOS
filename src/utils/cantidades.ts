@@ -2,7 +2,7 @@
 // Un producto "a granel" abre la ventana de cantidad en caja. Con KG o LT se vende por peso/volumen
 // (decimales y unidad a la vista); con PZA se cuenta por piezas enteras y se muestra como cualquier pieza.
 
-import { formatoCantidad } from './format';
+import { cantidadATexto, centavosATexto, formatoCantidad, pesosACentavos, textoACantidad } from './format';
 
 export const UNIDAD_PIEZA = 'PZA';
 
@@ -74,4 +74,49 @@ export function editarPiezas(anterior: CapturaPiezas, nuevo: string): CapturaPie
   if (anterior.bloqueada && agrega) return { ...anterior, rechazo: true };
   if (/^\d*$/.test(nuevo)) return { texto: nuevo, bloqueada: false, rechazo: false };
   return { texto: anterior.texto, bloqueada: anterior.texto !== '' && /[.,]/.test(nuevo), rechazo: true };
+}
+
+/** Tope de una sola captura en la ventana de cantidad (kg, litros o piezas): frena un codigo escaneado dentro del campo */
+export const MAXIMO_CAPTURA_GRANEL = 1000;
+
+/** Campo que el cajero escribio al ultimo en la ventana de peso; el otro se calcula a partir de el. */
+export type CampoGranel = 'cantidad' | 'importe';
+
+export interface CapturaPeso {
+  campo: CampoGranel;
+  texto: string;
+}
+
+export const CAPTURA_PESO_VACIA: CapturaPeso = { campo: 'cantidad', texto: '' };
+
+/** Peso o volumen hasta 3 decimales, importe hasta 2; sin signos. */
+const FORMATO_CAMPO: Record<CampoGranel, RegExp> = { cantidad: /^\d*(?:[.,]\d{0,3})?$/, importe: /^\d*(?:[.,]\d{0,2})?$/ };
+
+/** Siguiente estado al escribir en uno de los dos campos. Siempre es un objeto nuevo para que el input se repinte. */
+export function editarCapturaPeso(anterior: CapturaPeso, campo: CampoGranel, texto: string): CapturaPeso {
+  return FORMATO_CAMPO[campo].test(texto) ? { campo, texto } : { ...anterior };
+}
+
+/**
+ * Los dos campos de la ventana de peso y lo que se agregaria al ticket. Desde el importe la cantidad conserva
+ * 6 decimales (aunque el campo muestre 3) para que ROUND(cantidad x precio) reproduzca exactamente lo pedido.
+ */
+export function calcularCapturaPeso({ campo, texto }: CapturaPeso, precioCentavos: number) {
+  let cantidad: number | null;
+  let importeCentavos: number | null;
+  if (campo === 'cantidad') {
+    cantidad = textoACantidad(texto);
+    importeCentavos = cantidad === null ? null : Math.round(cantidad * precioCentavos);
+  } else {
+    importeCentavos = pesosACentavos(texto);
+    cantidad = importeCentavos === null || precioCentavos <= 0 ? null : Math.round((importeCentavos / precioCentavos) * 1e6) / 1e6;
+  }
+  return {
+    cantidad,
+    importeCentavos,
+    textoCantidad: campo === 'cantidad' ? texto : cantidad === null ? '' : cantidadATexto(cantidad),
+    textoImporte: campo === 'importe' ? texto : Number.isSafeInteger(importeCentavos) ? centavosATexto(importeCentavos as number) : '',
+    /** Se ve al menos 0.001 y no pasa del tope */
+    valida: cantidad !== null && Math.round(cantidad * 1000) >= 1 && cantidad <= MAXIMO_CAPTURA_GRANEL,
+  };
 }

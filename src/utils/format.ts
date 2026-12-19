@@ -176,6 +176,12 @@ export function textoACantidad(texto: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** 0.6666667 -> "0.667" para el campo de peso o volumen (3 decimales, sin separador de miles) */
+const fmtCantidadEditable = new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false });
+export function cantidadATexto(cantidad: number): string {
+  return fmtCantidadEditable.format(cantidad);
+}
+
 /** Centavos -> texto editable "1234.50" (para precargar inputs) */
 export function centavosATexto(centavos: number): string {
   const signo = centavos < 0 ? '-' : '';

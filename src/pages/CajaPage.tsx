@@ -725,6 +725,7 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
       {modal?.tipo === 'granel' && (
         <GranelModal
           producto={modal.producto}
+          reemplaza={modal.lineaId !== undefined}
           onCerrar={() => setModal(null)}
           onAceptar={(cantidad) => {
             const lineaId = modal.lineaId;
