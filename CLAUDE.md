@@ -232,6 +232,8 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   cantidad e importe (`calcularCapturaPeso`): desde el importe la cantidad lleva 6 decimales para cobrar exacto al centavo.
   La línea del ticket no guarda la unidad:
   las ventas por peso de un producto que pasó a `PZA` conservan su decimal y admiten devolución fraccionaria.
+  Devoluciones: la pantalla usa 3 decimales y la línea puede tener 6, así que lo pedido que se ve igual que lo disponible es todo
+  (`cantidadADevolver`); el resto se guarda sin pasar de la resta en flotante que compara `trg_devolucion_detalle_valida`.
 - **La existencia nunca bloquea una venta** (a diferencia de Eleventa: en la tienda suele haber producto físico aunque el sistema
   marque 0). No añadir validaciones, `CHECK` ni confirmaciones por stock: cobrar puede dejar el saldo en negativo y las entradas y
   devoluciones suman sobre él. Solo hay indicadores discretos (`TicketTabla`, F10, `src/utils/existencia.ts`); el conteo físico de
