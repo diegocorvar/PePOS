@@ -66,7 +66,14 @@ import {
 import { hacerPrincipal, quitarProveedor, type ProveedorEnFicha } from '../utils/proveedoresFicha';
 import { usarAtajos } from '../utils/atajos';
 import { detectarCaptura, restoDeNombre } from '../utils/deteccionCaptura';
-import { PREGUNTA_DESCARTAR, accionEscape, destinoCancelar, enDesplegable, filtrosParaVer } from '../utils/edicionProducto';
+import {
+  PREGUNTA_DESCARTAR,
+  accionEscape,
+  destinoCancelar,
+  enDesplegable,
+  filtrosParaVer,
+  puedeGuardarConAtajo,
+} from '../utils/edicionProducto';
 import { avisar, avisarFalla, limpiarToasts } from '../utils/toasts';
 import { mensajeError, normalizarBusqueda } from '../utils/ui';
 import { validarFicha, valorDeCampo } from '../utils/validacionProducto';
@@ -725,7 +732,17 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     }
   };
   // Los modales y dialogos estan un nivel arriba y consumen antes su propio Escape
-  usarAtajos({ Escape: alEscape }, { nivel: 1, activo: activa });
+  const alGuardar = (evento: KeyboardEvent | null): false | void => {
+    const permitido = puedeGuardarConAtajo({
+      hayFicha: form !== null && catalogos !== null,
+      puedeEditar,
+      guardando,
+      repetida: evento?.repeat === true,
+    });
+    if (!permitido) return false;
+    void guardar();
+  };
+  usarAtajos({ Escape: alEscape, 'Ctrl+Enter': alGuardar }, { nivel: 1, activo: activa });
 
   /**
    * Elimina la variante o el producto completo. Sin historial se borra; si el backend responde
@@ -1659,7 +1676,13 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
               </button>
               <button className="btn btn-ok btn-grande" disabled={guardando} onClick={() => void guardar()}>
                 <Icono de={Save} />
-                {guardando ? 'Guardando…' : 'Guardar producto'}
+                {guardando ? (
+                  'Guardando…'
+                ) : (
+                  <>
+                    Guardar <span className="atajo-boton">(Ctrl+Enter)</span>
+                  </>
+                )}
               </button>
               {form.id !== undefined && detalle?.id === form.id && (
                 <div className="acciones-eliminar">

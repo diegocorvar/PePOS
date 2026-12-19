@@ -812,6 +812,7 @@ fieldset.panel { min-width: 0; }
 .franja-error .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .pie-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pie-botones .btn-grande { flex: 0 1 300px; }
+.atajo-boton { font-size: 12px; font-weight: 400; }
 .cabecera-ficha { justify-content: space-between; align-items: flex-start; }
 .cabecera-ficha h2 { min-width: 0; overflow-wrap: anywhere; }
 .vacio-crear { display: inline-flex; max-width: 100%; margin-top: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

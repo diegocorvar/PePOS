@@ -47,6 +47,15 @@ export function destinoCancelar(form: { id?: number; familiaId?: number }, orige
   return { tipo: 'vacio' };
 }
 
+/**
+ * `Ctrl+Enter` en F3 hace lo mismo que el boton Guardar: hace falta que el boton exista (ficha y permiso) y que no
+ * este deshabilitado (guardando). Con un modal o dialogo abierto el bus ya no lo entrega; `repetida` evita dos
+ * guardados con la tecla sostenida.
+ */
+export function puedeGuardarConAtajo(e: { hayFicha: boolean; puedeEditar: boolean; guardando: boolean; repetida: boolean }): boolean {
+  return e.hayFicha && e.puedeEditar && !e.guardando && !e.repetida;
+}
+
 /** Filtros para que «Ver producto» lo muestre aunque este deshabilitado o fuera de la busqueda actual. */
 export function filtrosParaVer(f: FiltrosFamilias, codigo: string, activo: boolean): FiltrosFamilias {
   return { ...sinFiltros(f), texto: codigo, mostrarInactivos: f.mostrarInactivos || !activo };

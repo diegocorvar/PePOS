@@ -14,58 +14,21 @@
 // =====================================================================
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { comboDeEvento } from './atajoCajon';
+import { crearPila, esTeclaDeFuncion, nombreAtajo, type ManejadorDe, type MapaDe, type ResultadoDespacho } from './pilaAtajos';
 
-/** Devolver false = "no lo atiendo": no se cancela el comportamiento normal de la tecla. */
-export type Manejador = (evento: KeyboardEvent | null) => void | false;
-export type MapaAtajos = Record<string, Manejador | undefined>;
+export type Manejador = ManejadorDe<KeyboardEvent>;
+export type MapaAtajos = MapaDe<KeyboardEvent>;
+export { nombreAtajo, type ResultadoDespacho };
 
-interface Entrada {
-  nivel: number;
-  bloquea: boolean;
-  mapa: { current: MapaAtajos };
-  orden: number;
-}
-
-const pila: Entrada[] = [];
-let contador = 0;
-
-const RE_FUNCION = /^F(?:[1-9]|1[0-2])$/;
-
-/** Nombre normalizado del atajo, o null si la tecla no es un atajo del sistema. */
-export function nombreAtajo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>): string | null {
-  if (e.altKey || e.metaKey) return null;
-  if (e.ctrlKey) return !e.shiftKey && e.key.toLowerCase() === 'p' ? 'Ctrl+P' : null;
-  if (RE_FUNCION.test(e.key)) return e.shiftKey ? null : e.key;
-  switch (e.key) {
-    case 'Insert':
-    case 'Delete':
-    case 'Escape':
-    case 'ArrowUp':
-    case 'ArrowDown':
-    case 'Enter':
-    case '+':
-    case '-':
-      return e.key;
-    default:
-      return null;
-  }
-}
-
-export type ResultadoDespacho = 'manejado' | 'ignorado' | 'bloqueado' | 'libre';
+const pila = crearPila<KeyboardEvent>();
 
 export function despachar(nombre: string, evento: KeyboardEvent | null): ResultadoDespacho {
-  const ordenadas = [...pila].sort((a, b) => b.nivel - a.nivel || b.orden - a.orden);
-  for (const entrada of ordenadas) {
-    const fn = entrada.mapa.current[nombre];
-    if (fn) return fn(evento) === false ? 'ignorado' : 'manejado';
-    if (entrada.bloquea) return 'bloqueado';
-  }
-  return 'libre';
+  return pila.despachar(nombre, evento);
 }
 
 /** Hay algun modal (manejador bloqueante) abierto. */
 export function hayModalAbierto(): boolean {
-  return pila.some((e) => e.bloquea);
+  return pila.hayModal();
 }
 
 // Atajo configurable del cajon: llega a los mapas como 'Cajon', sin importar la tecla elegida
@@ -125,7 +88,7 @@ export function instalarAtajos(): () => void {
     }
     const nombre = atajoCajon !== null && comboDeEvento(e) === atajoCajon ? 'Cajon' : nombreAtajo(e);
     if (!nombre) return;
-    const esFuncion = RE_FUNCION.test(nombre) || nombre === 'Ctrl+P' || nombre === 'Cajon';
+    const esFuncion = esTeclaDeFuncion(nombre) || nombre === 'Ctrl+P' || nombre === 'Cajon';
     if (e.repeat && esFuncion) {
       e.preventDefault(); // un dedo pesado no debe cobrar dos veces
       return;
@@ -166,10 +129,6 @@ export function usarAtajos(mapa: MapaAtajos, { nivel = 1, bloquea = false, activ
   ref.current = mapa; // siempre la version mas reciente: sin re-suscribirse por render
   useEffect(() => {
     if (!activo) return;
-    const entrada: Entrada = { nivel, bloquea, mapa: ref, orden: ++contador };
-    pila.push(entrada);
-    return () => {
-      pila.splice(pila.indexOf(entrada), 1);
-    };
+    return pila.registrar(ref, nivel, bloquea);
   }, [nivel, bloquea, activo]);
 }

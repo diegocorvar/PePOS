@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { guardarProducto, listarFamilias, obtenerProducto } from '../electron/db/repositories/productos';
 import { detectarCaptura, restoDeNombre } from '../src/utils/deteccionCaptura';
-import { accionEscape, destinoCancelar, filtrosParaVer, type EstadoEscape } from '../src/utils/edicionProducto';
+import { accionEscape, destinoCancelar, filtrosParaVer, puedeGuardarConAtajo, type EstadoEscape } from '../src/utils/edicionProducto';
+import { ATAJOS_PEPOS, validarAtajo } from '../src/utils/atajoCajon';
+import { crearPila, nombreAtajo } from '../src/utils/pilaAtajos';
 import { FILTROS_INICIALES } from '../src/utils/filtrosProductos';
 import { conToast, MAX_TOASTS, type Toast } from '../src/utils/toasts';
 import { validarFicha, valorDeCampo, type ContextoValidacion, type FichaValidable } from '../src/utils/validacionProducto';
@@ -145,4 +147,53 @@ test('avisos: maximo tres, se reemplazan por clave y los errores salen al final'
   agregar(7, 'error');
   agregar(8, 'error');
   assert.deepEqual(lista.map((t) => t.id), [6, 7, 8]);
+});
+
+const tecla = (key: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({
+  key,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+  ...mods,
+});
+
+test('Ctrl+Enter: se nombra como atajo propio, no choca con el mapa y no se puede asignar al cajon', () => {
+  assert.equal(nombreAtajo(tecla('Enter', { ctrlKey: true })), 'Ctrl+Enter');
+  assert.equal(nombreAtajo(tecla('Enter')), 'Enter');
+  assert.equal(nombreAtajo(tecla('Enter', { ctrlKey: true, shiftKey: true })), null);
+  assert.equal(nombreAtajo(tecla('Enter', { ctrlKey: true, altKey: true })), null);
+  assert.equal(nombreAtajo(tecla('p', { ctrlKey: true })), 'Ctrl+P');
+  assert.equal(ATAJOS_PEPOS['Ctrl+Enter'], 'Guardar producto');
+  assert.equal(validarAtajo('Ctrl+Enter').ok, false);
+});
+
+test('Ctrl+Enter guarda cuando procede y no llega a la ficha con un modal o dialogo abierto', () => {
+  const pila = crearPila<null>();
+  let guardados = 0;
+  let disponible = true;
+  pila.registrar({ current: { 'Ctrl+Enter': () => (disponible ? void guardados++ : false) } }, 1, false);
+  assert.equal(pila.despachar('Ctrl+Enter', null), 'manejado');
+  assert.equal(guardados, 1);
+
+  // Modal o dialogo de confirmacion: bloquea los niveles de abajo aunque no use la tecla
+  const cerrar = pila.registrar({ current: { Escape: () => undefined } }, 2, true);
+  assert.equal(pila.despachar('Ctrl+Enter', null), 'bloqueado');
+  assert.equal(guardados, 1);
+  cerrar();
+  assert.equal(pila.despachar('Ctrl+Enter', null), 'manejado');
+  assert.equal(guardados, 2);
+
+  disponible = false; // boton deshabilitado: la tecla sigue su curso normal
+  assert.equal(pila.despachar('Ctrl+Enter', null), 'ignorado');
+  assert.equal(guardados, 2);
+});
+
+test('Ctrl+Enter sigue la misma condicion que el boton Guardar', () => {
+  const listo = { hayFicha: true, puedeEditar: true, guardando: false, repetida: false };
+  assert.equal(puedeGuardarConAtajo(listo), true);
+  assert.equal(puedeGuardarConAtajo({ ...listo, hayFicha: false }), false);
+  assert.equal(puedeGuardarConAtajo({ ...listo, puedeEditar: false }), false);
+  assert.equal(puedeGuardarConAtajo({ ...listo, guardando: true }), false);
+  assert.equal(puedeGuardarConAtajo({ ...listo, repetida: true }), false);
 });
