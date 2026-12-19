@@ -16,16 +16,19 @@ export interface EstadoEscape {
   busqueda: string;
   hayProducto: boolean;
   sucio: boolean;
+  /** El panel de filtros esta desplegado */
+  panelFiltros?: boolean;
 }
 
-export type AccionEscape = 'soltar-foco' | 'limpiar-busqueda' | 'preguntar' | 'cerrar' | 'nada';
+export type AccionEscape = 'soltar-foco' | 'cerrar-filtros' | 'limpiar-busqueda' | 'preguntar' | 'cerrar' | 'nada';
 
 /**
  * Jerarquia de Escape en la pantalla (los modales y dialogos lo consumen antes, en su nivel del bus):
- * desplegable → texto del buscador → producto abierto.
+ * desplegable → panel de filtros → texto del buscador → producto abierto.
  */
 export function accionEscape(e: EstadoEscape): AccionEscape {
   if (e.enDesplegable) return 'soltar-foco';
+  if (e.panelFiltros) return 'cerrar-filtros';
   if (e.busqueda !== '') return 'limpiar-busqueda';
   if (!e.hayProducto) return 'nada';
   return e.sucio ? 'preguntar' : 'cerrar';

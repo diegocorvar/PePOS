@@ -7,6 +7,7 @@ import { detectarCaptura, restoDeNombre } from '../src/utils/deteccionCaptura';
 import { accionEscape, destinoCancelar, filtrosParaVer, puedeGuardarConAtajo, type EstadoEscape } from '../src/utils/edicionProducto';
 import { ATAJOS_PEPOS, validarAtajo } from '../src/utils/atajoCajon';
 import { crearPila, nombreAtajo } from '../src/utils/pilaAtajos';
+import { FILTROS_BAJO_STOCK, contarFiltros, sinFiltros } from '../src/utils/filtrosProductos';
 import { FILTROS_INICIALES } from '../src/utils/filtrosProductos';
 import { conToast, MAX_TOASTS, type Toast } from '../src/utils/toasts';
 import { validarFicha, valorDeCampo, type ContextoValidacion, type FichaValidable } from '../src/utils/validacionProducto';
@@ -196,4 +197,30 @@ test('Ctrl+Enter sigue la misma condicion que el boton Guardar', () => {
   assert.equal(puedeGuardarConAtajo({ ...listo, puedeEditar: false }), false);
   assert.equal(puedeGuardarConAtajo({ ...listo, guardando: true }), false);
   assert.equal(puedeGuardarConAtajo({ ...listo, repetida: true }), false);
+});
+
+test('«Filtros (n)»: cuenta los filtros puestos (no la busqueda ni el orden) y «Limpiar filtros» vuelve a 0', () => {
+  assert.equal(contarFiltros(FILTROS_INICIALES), 0);
+  assert.equal(contarFiltros({ ...FILTROS_INICIALES, texto: 'coca', orden: 'precio', descendente: true }), 0);
+  const puestos = {
+    ...FILTROS_INICIALES,
+    marcaId: 1,
+    departamentoId: 2,
+    proveedorId: 3,
+    unidadId: 1,
+    tipoVenta: 'granel' as const,
+    mostrarInactivos: true,
+    bajoStock: true,
+  };
+  assert.equal(contarFiltros(puestos), 7);
+  assert.equal(contarFiltros(sinFiltros(puestos)), 0);
+  assert.equal(contarFiltros(FILTROS_BAJO_STOCK), 1);
+});
+
+test('Escape con el panel de filtros abierto: lo cierra antes que la busqueda y que el producto', () => {
+  const abierto: EstadoEscape = { enDesplegable: false, busqueda: 'coca', hayProducto: true, sucio: true, panelFiltros: true };
+  assert.equal(accionEscape(abierto), 'cerrar-filtros');
+  assert.equal(accionEscape({ ...abierto, busqueda: '', hayProducto: false, sucio: false }), 'cerrar-filtros');
+  assert.equal(accionEscape({ ...abierto, enDesplegable: true }), 'soltar-foco');
+  assert.equal(accionEscape({ ...abierto, panelFiltros: false }), 'limpiar-busqueda');
 });

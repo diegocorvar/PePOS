@@ -542,6 +542,10 @@ fieldset.panel { min-width: 0; }
 .tabla-familias tr.fila-familia.contiene-sel strong { color: var(--acento); }
 .tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
 .tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
+.btn-filtros { padding: 0 10px; white-space: nowrap; }
+.btn-filtros.activos { border-color: var(--acento-borde); border-bottom-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.panel-filtros { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
+.limpiar-filtros { align-self: flex-end; min-height: 30px; padding: 0 10px; font-size: 13px; }
 .filtros-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; }
 .filtros-lista select { height: 36px; font-size: 14px; padding: 0 8px; min-width: 0; text-overflow: ellipsis; }
 .filtros-lista select.activo { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
@@ -1156,6 +1160,7 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .acciones-rapidas .btn.btn-grande { font-size: 15px; padding: 0 8px; }
   .resumen-turno.compacto .caja-dato, .resumen-turno.holgado .caja-dato { padding: 6px 8px; }
   .resumen-turno.holgado .caja-dato .valor { font-size: 19px; }
+  .palabra-producto { display: none; }
   .rejilla-identidad { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .rejilla-identidad > :nth-child(-n + 2) { grid-column: span 3; }
   .rejilla-identidad > :nth-child(3) { grid-column: span 2; }

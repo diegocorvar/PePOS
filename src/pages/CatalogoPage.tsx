@@ -21,7 +21,7 @@ import {
 import CampoNumero from '../components/CampoNumero';
 import CampoPresentacion, { presentacionDesdeDetalle, presentacionEntrada, presentacionVista } from '../components/CampoPresentacion';
 import { usarConfirmacion } from '../components/ConfirmModal';
-import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
+import BarraFiltrosProductos, { BotonFiltros, EstadoFiltros, usarPanelFiltros } from '../components/BarraFiltrosProductos';
 import Icono from '../components/Icono';
 import MoverAFamiliaModal from '../components/MoverAFamiliaModal';
 import NuevoDesdeBusquedaModal from '../components/productos/NuevoDesdeBusquedaModal';
@@ -52,7 +52,7 @@ import {
   textoACantidad,
   textoAPorcentaje,
 } from '../utils/format';
-import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { FILTROS_INICIALES, contarFiltros, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import {
@@ -330,6 +330,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const refBusqueda = useRef<HTMLInputElement>(null);
   const refFicha = useRef<HTMLDivElement>(null);
   const consulta = useRef(0);
+  const panelFiltros = usarPanelFiltros(refBusqueda);
   const ultimoCampo = useRef<HTMLElement | null>(null);
   const { confirmar, dialogo } = usarConfirmacion();
 
@@ -716,6 +717,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
       detalle !== null && form?.id === detalle.id && (notaAjuste !== '' || nuevaExistencia !== existenciaContable(detalle));
     const accion = accionEscape({
       enDesplegable: enDesplegable(foco),
+      panelFiltros: panelFiltros.abierto,
       busqueda: filtros.texto,
       hayProducto: form !== null,
       sucio: sucio || ajustePendiente,
@@ -723,6 +725,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     if (accion === 'nada') return false;
     if (evento?.repeat) return; // mantener la tecla no debe recorrer toda la jerarquia
     if (accion === 'soltar-foco') (foco as HTMLElement).blur();
+    else if (accion === 'cerrar-filtros') panelFiltros.cerrar();
     else if (accion === 'limpiar-busqueda') fijarFiltro('texto', '');
     else if (accion === 'cerrar') cerrarProducto();
     else {
@@ -982,16 +985,28 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
               void listar(filtros).then((r) => avisarSinResultados(texto, r));
             }}
           />
+          <BotonFiltros filtros={filtros} abierto={panelFiltros.abierto} onAlternar={panelFiltros.alternar} />
           {puedeEditar && (
-            <button className="btn btn-ok fijo" onClick={() => void nuevo()}>
+            <button className="btn btn-ok fijo" title="Nuevo producto" onClick={() => void nuevo()}>
               <Icono de={PackagePlus} />
-              Nuevo producto
+              <span>
+                Nuevo<span className="palabra-producto"> producto</span>
+              </span>
             </button>
           )}
         </div>
-        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} />
+        {panelFiltros.abierto && (
+          <BarraFiltrosProductos
+            filtros={filtros}
+            catalogos={catalogos}
+            onFijar={fijarFiltro}
+            onLimpiar={limpiarFiltros}
+            refPanel={panelFiltros.refPanel}
+          />
+        )}
         {hayFiltros && (
           <EstadoFiltros
+            conBoton={!panelFiltros.abierto || contarFiltros(filtros) === 0}
             mostrados={familias.length}
             coinciden={conteo.coinciden}
             total={conteo.total}

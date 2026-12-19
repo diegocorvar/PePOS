@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usarDatosSync } from '../utils/datosSync';
 import { PackagePlus, Save, Tag, Undo2 } from 'lucide-react';
-import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
+import BarraFiltrosProductos, { BotonFiltros, EstadoFiltros, usarPanelFiltros } from '../components/BarraFiltrosProductos';
 import CampoNumero from '../components/CampoNumero';
 import Icono from '../components/Icono';
 import RapidPriceModal from '../components/RapidPriceModal';
@@ -9,7 +9,7 @@ import RapidStockEntryModal from '../components/RapidStockEntryModal';
 import { usarConfirmacion } from '../components/ConfirmModal';
 import type { Catalogos, FiltrosFamilias, MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
-import { FILTROS_BAJO_STOCK, FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { FILTROS_BAJO_STOCK, FILTROS_INICIALES, contarFiltros, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { usarAtajos } from '../utils/atajos';
@@ -76,6 +76,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
   const refFicha = useRef<HTMLElement>(null);
   const { confirmar, dialogo } = usarConfirmacion();
   const buscador = useRef<HTMLInputElement>(null);
+  const panelFiltros = usarPanelFiltros(buscador);
   const campoCantidad = useRef<HTMLInputElement>(null);
   const consulta = useRef(0);
   const filtrosActuales = useRef(filtros);
@@ -224,6 +225,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
     const foco = document.activeElement;
     const accion = accionEscape({
       enDesplegable: enDesplegable(foco),
+      panelFiltros: panelFiltros.abierto,
       busqueda: filtros.texto,
       hayProducto: detalle !== null,
       sucio: pendiente,
@@ -231,6 +233,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
     if (accion === 'nada') return false;
     if (evento?.repeat) return;
     if (accion === 'soltar-foco') (foco as HTMLElement).blur();
+    else if (accion === 'cerrar-filtros') panelFiltros.cerrar();
     else if (accion === 'limpiar-busqueda') fijarFiltro('texto', '');
     else if (accion === 'cerrar') cerrarProducto();
     else {
@@ -315,29 +318,41 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             )}
           </div>
         )}
-        <input
-          ref={buscador}
-          autoFocus
-          placeholder="Buscar producto por marca, nombre, presentación o código…"
-          value={filtros.texto}
-          onChange={(e) => fijarFiltro('texto', e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              setSel((s) => Math.min(s + 1, lista.length - 1));
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              setSel((s) => Math.max(s - 1, 0));
-            } else if (e.key === 'Enter' && lista[sel] && consultado === texto) {
-              e.preventDefault();
-              void abrir(lista[sel].id).then(() => campoCantidad.current?.focus());
-            } else if (e.key === 'Enter') {
-              // Sin resultado que abrir: lo siguiente que se escanee reemplaza el texto
-              e.currentTarget.select();
-            }
-          }}
-        />
-        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} conBajoStock />
+        <div className="fila">
+          <input
+            ref={buscador}
+            autoFocus
+            placeholder="Buscar producto por marca, nombre, presentación o código…"
+            value={filtros.texto}
+            onChange={(e) => fijarFiltro('texto', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSel((s) => Math.min(s + 1, lista.length - 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSel((s) => Math.max(s - 1, 0));
+              } else if (e.key === 'Enter' && lista[sel] && consultado === texto) {
+                e.preventDefault();
+                void abrir(lista[sel].id).then(() => campoCantidad.current?.focus());
+              } else if (e.key === 'Enter') {
+                // Sin resultado que abrir: lo siguiente que se escanee reemplaza el texto
+                e.currentTarget.select();
+              }
+            }}
+          />
+          <BotonFiltros filtros={filtros} abierto={panelFiltros.abierto} onAlternar={panelFiltros.alternar} />
+        </div>
+        {panelFiltros.abierto && (
+          <BarraFiltrosProductos
+            filtros={filtros}
+            catalogos={catalogos}
+            onFijar={fijarFiltro}
+            onLimpiar={() => setFiltros(sinFiltros)}
+            refPanel={panelFiltros.refPanel}
+            conBajoStock
+          />
+        )}
         {filtros.bajoStock && (
           <div className="franja-bajo-stock" role="status">
             <span title="Controla inventario, tiene mínimo capturado y su existencia está en el mínimo o por debajo">
@@ -350,6 +365,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
         )}
         {hayFiltros && (
           <EstadoFiltros
+            conBoton={!panelFiltros.abierto || contarFiltros(filtros) === 0}
             mostrados={lista.length}
             coinciden={conteo.coinciden}
             total={conteo.total}

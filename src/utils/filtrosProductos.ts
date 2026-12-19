@@ -48,6 +48,19 @@ export function hayFiltrosActivos(f: FiltrosFamilias): boolean {
   );
 }
 
+/** El «n» de «Filtros (n)»: filtros del panel distintos de su valor inicial. La busqueda y el orden no cuentan. */
+export function contarFiltros(f: FiltrosFamilias): number {
+  return [
+    f.marcaId !== null,
+    f.departamentoId !== null,
+    f.proveedorId !== null,
+    f.unidadId !== null,
+    f.tipoVenta !== null,
+    f.mostrarInactivos,
+    f.bajoStock === true,
+  ].filter(Boolean).length;
+}
+
 /** Quita busqueda y filtros pero conserva el criterio de orden elegido */
 export function sinFiltros(f: FiltrosFamilias): FiltrosFamilias {
   return { ...FILTROS_INICIALES, orden: f.orden, descendente: f.descendente };
