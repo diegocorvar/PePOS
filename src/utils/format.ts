@@ -71,6 +71,20 @@ export function formatoPorcentaje(valor: number): string {
   return `${fmtPorcentaje.format(valor)}%`;
 }
 
+/** 33.3333 -> "33.33" para precargar el input de porcentaje (sin separador de miles; "-" si es negativo) */
+const fmtPorcentajeEditable = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false });
+export function porcentajeATexto(valor: number): string {
+  return fmtPorcentajeEditable.format(Math.abs(valor) < 0.005 ? 0 : valor);
+}
+
+/** "33.5" | "33,5" | "40%" -> numero con hasta 2 decimales; "" o invalido -> null */
+export function textoAPorcentaje(texto: string): number | null {
+  const t = normalizarDecimal(texto.replace(/%/g, ''), 2);
+  if (t === '' || !/^(\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** 12.34 -> "12.3" (velocidades y promedios con un decimal, sin simbolo) */
 const fmtDecimal1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export function formatoDecimal1(valor: number): string {

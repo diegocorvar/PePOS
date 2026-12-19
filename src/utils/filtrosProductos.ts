@@ -11,7 +11,11 @@ export const FILTROS_INICIALES: FiltrosFamilias = {
   orden: 'nombre',
   descendente: false,
   mostrarInactivos: false,
+  bajoStock: false,
 };
+
+/** F4 desde el indicador «Bajo stock»: solo esos, la existencia mas baja primero */
+export const FILTROS_BAJO_STOCK: FiltrosFamilias = { ...FILTROS_INICIALES, bajoStock: true, orden: 'existencia', descendente: false };
 
 export const ORDENES: { clave: OrdenFamilias; etiqueta: string }[] = [
   { clave: 'nombre', etiqueta: 'Nombre (A–Z)' },
@@ -39,8 +43,22 @@ export function hayFiltrosActivos(f: FiltrosFamilias): boolean {
     f.proveedorId !== null ||
     f.unidadId !== null ||
     f.tipoVenta !== null ||
-    f.mostrarInactivos
+    f.mostrarInactivos ||
+    f.bajoStock === true
   );
+}
+
+/** El «n» de «Filtros (n)»: filtros del panel distintos de su valor inicial. La busqueda y el orden no cuentan. */
+export function contarFiltros(f: FiltrosFamilias): number {
+  return [
+    f.marcaId !== null,
+    f.departamentoId !== null,
+    f.proveedorId !== null,
+    f.unidadId !== null,
+    f.tipoVenta !== null,
+    f.mostrarInactivos,
+    f.bajoStock === true,
+  ].filter(Boolean).length;
 }
 
 /** Quita busqueda y filtros pero conserva el criterio de orden elegido */

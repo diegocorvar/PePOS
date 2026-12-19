@@ -13,7 +13,8 @@ import { abrirTurno, turnoAbierto, resumenTurno } from '../electron/db/repositor
 import { agregarPorCodigo, cobrarTicket, nuevoTicket, obtenerTicket } from '../electron/db/repositories/tickets';
 import { registrarDevolucion } from '../electron/db/repositories/devoluciones';
 import { autenticar, permisosDe } from '../electron/db/repositories/usuarios';
-import { ajustarInventario, cambiarPrecios, registrarEntradaCompra } from '../electron/db/repositories/productos';
+import { ajustarInventario, cambiarPrecios, guardarProducto, obtenerProducto, registrarEntradaCompra } from '../electron/db/repositories/productos';
+import type { ProductoGuardarInput } from '../src/types/pos';
 import { guardarCliente, obtenerCliente } from '../electron/db/repositories/clientes';
 import { cargarIdentidadTerminal, rutaTerminal } from '../electron/main/terminal';
 import { cerrarSesion, iniciarSesion } from '../electron/main/session';
@@ -977,6 +978,61 @@ test('un ticket con el mismo folio que uno local no frena la pagina: se anota el
     assert.equal(db.prepare('SELECT COUNT(*) FROM tickets WHERE id = 999001').pluck().get(), 0);
     assert.match(db.prepare("SELECT detalle FROM sync_conflictos WHERE tipo = 'pull_choque_local'").pluck().get() as string, new RegExp(`A-${folio}`));
     assert.equal(cursorLocal(db), antes + 2);
+  } finally {
+    await m.cerrar();
+  }
+});
+
+// ---------------------------------------------------------------------
+// Un codigo de barras pasa de un producto a otro
+// ---------------------------------------------------------------------
+test('A toma el codigo de un producto deshabilitado y B converge, aunque el deshabilitado se vuelva a editar despues', async () => {
+  const m = await montarMulti();
+  const X = '7501999000017';
+  const editar = (id: number, cambios: Partial<ProductoGuardarInput>): void => {
+    const d = obtenerProducto(id);
+    guardarProducto(
+      {
+        ...d,
+        presentacion: d.presentacionCantidad === null ? d.presentacion : null,
+        codigos: d.codigos,
+        ...cambios,
+      },
+      m.A.usuarioId,
+    );
+  };
+  const agregarCodigo = (id: number, extra: Partial<ProductoGuardarInput> = {}) => {
+    const d = obtenerProducto(id);
+    editar(id, {
+      codigos: [...d.codigos, { codigoBarras: X, descripcionPresentacion: 'Pieza', factorConversion: 1, precioVentaCentavos: null, esPrincipal: false }],
+      ...extra,
+    });
+  };
+  const duenos = () => getDb().prepare('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0').pluck().all(X) as number[];
+  try {
+    const dueno = PRODUCTO_ENTRADA;
+    const nuevo = PRODUCTO_PRECIO;
+    m.activar(m.A);
+    agregarCodigo(dueno);
+    editar(dueno, { activo: false });
+    await m.ciclo(m.A);
+    await m.ciclo(m.B);
+    assert.deepEqual(duenos(), [dueno]);
+
+    m.activar(m.A);
+    agregarCodigo(nuevo, { desvincularDe: [dueno] });
+    await m.ciclo(m.A);
+    assert.equal(pendientes(), 0);
+    // La ultima version del deshabilitado queda DESPUES que la del nuevo dueno en la nube
+    editar(dueno, { sabor: 'Descontinuado' });
+    await m.ciclo(m.A);
+
+    await m.ciclo(m.B);
+    assert.deepEqual(duenos(), [nuevo]);
+    assert.equal(getDb().prepare('SELECT COUNT(*) FROM sync_conflictos').pluck().get(), 0);
+    assert.equal(obtenerProducto(dueno).sabor, 'Descontinuado');
+    assert.equal(obtenerProducto(dueno).activo, false);
+    assert.equal(await m.pg.uno<number>('select count(*)::int from sync_conflictos'), 0);
   } finally {
     await m.cerrar();
   }

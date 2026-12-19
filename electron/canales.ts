@@ -47,6 +47,10 @@ export const CANAL = {
   productoCrearDepartamento: 'productos:crear-departamento',
   productoObtener: 'productos:obtener',
   productoGuardar: 'productos:guardar',
+  productoDuenosCodigos: 'productos:duenos-codigos',
+  productoContarBajoStock: 'productos:contar-bajo-stock',
+  /** main -> renderer: cambiaron existencias o minimos en esta PC */
+  productoCambios: 'productos:cambios',
   productoAjustar: 'productos:ajustar-inventario',
   productoKardex: 'productos:kardex',
   productoCatalogos: 'productos:catalogos',

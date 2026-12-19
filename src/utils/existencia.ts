@@ -1,9 +1,11 @@
 /**
  * La existencia es informativa: PePOS nunca bloquea una venta por ella (puede quedar en 0 o negativa).
- * Color en las listas: negativa en rojo; en el minimo o por debajo, en ambar.
+ * Color en las listas: negativa en rojo (siempre); ambar = bajo stock con el mismo criterio del contador de la barra:
+ * minimo capturado (> 0) y existencia en el minimo o por debajo. Minimo 0 = sin alerta.
  */
 export function claseExistencia(existencia: number, minimo: number): string {
-  return existencia < 0 ? ' error-texto' : existencia <= minimo ? ' aviso-texto' : '';
+  if (existencia < 0) return ' error-texto';
+  return minimo > 0 && existencia <= minimo ? ' aviso-texto' : '';
 }
 
 /** Existencia antes de sumar una entrada, sin residuos de coma flotante (ni "-0"). */

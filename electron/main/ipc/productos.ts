@@ -7,7 +7,9 @@ import {
   catalogos,
   corregirCodigoSinCeros,
   crearDepartamento,
+  contarBajoStock,
   crearMarca,
+  duenosDeCodigos,
   eliminarFamilia,
   eliminarVariante,
   familiasDestino,
@@ -76,6 +78,13 @@ function validarProducto(v: unknown): ProductoGuardarInput {
     }),
     inventarioInicial: p.inventarioInicial === undefined ? undefined : numero(p.inventarioInicial, 'Inventario inicial'),
     proveedoresDe: p.proveedoresDe === undefined || p.proveedoresDe === null ? undefined : entero(p.proveedoresDe, 'Variante de origen'),
+    proveedores: Array.isArray(p.proveedores)
+      ? p.proveedores.slice(0, 30).map((x) => {
+          const o = objeto<Record<string, unknown>>(x, 'Proveedor');
+          return { proveedorId: entero(o.proveedorId, 'Proveedor'), esPrincipal: o.esPrincipal === true };
+        })
+      : undefined,
+    desvincularDe: Array.isArray(p.desvincularDe) ? p.desvincularDe.slice(0, 20).map((i) => entero(i, 'Producto a desvincular')) : undefined,
   };
 }
 
@@ -115,6 +124,7 @@ function validarFiltros(v: unknown): FiltrosFamilias {
     orden,
     descendente: f.descendente === true,
     mostrarInactivos: f.mostrarInactivos === true,
+    bajoStock: f.bajoStock === true,
   };
 }
 
@@ -159,6 +169,21 @@ export function registrarProductos(): void {
     const datos = validarProducto(input);
     if (datos.inventarioInicial) requierePermiso('inventario.ajustar');
     return guardarProducto(datos, u.id);
+  });
+
+  manejar(CANAL.productoContarBajoStock, () => {
+    requierePermiso('productos.ver');
+    return contarBajoStock();
+  });
+
+  manejar(CANAL.productoDuenosCodigos, (codigos: unknown, productoId: unknown) => {
+    requierePermiso('productos.editar');
+    const lista = Array.isArray(codigos) ? codigos : [];
+    if (lista.length > 20) throw new Error('Demasiados codigos');
+    return duenosDeCodigos(
+      lista.map((c) => texto(c, 'Codigo de barras', 40)),
+      productoId === undefined || productoId === null ? undefined : entero(productoId, 'Producto'),
+    );
   });
 
   manejar(CANAL.productoAjustar, (id: unknown, existencia: unknown, nota: unknown) => {

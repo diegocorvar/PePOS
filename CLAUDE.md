@@ -57,6 +57,11 @@ El idioma de la UI, los commits y los comentarios es español.
     `sync_contadores` (jamás retroceden) y se recupera lo propio con `p_incluir_propios`; los avisos se muestran en Configuración → Sincronización. Cajas secundarias: `npm run sync:preparar-caja` (guía en
     `docs/despliegue-multicaja.md`; nunca copiar una base entre PCs a mano). Cada pantalla recarga en segundo plano con `sync:datos-actualizados` (`usarDatosSync`); **jamás se toca el ticket abierto** de Ventas.
     Prueba real multi‑caja contra `pepos-staging` (nunca prod): `npm run test:staging:multicaja -- --base <copia sembrada>`.
+  - **Códigos que cambian de producto** (los vigentes son únicos en SQLite y Postgres): la **baja viaja siempre antes que el alta**.
+    `armarLote` sube primero al producto que suelta el código (y no manda el alta si la baja está en pausa), `eventoProducto` lista las
+    lápidas primero y `aplicarPull` retira el código local que choque antes de escribir. Cambiar el número de un código es baja + alta
+    (fila nueva), también en la corrección de ceros. Lo mismo con el proveedor principal: `aplicarPull` desmarca antes de reescribir.
+    Pruebas: `tests/codigos.test.ts`.
   - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
     para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
@@ -105,9 +110,13 @@ y en fechas. Todo formato vive en `src/utils/format.ts`; no usar `toLocale*`, `I
 `F6` Ticket pendiente · `F7` Entradas · `F8` Salidas · `F10` Buscar · `F11` Mayoreo · `F12` Cobrar · `INS` Varios ·
 `Ctrl+P` Art. Común · `DEL` Borrar línea · `↑/↓` seleccionar · `+/-` cantidad · `Enter` agregar (`cantidad*código`).
 
+Propio de PePOS (no de Eleventa): `Ctrl+Enter` guarda la ficha en F3. No actúa con un modal o diálogo abierto, sin permiso, mientras
+guarda ni con la tecla repetida (`puedeGuardarConAtajo`); F4 no lo tiene porque cada captura se envía con `Enter`.
+
 - `F5`, `F11`, `F12` y `Ctrl+P` se interceptan en `webContents.on('before-input-event')` de `electron/main/index.ts` (bloquean recarga,
   pantalla completa, etc.) y se reenvían al renderer por IPC (`CANAL.atajo`).
 - El bus vive en `src/utils/atajos.ts` (`usarAtajos`, niveles 0 app / 1 página / 2 modal). Un modal abierto bloquea los niveles inferiores.
+  La pila y los nombres de tecla están en `src/utils/pilaAtajos.ts` (sin DOM, para poder probarlos).
 
 ## Sistema visual
 
@@ -184,13 +193,28 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 - **Hacer variante de otra familia** (`moverAFamilia`, permiso `productos.editar`; UI `MoverAFamiliaModal`): solo cambia
   `familia_id`, presentación y sabor del mismo `productos.id`, así códigos, precios, existencia e historial no se tocan; la
   familia origen vacía se elimina. Las reglas de compatibilidad están en `src/utils/familias.ts` (main y renderer).
+- **Mensajes en F3/F4**: el error de un formulario se queda junto al botón de la acción (en F3, pie fijo `.pie-ficha`, con el campo marcado
+  por `data-campo`; `utils/validacionProducto.ts`). Éxitos, «sin resultados» y fallas sin campo van a `avisar()`/`avisarFalla()`
+  (`utils/toasts.ts`, `<Toasts />` en App): nunca toman el foco. No volver a poner banners arriba del formulario.
+- **`Escape` en F3/F4** (`utils/edicionProducto.ts`, nivel 1 del bus): modal o diálogo → desplegable → texto del buscador → producto abierto
+  (pregunta si hay cambios o capturas sin aplicar). «Cancelar cambios» vuelve a lo guardado. El panel de filtros abierto se cierra
+  después del desplegable y antes del texto del buscador.
+- **Filtros plegados en F3/F4** (`BarraFiltrosProductos.tsx`: `usarPanelFiltros`, `BotonFiltros`): una fila con buscador y «Filtros (n)».
+  `contarFiltros` cuenta lo que difiere del valor inicial, sin el texto ni el orden. «Limpiar filtros» sale en el panel abierto o junto
+  al conteo; al usarlo (o «Ver todo el inventario») el foco vuelve al buscador, porque el lector escribe ahí.
+- **Ficha de F3**: Identidad → Precios → Códigos → Inventario y proveedores → Variantes → kardex (en un alta, Variantes va bajo
+  Identidad: presentación y sabor se capturan primero). Identidad va plegada a una línea en un producto existente y abierta en altas;
+  se abre sola si el error está dentro (`CAMPOS_IDENTIDAD`, `identidadAlCargar`, `resumenIdentidad` en `utils/edicionProducto.ts`).
+  La compactación vertical es `@media (max-height: 800px)`: en pantalla completa 1024×768 el viewport mide 768, no 740.
+- **Código ya usado**: `productos:duenos-codigos` dice quién lo tiene. Solo si ese producto está **deshabilitado** se puede pasar al actual
+  (`guardar` con `desvincularDe`, confirmado, en la misma transacción); de uno activo, nunca.
 - `F10 Buscar` (`BuscadorModal`): texto + filtros sobre `productos:listar` (solo activos). `↑`/`↓`/`Enter` van por el bus de atajos
   (`atajos` del `Modal`), no por `onKeyDown` del input; las filas hacen `preventDefault` en `mousedown` para no robar el foco.
 - **Códigos con otros ceros a la izquierda** (`src/utils/codigoSinCeros.ts`): solo si `codigo_barras = ?` no encuentra nada,
   `agregarPorCodigo` busca las formas del mismo código con otros ceros iniciales (escaneado solo dígitos y ≥ 6; ≥ 5 dígitos
   significativos; `IN` sobre el índice UNIQUE) entre productos activos. Una coincidencia abre `CodigoSimilarModal`; varias solo
-  avisan. `productos:corregir-codigo` (`productos.editar`) corrige en su lugar la forma truncada (conserva el `id`) o, si la
-  registrada es la completa, agrega la escaneada como código adicional. Los UPC-A ya venían sin el 0 en Eleventa: no es el ETL.
+  avisan. `productos:corregir-codigo` (`productos.editar`) reemplaza la forma truncada (lápida + fila nueva con la misma presentación,
+  factor, precio y principal; las ventas conservan el `codigo_id` viejo) o, si la registrada es la completa, agrega la escaneada como código adicional. Los UPC-A ya venían sin el 0 en Eleventa: no es el ETL.
 - `usarConfirmacion()` con `peligro: true` para acciones destructivas: el foco inicia en Cancelar y Enter no confirma solo.
 - **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
   sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se elimina con lápida (`eliminado = 1`, y la familia si queda vacía);
@@ -201,6 +225,17 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 - **La existencia nunca bloquea una venta** (a diferencia de Eleventa: en la tienda suele haber producto físico aunque el sistema
   marque 0). No añadir validaciones, `CHECK` ni confirmaciones por stock: cobrar puede dejar el saldo en negativo y las entradas y
   devoluciones suman sobre él. Solo hay indicadores discretos (`TicketTabla`, F10, `src/utils/existencia.ts`); el conteo físico de
-  un ajuste nunca es negativo. En analítica `existencia = null` = combo o sin control de inventario.
+  un ajuste nunca es negativo. En las listas F3/F4, `claseExistencia` pinta rojo lo negativo y ámbar solo con mínimo capturado
+  (mismo criterio que el contador de bajo stock). En analítica `existencia = null` = combo o sin control de inventario.
+- **Bajo stock** (`contarBajoStock` / `FiltrosFamilias.bajoStock`, misma condición SQL): variante y familia activas, controla inventario,
+  no es paquete, `inventario_minimo > 0` y `inventario_actual <= inventario_minimo` (mínimo 0 = sin alerta). `BajoStockIndicador` en la barra
+  (permiso `productos.ver`) abre F4 con `FILTROS_BAJO_STOCK` (existencia ascendente). Sin sondeo: recuenta con `productos:cambios` (main lo emite
+  ~400 ms después de cobrar, cancelar, devolver, ajustar o guardar; ver `CAMBIAN_EXISTENCIAS` en `ipc/registro.ts`) y con `sync:datos-actualizados`.
+- **% de ganancia en F3** (`utils/precioPorcentaje.ts`): por defecto sobre costo (`costo × (1 + %)`, convención de Eleventa), opcional margen
+  (`costo ÷ (1 − %)`, % < 100). Se calcula sobre el precio neto del impuesto incluido (`tasaIncluidaBp`), igual que `v_detalle_totales`. El % no
+  se guarda: se deriva de costo y venta; escribirlo solo cambia `venta` si el precio redondeado es distinto (no ensucia la ficha).
+- **Proveedores por variante** (`producto_proveedores`, N:M ya sincronizada): `ProductoGuardarInput.proveedores` (ausente = no tocar) y
+  `guardarProveedores` escribe solo la diferencia, con exactamente un principal; un vínculo nuevo toma el costo de la ficha como último costo.
+  UI: fichas en F3 y `ProveedoresModal` (busca por nombre o teléfono; no hay RFC en el esquema).
 - `cantidad_mayoreo = 0` significa mayoreo solo manual (F11). El artículo común usa un producto interno oculto (`__ARTICULO_COMUN__`).
 - Después de tocar la UI, verificar en la app real (`electron . --remote-debugging-port=9333` con `POS_DB_PATH` temporal), no solo con typecheck.

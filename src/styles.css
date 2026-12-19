@@ -266,6 +266,17 @@ fieldset.panel { min-width: 0; }
 .btn-sync.sync-aviso .ico { color: var(--aviso); }
 .btn-sync.sync-error { border-color: var(--peligro-borde); background: var(--peligro-suave); }
 .btn-sync.sync-error .ico { color: var(--peligro); }
+/* Bajo stock: discreto en 0; ambar (sin fondo llamativo) cuando hay productos */
+.btn-bajo-stock { gap: 5px; color: var(--texto-3); }
+.btn-bajo-stock .ico { color: var(--texto-3); }
+.btn-bajo-stock strong { color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.btn-bajo-stock.hay { border-color: var(--aviso-borde); color: var(--aviso); }
+.btn-bajo-stock.hay .ico, .btn-bajo-stock.hay strong { color: var(--aviso); }
+/* F4 con el filtro de bajo stock: que se vea por que la lista es corta y como volver */
+.franja-bajo-stock { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--aviso-suave); border: 1px solid var(--aviso-borde); border-radius: var(--radio); color: var(--aviso); font-size: 14px; }
+.franja-bajo-stock > span { flex: 1; min-width: 0; }
+.franja-bajo-stock .btn { flex: none; min-height: 32px; }
+.filtro-bajo-stock.activo { color: var(--aviso); font-weight: 600; }
 .sync-insignia { font-size: 12px; font-weight: 700; color: var(--texto); font-variant-numeric: tabular-nums; }
 /* Medidor plano del espacio en la nube */
 .medidor { height: 14px; border: 1px solid var(--borde-base); background: var(--control); border-radius: var(--radio); overflow: hidden; }
@@ -305,6 +316,19 @@ fieldset.panel { min-width: 0; }
 .toast.aviso::before { background: var(--aviso); }
 .toast.error { border-color: var(--peligro-borde); background: var(--peligro-suave); color: #991b1b; }
 .toast.error::before { background: var(--peligro); }
+.toast.exito::before { background: var(--cobro); }
+/* Avisos globales (<Toasts />): apilados, sin tomar foco ni bloquear lo de abajo fuera de cada aviso */
+.toast-zona.global { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 40; }
+.toast-zona.global .toast { max-width: 100%; cursor: default; }
+.toast-texto { min-width: 0; overflow-wrap: anywhere; }
+.toast-cerrar {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+  background: var(--control); color: var(--texto-2); border: 1px solid var(--borde); border-radius: var(--radio); cursor: pointer;
+}
+
+/* Error de formulario: campo marcado y texto corto debajo */
+.con-error input, input.con-error, .con-error select, .con-error input:focus, input.con-error:focus { border-color: var(--peligro); }
+.error-campo, .campo > span.error-campo { display: block; font-size: 13px; font-weight: 600; color: var(--peligro); overflow-wrap: anywhere; }
 
 /* Toolbar: botones tactiles con icono + atajo */
 .toolbar-venta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }
@@ -518,6 +542,10 @@ fieldset.panel { min-width: 0; }
 .tabla-familias tr.fila-familia.contiene-sel strong { color: var(--acento); }
 .tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
 .tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
+.btn-filtros { padding: 0 10px; white-space: nowrap; }
+.btn-filtros.activos { border-color: var(--acento-borde); border-bottom-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+.panel-filtros { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
+.limpiar-filtros { align-self: flex-end; min-height: 30px; padding: 0 10px; font-size: 13px; }
 .filtros-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; }
 .filtros-lista select { height: 36px; font-size: 14px; padding: 0 8px; min-width: 0; text-overflow: ellipsis; }
 .filtros-lista select.activo { border-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
@@ -614,6 +642,10 @@ fieldset.panel { min-width: 0; }
   letter-spacing: 0.5px;
   color: var(--texto-2);
 }
+.identidad-cabecera { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.identidad-resumen { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.btn-identidad { flex: none; margin-left: auto; min-height: 32px; padding: 0 10px; font-size: 13px; }
+.bloque.plegada { padding-top: 6px; padding-bottom: 6px; }
 .bloque-nota { margin-left: auto; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .sin-marco { border: none; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .campo .input-nombre { height: 52px; font-size: 21px; font-weight: 600; }
@@ -751,6 +783,26 @@ fieldset.panel { min-width: 0; }
   font-variant-numeric: tabular-nums;
 }
 .ganancia-pct { font-size: 14px; font-weight: 600; }
+/* % de ganancia: etiqueta con el modo (sobre costo / margen) y sufijo % dentro del input */
+.campo > span.etiqueta-pct { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.etiqueta-pct select { width: auto; min-width: 0; height: 20px; padding: 0 2px; font-size: 12px; color: var(--texto-2); border-color: var(--divisor); }
+.campo-precio .sufijo { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 1.15rem; font-weight: 700; color: var(--texto-3); pointer-events: none; }
+.campo-precio input.pct { padding-left: 12px; padding-right: 32px; }
+.campo-precio input.pct:disabled { background: var(--pastilla); }
+/* Proveedores de la variante (F3) */
+.fila-proveedores { align-items: flex-start; margin-top: 8px; }
+.fila > .etiqueta-proveedores { flex: 0 0 auto; padding-top: 9px; font-size: 13px; color: var(--texto-2); }
+.chips-proveedores { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 38px; }
+.chips-proveedores > .tenue { font-size: 14px; }
+.chip-proveedor { display: inline-flex; align-items: center; max-width: 100%; height: 32px; background: var(--pastilla); border: 1px solid var(--borde); border-radius: var(--radio); font-size: 14px; }
+.chip-proveedor.principal { background: var(--acento-suave); border-color: var(--acento-borde); color: var(--acento); font-weight: 600; }
+.chip-proveedor-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-estrella, .chip-quitar { display: flex; align-items: center; justify-content: center; width: 28px; height: 30px; padding: 0; background: none; border: none; color: var(--texto-3); cursor: pointer; }
+.chip-estrella:hover, .chip-quitar:hover { color: var(--texto); }
+.chip-proveedor.principal .chip-estrella, .estrella.activa, .estrella.activa .ico { color: var(--acento); }
+.chip-proveedor.principal .chip-estrella svg, .estrella.activa svg { fill: currentColor; }
+.lista-proveedores .opcion input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; pointer-events: none; }
+.lista-proveedores .opcion .sub { margin-left: 8px; font-size: 13px; color: var(--texto-2); }
 .ganancia.compacta { flex: 1; min-height: 44px; font-size: 1.05rem; }
 .ganancia.perdida { background: var(--peligro-suave); color: var(--peligro); }
 .ganancia.neutra { background: var(--pastilla); color: var(--texto-2); font-size: 14px; font-weight: 400; }
@@ -759,19 +811,26 @@ fieldset.panel { min-width: 0; }
 .tabla-codigos input { height: 40px; }
 .btn-icono { min-height: 40px; padding: 0 10px; }
 .fila-estado { gap: 22px; }
-.barra-guardar {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 0;
-  background: var(--superficie);
-  border-top: 1px solid var(--borde);
-}
-.barra-guardar { flex-wrap: wrap; }
-.barra-guardar .btn-grande { flex: 0 1 360px; }
+/* Ayuda como globo: sin sombra ni animacion; aparece con el raton o al enfocar con Tab */
+.ayuda-globo { position: relative; display: inline-flex; }
+.ayuda-punto { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; background: var(--control); border: 1px solid var(--borde); border-bottom: 2px solid var(--borde-base); border-radius: var(--radio); font-weight: 700; color: var(--texto-2); cursor: help; }
+.globo { display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; width: 300px; padding: 8px 10px; background: var(--control); border: 1px solid var(--borde-base); border-radius: var(--radio); font-size: 13px; line-height: 1.4; color: var(--texto); }
+.ayuda-globo:hover .globo, .ayuda-globo:focus-within .globo { display: block; }
+/* Ficha: solo el contenido se desplaza; Cancelar / Guardar y su error quedan siempre a la vista */
+.ficha-columna { gap: 0; }
+.ficha-scroll { flex: 1 1 0; }
+.pie-ficha { display: flex; flex: none; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--borde); }
+.franja-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.franja-error > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.franja-error .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.pie-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pie-botones .btn-grande { flex: 0 1 300px; }
+.atajo-boton { font-size: 12px; font-weight: 400; }
+.cabecera-ficha { justify-content: space-between; align-items: flex-start; }
+.cabecera-ficha h2 { min-width: 0; overflow-wrap: anywhere; }
+.vacio-crear { display: inline-flex; max-width: 100%; margin-top: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.opciones-alta { display: flex; flex-direction: column; gap: 6px; }
+.opciones-alta .tenue { margin-bottom: 10px; font-size: 14px; }
 .acciones-eliminar { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .insignia.inactivo { background: var(--peligro-suave); color: var(--peligro); font-size: 12px; padding: 3px 8px; }
 .plegable { padding: 10px 14px; }
@@ -1080,6 +1139,7 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 }
 @media (max-width: 1300px) {
   .nombre-caja { display: none; }
+  .texto-bajo-stock { display: none; }
 }
 
 @media (max-width: 1180px) {
@@ -1109,15 +1169,17 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .acciones-rapidas .btn.btn-grande { font-size: 15px; padding: 0 8px; }
   .resumen-turno.compacto .caja-dato, .resumen-turno.holgado .caja-dato { padding: 6px 8px; }
   .resumen-turno.holgado .caja-dato .valor { font-size: 19px; }
+  .palabra-producto { display: none; }
   .rejilla-identidad { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .rejilla-identidad > :nth-child(-n + 2) { grid-column: span 3; }
   .rejilla-identidad > :nth-child(3) { grid-column: span 2; }
   .rejilla-identidad > :nth-child(5) { grid-column: span 3; }
   .grupo-pastillas { flex-wrap: wrap; }
   .pastilla-check { padding: 0 7px; }
-  .barra-guardar { gap: 8px; padding: 8px 0; }
-  .barra-guardar .btn { padding: 0 8px; font-size: 13px; gap: 5px; }
-  .barra-guardar .btn-grande { flex: 0 1 auto; min-height: 44px; font-size: 14px; }
+  .tabla-codigos td:first-child input { min-width: 15ch; padding: 0 8px; font-size: 14px; }
+  .pie-botones { gap: 6px; }
+  .pie-botones .btn { min-height: 40px; padding: 0 8px; font-size: 13px; gap: 5px; }
+  .pie-botones .btn-grande { flex: 0 1 auto; font-size: 14px; }
   .acciones-eliminar { gap: 6px; }
   .cat-admin { gap: 8px; padding: 10px; }
   .cat-columna { padding: 8px; }
@@ -1142,9 +1204,24 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .nav kbd { font-size: 11px; padding: 1px 4px; }
   .barra-der { gap: 6px; padding: 0 6px; font-size: 13px; }
   .barra-der .btn-barra { padding: 0; width: 32px; gap: 0; }
+  .barra-der .btn-bajo-stock { width: auto; padding: 0 6px; gap: 3px; }
   .texto-salir { display: none; }
   .controles-ventana { gap: 3px; }
   .reloj { min-width: 0; }
+}
+
+/* Ficha de F3 en 1024×768 y 1366×768: menos aire entre bloques para ver precios y codigos sin desplazarse */
+@media (max-height: 800px) {
+  .catalogo .ficha { gap: 8px; }
+  .catalogo .ficha-cabecera h2 { font-size: 20px; }
+  .catalogo .bloque, .catalogo .bloque-precios { padding: 8px 12px; gap: 8px; }
+  .catalogo .bloque.plegada { padding-top: 4px; padding-bottom: 4px; }
+  .catalogo .sin-marco { gap: 8px; }
+  .catalogo .bloque-precios .campo-precio input, .catalogo .bloque-precios .campo input.input-cantidad { height: 44px; }
+  .catalogo .bloque-precios .campo-precio input.venta { height: 48px; }
+  .catalogo .ganancia { min-height: 44px; padding: 2px 10px; }
+  .catalogo .tabla-codigos th { padding-top: 4px; padding-bottom: 4px; }
+  .catalogo .tabla-codigos td { padding: 4px 6px; }
 }
 
 @media (max-height: 740px) {
@@ -1187,8 +1264,10 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .filtros-corte input, .filtros-corte select { height: 36px; }
   .filtros-corte .btn { min-height: 36px; }
   .tarjetas-3 .caja-dato, .kpis .caja-dato { padding: 6px 10px; }
-  .barra-guardar { padding: 6px 0; }
-  .barra-guardar .btn, .barra-guardar .btn-grande { min-height: 38px; }
+  .pie-ficha { gap: 4px; padding-top: 6px; }
+  .pie-botones .btn, .pie-botones .btn-grande { min-height: 36px; }
+  .franja-error { padding-top: 5px; padding-bottom: 5px; font-size: 14px; }
+  .franja-error .btn { min-height: 32px; }
   .modal-cabecera { padding: 8px 14px; }
   .modal-cuerpo { padding: 10px 14px; gap: 8px; }
   .modal-pie { padding: 8px 14px; }

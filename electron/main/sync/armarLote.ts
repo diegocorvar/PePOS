@@ -3,6 +3,7 @@
 //
 //  * Lotes de <= 50 eventos (el servidor admite 200: asi un lote cabe en una peticion corta por Wi-Fi lento).
 //  * Orden de dependencias (ORDEN_SUBIDA): catalogo antes que productos, productos antes que ventas...
+//  * Codigos de barras que cambian de producto: quien SUELTA el codigo sube antes que quien lo TOMA (ver planProductos).
 //  * Nunca sube: tickets abiertos, `inventario_actual`, `impresora_*`/`cajon_*` (ver agregados.ts).
 //  * Cada entrada lleva una HUELLA (hash del evento enviado). Al confirmar, la entrada solo se borra si la fila
 //    sigue igual: una edicion hecha mientras el lote viajaba deja la entrada en la cola para el siguiente envio.
@@ -43,6 +44,60 @@ export interface OpcionesArmado {
 
 export const claveItem = (tabla: string, filaId: number) => `${tabla}:${filaId}`;
 
+type EntradaCola = { fila_id: number; alcance: 'ficha' | 'precios' };
+
+/**
+ * Orden de subida de `productos`. El servidor exige que un codigo vigente sea unico y «el primero gana»: si el alta
+ * de un codigo llegara antes que su baja, el servidor la desactivaria y el codigo se perderia en ambos productos.
+ * `antes` = por cada producto, los que sueltan (lapida) un codigo que el toma; se recorren en profundidad para que
+ * suban primero. Un intercambio (ciclo) no tiene orden posible: `retener` lista los codigos que ese producto aun no
+ * puede mandar; viaja sin ellos (asi libera los suyos) y, como la fila sigue distinta a lo enviado, vuelve a subir
+ * completo en el siguiente lote.
+ */
+function planProductos(db: DB): { orden: EntradaCola[]; antes: Map<number, Set<number>>; retener: Map<number, Set<string>> } {
+  const filas = db.prepare("SELECT fila_id, alcance FROM sync_pendiente WHERE tabla = 'productos' ORDER BY fila_id").all() as EntradaCola[];
+  const pares = db
+    .prepare(
+      `SELECT l.producto_id AS suelta, t.producto_id AS toma, t.codigo_barras AS codigo
+       FROM sync_pendiente b
+       CROSS JOIN producto_codigos l ON l.producto_id = b.fila_id AND l.eliminado = 1
+       CROSS JOIN producto_codigos t ON t.codigo_barras = l.codigo_barras AND t.eliminado = 0 AND t.producto_id <> l.producto_id
+       CROSS JOIN sync_pendiente a ON a.tabla = 'productos' AND a.fila_id = t.producto_id AND a.alcance = 'ficha'
+       WHERE b.tabla = 'productos' AND b.alcance = 'ficha'`,
+    )
+    .all() as { suelta: number; toma: number; codigo: string }[];
+  const antes = new Map<number, Set<number>>();
+  for (const p of pares) antes.set(p.toma, (antes.get(p.toma) ?? new Set()).add(p.suelta));
+
+  const porId = new Map(filas.map((f) => [f.fila_id, f]));
+  const visitados = new Set<number>();
+  const orden: EntradaCola[] = [];
+  const visitar = (id: number) => {
+    const f = porId.get(id);
+    if (!f || visitados.has(id)) return;
+    visitados.add(id);
+    for (const previo of antes.get(id) ?? []) visitar(previo);
+    orden.push(f);
+  };
+  for (const f of filas) visitar(f.fila_id);
+
+  const posicion = new Map(orden.map((f, i) => [f.fila_id, i]));
+  const retener = new Map<number, Set<string>>();
+  for (const p of pares) {
+    if (posicion.get(p.suelta)! > posicion.get(p.toma)!) retener.set(p.toma, (retener.get(p.toma) ?? new Set()).add(p.codigo));
+  }
+  return { orden, antes, retener };
+}
+
+/** El mismo evento de ficha sin los codigos vigentes que otro producto aun no suelta */
+function sinCodigos(eventos: EventoSync[], codigos: ReadonlySet<string>): EventoSync[] {
+  return eventos.map((e) => {
+    const lista = e.hijos?.codigos as { codigo_barras: string; eliminado: number }[] | undefined;
+    if (!lista) return e;
+    return { ...e, hijos: { ...e.hijos, codigos: lista.filter((c) => c.eliminado !== 0 || !codigos.has(c.codigo_barras)) } };
+  });
+}
+
 /** Cuantas entradas hay en la cola */
 export function contarPendientes(db: DB): number {
   return db.prepare('SELECT COUNT(*) FROM sync_pendiente').pluck().get() as number;
@@ -61,24 +116,38 @@ export function armarLote(db: DB, opciones: OpcionesArmado = {}): LoteArmado {
 
   const quitar = db.prepare('DELETE FROM sync_pendiente WHERE tabla = ? AND fila_id = ? AND alcance = ?');
   const listar = db.prepare('SELECT fila_id, alcance FROM sync_pendiente WHERE tabla = ? ORDER BY fila_id LIMIT ?');
+  /** Productos que no pueden subir todavia porque quien debe soltar su codigo esta en pausa por un error */
+  const retenidos = new Set<number>();
+  /** Productos que ya van completos en este lote */
+  const enLote = new Set<number>();
   for (const tabla of ORDEN_SUBIDA) {
     if (eventos.length >= limite) break;
-    const filas = listar.all(tabla, limite + pausadas.size + 1) as { fila_id: number; alcance: 'ficha' | 'precios' }[];
+    const plan = tabla === 'productos' ? planProductos(db) : null;
+    const filas = plan ? plan.orden : (listar.all(tabla, limite + pausadas.size + 1) as EntradaCola[]);
     for (const f of filas) {
       if (eventos.length >= limite) break;
-      if (pausadas.has(claveItem(tabla, f.fila_id))) continue;
+      const previos = plan ? [...(plan.antes.get(f.fila_id) ?? [])] : [];
+      if (pausadas.has(claveItem(tabla, f.fila_id)) || previos.some((id) => pausadas.has(claveItem(tabla, id)) || retenidos.has(id))) {
+        if (plan) retenidos.add(f.fila_id);
+        continue;
+      }
+      // Quien toma un codigo no viaja en el mismo lote que quien lo suelta: si la baja fallara, el alta no debe llegar
+      if (previos.some((id) => enLote.has(id))) return { items, eventos };
       const lectura = leerEventos(db, tabla, f.fila_id, f.alcance);
       if (lectura.tipo === 'omitir') {
         quitar.run(tabla, f.fila_id, f.alcance);
         continue;
       }
-      const tamano = JSON.stringify(lectura.eventos).length;
-      if (items.length > 0 && (eventos.length + lectura.eventos.length > limite || bytes + tamano > MAX_BYTES_LOTE)) {
+      const retener = plan?.retener.get(f.fila_id);
+      const propios = retener ? sinCodigos(lectura.eventos, retener) : lectura.eventos;
+      const tamano = JSON.stringify(propios).length;
+      if (items.length > 0 && (eventos.length + propios.length > limite || bytes + tamano > MAX_BYTES_LOTE)) {
         return { items, eventos };
       }
-      items.push({ tabla, filaId: f.fila_id, alcance: f.alcance, eventos: lectura.eventos, desde: eventos.length, huella: huellaEvento(lectura.eventos) });
-      eventos.push(...lectura.eventos);
+      items.push({ tabla, filaId: f.fila_id, alcance: f.alcance, eventos: propios, desde: eventos.length, huella: huellaEvento(propios) });
+      eventos.push(...propios);
       bytes += tamano;
+      if (plan && !retener) enLote.add(f.fila_id);
     }
   }
   return { items, eventos };

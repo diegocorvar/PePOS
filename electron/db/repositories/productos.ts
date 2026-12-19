@@ -19,6 +19,7 @@ import type {
   Catalogos,
   CodigoProducto,
   CorregirCodigoInput,
+  DuenoCodigo,
   FamiliaDestino,
   FamiliaListado,
   FiltrosFamilias,
@@ -28,8 +29,10 @@ import type {
   OpcionCatalogo,
   OrdenFamilias,
   ProductoBusqueda,
+  ProveedorOpcion,
   ProductoDetalle,
   ProductoGuardarInput,
+  ProveedorAsignado,
   ResultadoCorregirCodigo,
   ResultadoEliminar,
   ResultadoMover,
@@ -123,6 +126,7 @@ interface FilaCodigoSinCeros {
   descripcion_presentacion: string | null;
   factor_conversion: number;
   precio_venta_centavos: number | null;
+  es_principal: number;
   activo: number;
 }
 
@@ -141,7 +145,7 @@ export function buscarCodigoSinCeros(codigo: string): CoincidenciaSinCeros {
   if (formas.length === 0) return { tipo: 'ninguna' };
   const filas = sql(
     `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
-            c.precio_venta_centavos, p.activo
+            c.precio_venta_centavos, c.es_principal, p.activo
      FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
      WHERE c.codigo_barras IN (SELECT value FROM json_each(?)) AND c.eliminado = 0 AND p.activo = 1`,
   ).all(JSON.stringify(formas)) as FilaCodigoSinCeros[];
@@ -166,8 +170,10 @@ export function buscarCodigoSinCeros(codigo: string): CoincidenciaSinCeros {
 
 /**
  * Guarda el codigo escaneado de un producto cuyo codigo registrado solo difiere en ceros a la izquierda.
- * - Si lo registrado es la forma truncada (menos ceros) se corrige en el mismo registro: conserva su id
- *   (historial de ventas), presentacion, factor y precio. La forma vieja sigue encontrandose por este respaldo.
+ * - Si lo registrado es la forma truncada (menos ceros) se reemplaza: la fila vieja queda como lapida (las ventas
+ *   conservan su codigo_id y el numero con que se vendieron) y una fila nueva recibe la forma completa con la misma
+ *   presentacion, factor, precio y marca de principal. Asi la baja de la forma vieja viaja antes que cualquier alta
+ *   de ese numero en otro producto (ver armarLote). La forma vieja sigue encontrandose por este respaldo.
  * - Si lo registrado ya es la forma completa no se toca: lo escaneado se agrega como codigo adicional
  *   con la misma presentacion, factor y precio, y ambos entran directo.
  */
@@ -181,7 +187,7 @@ export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCor
   return transaccion(() => {
     const fila = sql(
       `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
-              c.precio_venta_centavos, p.activo
+              c.precio_venta_centavos, c.es_principal, p.activo
        FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
        WHERE c.codigo_barras = ? AND c.eliminado = 0`,
     ).get(anterior) as FilaCodigoSinCeros | undefined;
@@ -196,15 +202,22 @@ export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCor
     if (dueno === input.productoId) return { correccion: 'sin_cambios' as const, codigo: nuevo };
     if (dueno !== undefined) throw new ErrorNegocio(`El código ${nuevo} ya pertenece a otro producto`);
 
-    if (nuevo.length > anterior.length) {
-      sql('UPDATE producto_codigos SET codigo_barras = ? WHERE id = ?').run(nuevo, fila.id);
-      return { correccion: 'reemplazar' as const, codigo: nuevo };
-    }
+    const reemplazar = nuevo.length > anterior.length;
+    // Primero la baja (libera el principal: el indice unico admite uno solo), despues el alta
+    if (reemplazar) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(fila.id);
     sql(
       `INSERT INTO producto_codigos (id, codigo_barras, descripcion_presentacion, factor_conversion,
-         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-    ).run(nuevoId('producto_codigos'), nuevo, fila.descripcion_presentacion, fila.factor_conversion, fila.precio_venta_centavos, input.productoId);
-    return { correccion: 'agregar' as const, codigo: nuevo };
+         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      nuevoId('producto_codigos'),
+      nuevo,
+      fila.descripcion_presentacion,
+      fila.factor_conversion,
+      fila.precio_venta_centavos,
+      reemplazar ? fila.es_principal : 0,
+      input.productoId,
+    );
+    return { correccion: reemplazar ? ('reemplazar' as const) : ('agregar' as const), codigo: nuevo };
   });
 }
 
@@ -414,6 +427,24 @@ const CLAVES_ORDEN_VARIANTE: Record<OrdenFamilias, { clave: string; texto: boole
 };
 
 /**
+ * Bajo stock (sobre `p` = productos y `f` = su familia): controla inventario, no es paquete, tiene un minimo
+ * capturado (> 0) y su existencia esta en el minimo o por debajo. Un minimo en 0 significa «sin alerta»: asi los
+ * cientos de existencias negativas heredadas de Eleventa sin minimo no inflan el numero.
+ */
+const CONDICION_BAJO_STOCK = `(f.controla_inventario = 1 AND f.tipo_venta <> 'paquete' AND p.inventario_minimo > 0
+  AND p.inventario_actual <= p.inventario_minimo)`;
+
+/** Cuantas variantes activas estan en bajo stock (indicador de la barra superior). Recorre una sola vez `productos`. */
+export function contarBajoStock(): number {
+  return sql(
+    `SELECT COUNT(*) FROM productos p JOIN productos_familia f ON f.id = p.familia_id
+     WHERE p.activo = 1 AND p.eliminado = 0 AND f.activo = 1 AND f.eliminado = 0 AND ${CONDICION_BAJO_STOCK}`,
+  )
+    .pluck()
+    .get() as number;
+}
+
+/**
  * F4: lista plana de variantes con la misma busqueda, filtros y orden de F3. Cuando hay texto, las variantes
  * cuyo codigo de barras coincide exactamente van primero (lector de codigos), sin importar el orden elegido.
  */
@@ -441,6 +472,7 @@ export function listarInventario(filtros: FiltrosFamilias, limite = 300): Listad
     condiciones.push('EXISTS (SELECT 1 FROM producto_proveedores pp WHERE pp.producto_id = p.id AND pp.proveedor_id = ?)');
     args.push(filtros.proveedorId);
   }
+  if (filtros.bajoStock) condiciones.push(CONDICION_BAJO_STOCK);
 
   const { clave, texto } = CLAVES_ORDEN_VARIANTE[filtros.orden] ?? CLAVES_ORDEN_VARIANTE.nombre;
   const dir = filtros.descendente ? 'DESC' : 'ASC';
@@ -564,6 +596,12 @@ export function obtenerProducto(id: number): ProductoDetalle {
     .pluck()
     .all(id) as number[];
 
+  const proveedores = sql(
+    `SELECT pp.proveedor_id, pr.nombre, pr.telefono, pp.es_principal, pp.ultimo_costo_centavos
+     FROM producto_proveedores pp JOIN proveedores pr ON pr.id = pp.proveedor_id
+     WHERE pp.producto_id = ? ORDER BY pp.es_principal DESC, pr.nombre COLLATE NOCASE`,
+  ).all(id) as { proveedor_id: number; nombre: string; telefono: string | null; es_principal: number; ultimo_costo_centavos: number }[];
+
   return {
     id: p.id,
     familiaId: p.familia_id,
@@ -589,6 +627,13 @@ export function obtenerProducto(id: number): ProductoDetalle {
     esAccesoRapido: bool(p.es_acceso_rapido),
     activo: bool(p.variante_activa),
     impuestoIds,
+    proveedores: proveedores.map((x) => ({
+      proveedorId: x.proveedor_id,
+      nombre: x.nombre,
+      telefono: x.telefono,
+      esPrincipal: bool(x.es_principal),
+      ultimoCostoCentavos: x.ultimo_costo_centavos,
+    })),
     codigos: codigos.map((c) => ({
       id: c.id,
       codigoBarras: c.codigo_barras,
@@ -608,10 +653,11 @@ export function catalogos(): Catalogos {
     nombre: string;
     permite_decimales: number;
   }[];
-  const impuestos = sql('SELECT id, nombre, tasa_bp FROM impuestos WHERE activo = 1 ORDER BY tasa_bp, id').all() as {
+  const impuestos = sql('SELECT id, nombre, tasa_bp, incluido_en_precio FROM impuestos WHERE activo = 1 ORDER BY tasa_bp, id').all() as {
     id: number;
     nombre: string;
     tasa_bp: number;
+    incluido_en_precio: number;
   }[];
   return {
     unidades: unidades.map((u) => ({
@@ -620,10 +666,10 @@ export function catalogos(): Catalogos {
       nombre: u.nombre,
       permiteDecimales: bool(u.permite_decimales),
     })),
-    impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, tasaBp: i.tasa_bp })),
+    impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, tasaBp: i.tasa_bp, incluidoEnPrecio: bool(i.incluido_en_precio) })),
     marcas: sql('SELECT id, nombre FROM marcas WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
     departamentos: sql('SELECT id, nombre FROM departamentos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
-    proveedores: sql('SELECT id, nombre FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
+    proveedores: sql('SELECT id, nombre, telefono FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as ProveedorOpcion[],
   };
 }
 
@@ -714,6 +760,82 @@ function resolverPresentacion(
   return { cantidad: null, unidad: null, texto: libre };
 }
 
+/** Quien usa hoy cada codigo (sin contar a `productoId`). El articulo comun no se expone: su codigo es del sistema. */
+export function duenosDeCodigos(codigos: string[], productoId?: number): DuenoCodigo[] {
+  const limpios = codigos.map((c) => c.trim()).filter((c) => c !== '' && c !== CODIGO_ARTICULO_COMUN);
+  if (limpios.length === 0) return [];
+  const filas = sql(
+    `SELECT c.codigo_barras AS codigo, v.producto_id, v.familia_id, v.nombre_completo, v.activo
+     FROM producto_codigos c
+     JOIN v_productos_busqueda v ON v.producto_id = c.producto_id
+     WHERE c.eliminado = 0 AND c.codigo_barras IN (SELECT value FROM json_each(?)) AND c.producto_id IS NOT ?`,
+  ).all(JSON.stringify(limpios), productoId ?? null) as {
+    codigo: string;
+    producto_id: number;
+    familia_id: number;
+    nombre_completo: string;
+    activo: number;
+  }[];
+  const orden = new Map(limpios.map((c, i) => [c, i]));
+  return filas
+    .sort((a, b) => orden.get(a.codigo)! - orden.get(b.codigo)!)
+    .map((f) => ({ codigo: f.codigo, productoId: f.producto_id, familiaId: f.familia_id, nombreCompleto: f.nombre_completo, activo: bool(f.activo) }));
+}
+
+/**
+ * Retira de sus duenos (deshabilitados) los codigos que pasan a otro producto. Solo toca la fila del codigo: el dueno
+ * conserva datos e historial; si pierde el principal y le quedan otros, el mas antiguo pasa a serlo.
+ */
+function desvincularCodigos(filas: { id: number; producto_id: number }[]): void {
+  for (const f of filas) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(f.id);
+  for (const productoId of new Set(filas.map((f) => f.producto_id))) {
+    if (sql('SELECT 1 FROM producto_codigos WHERE producto_id = ? AND es_principal = 1 AND eliminado = 0').pluck().get(productoId) !== undefined) continue;
+    sql(
+      `UPDATE producto_codigos SET es_principal = 1
+       WHERE id = (SELECT id FROM producto_codigos WHERE producto_id = ? AND eliminado = 0 ORDER BY id LIMIT 1)`,
+    ).run(productoId);
+  }
+}
+
+/**
+ * Deja la variante con exactamente estos proveedores. Un vinculo nuevo toma el costo de la ficha como ultimo costo; los
+ * que siguen conservan su costo y su clave SKU. Con proveedores, exactamente uno es el principal.
+ */
+function guardarProveedores(productoId: number, deseados: ProveedorAsignado[], costoCentavos: number): void {
+  const ids = [...new Set(deseados.map((d) => d.proveedorId))];
+  if (ids.length > 30) throw new ErrorNegocio('Demasiados proveedores para un producto (maximo 30)');
+  const pedido = deseados.find((d) => d.esPrincipal)?.proveedorId;
+  const principal = ids.length === 0 ? null : pedido !== undefined && ids.includes(pedido) ? pedido : ids[0];
+  const actuales = new Map(
+    (sql('SELECT proveedor_id, es_principal FROM producto_proveedores WHERE producto_id = ?').all(productoId) as {
+      proveedor_id: number;
+      es_principal: number;
+    }[]).map((f) => [f.proveedor_id, f.es_principal]),
+  );
+  for (const id of ids) {
+    if (!actuales.has(id) && sql('SELECT 1 FROM proveedores WHERE id = ? AND eliminado = 0').pluck().get(id) === undefined) {
+      throw new ErrorNegocio('Uno de los proveedores elegidos ya no existe');
+    }
+  }
+  for (const [id, esPrincipal] of actuales) {
+    if (!ids.includes(id)) sql('DELETE FROM producto_proveedores WHERE producto_id = ? AND proveedor_id = ?').run(productoId, id);
+    else if (esPrincipal === 1 && id !== principal) {
+      sql('UPDATE producto_proveedores SET es_principal = 0 WHERE producto_id = ? AND proveedor_id = ?').run(productoId, id);
+    }
+  }
+  for (const id of ids) {
+    const marca = id === principal ? 1 : 0;
+    if (!actuales.has(id)) {
+      sql(
+        `INSERT INTO producto_proveedores (producto_id, proveedor_id, codigo_sku_proveedor, ultimo_costo_centavos, es_principal)
+         VALUES (?, ?, NULL, ?, ?)`,
+      ).run(productoId, id, Math.max(0, costoCentavos), marca);
+    } else if (marca === 1 && actuales.get(id) !== 1) {
+      sql('UPDATE producto_proveedores SET es_principal = 1 WHERE producto_id = ? AND proveedor_id = ?').run(productoId, id);
+    }
+  }
+}
+
 /**
  * Guarda una variante y los atributos de su producto base en una sola
  * transaccion. Los atributos de familia (nombre, marca, departamento, tipo de
@@ -745,14 +867,24 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
   const id = transaccion(() => {
     validarCatalogoId('marcas', input.marcaId, 'Marca');
     validarCatalogoId('departamentos', input.departamentoId, 'Departamento');
+    // Codigos de otro producto: solo se pueden tomar de uno deshabilitado y con confirmacion (`desvincularDe`)
+    const liberar = new Set(input.desvincularDe ?? []);
+    const porLiberar: { id: number; producto_id: number }[] = [];
     for (const c of codigos) {
-      const dueno = sql('SELECT producto_id FROM producto_codigos WHERE codigo_barras = ? AND eliminado = 0').pluck().get(c.codigoBarras) as
-        | number
-        | undefined;
-      if (dueno !== undefined && dueno !== input.id) {
-        throw new ErrorNegocio(`El codigo ${c.codigoBarras} ya pertenece a otro producto`);
+      const fila = sql(
+        `SELECT c.id, c.producto_id, v.nombre_completo, v.activo
+         FROM producto_codigos c JOIN v_productos_busqueda v ON v.producto_id = c.producto_id
+         WHERE c.codigo_barras = ? AND c.eliminado = 0`,
+      ).get(c.codigoBarras) as { id: number; producto_id: number; nombre_completo: string; activo: number } | undefined;
+      if (!fila || fila.producto_id === input.id) continue;
+      if (c.codigoBarras === CODIGO_ARTICULO_COMUN) throw new ErrorNegocio(`El codigo ${c.codigoBarras} esta reservado por PePOS`);
+      if (bool(fila.activo) || !liberar.has(fila.producto_id)) {
+        throw new ErrorNegocio(`El codigo ${c.codigoBarras} ya pertenece a "${fila.nombre_completo}" (${bool(fila.activo) ? 'activo' : 'deshabilitado'})`);
       }
+      porLiberar.push(fila);
     }
+    // La baja va antes que el alta: el indice unico no admite dos codigos vigentes iguales ni un instante
+    desvincularCodigos(porLiberar);
 
     // 1. Producto base: el de la variante editada, el indicado o uno nuevo
     const familia = [nombre, input.marcaId, input.departamentoId, input.tipoVenta, input.unidadMedidaId, controla];
@@ -842,8 +974,11 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
       `SELECT id, codigo_barras, descripcion_presentacion, factor_conversion, precio_venta_centavos, es_principal
        FROM producto_codigos WHERE producto_id = ? AND eliminado = 0`,
     ).all(productoId) as FilaCodigoActual[];
-    const porId = new Map(actuales.map((f) => [f.id, f]));
-    const conservados = new Set(codigos.filter((c) => c.id && porId.has(c.id)).map((c) => c.id as number));
+    // Cambiar el numero de un codigo es baja + alta: la fila vieja queda como lapida (el historial conserva el numero
+    // que se vendio y la nube puede ver que ese codigo quedo libre antes de que otro producto lo tome)
+    const vigentes = new Map(codigos.filter((c) => c.id).map((c) => [c.id as number, c.codigoBarras]));
+    const porId = new Map(actuales.filter((f) => vigentes.get(f.id) === f.codigo_barras).map((f) => [f.id, f]));
+    const conservados = new Set(porId.keys());
     for (const f of actuales) {
       if (!conservados.has(f.id)) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(f.id);
     }
@@ -857,16 +992,15 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
       const f = c.id ? porId.get(c.id) : undefined;
       if (f) {
         const igual =
-          f.codigo_barras === c.codigoBarras &&
           f.descripcion_presentacion === descripcion &&
           f.factor_conversion === c.factorConversion &&
           f.precio_venta_centavos === c.precioVentaCentavos &&
           f.es_principal === (c.esPrincipal ? 1 : 0);
         if (!igual) {
           sql(
-            `UPDATE producto_codigos SET codigo_barras = ?, descripcion_presentacion = ?, factor_conversion = ?,
+            `UPDATE producto_codigos SET descripcion_presentacion = ?, factor_conversion = ?,
                precio_venta_centavos = ?, es_principal = ? WHERE id = ?`,
-          ).run(c.codigoBarras, descripcion, c.factorConversion, c.precioVentaCentavos, c.esPrincipal ? 1 : 0, f.id);
+          ).run(descripcion, c.factorConversion, c.precioVentaCentavos, c.esPrincipal ? 1 : 0, f.id);
         }
       } else {
         sql(
@@ -894,6 +1028,9 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
          SELECT ?, proveedor_id, NULL, ultimo_costo_centavos, es_principal FROM producto_proveedores WHERE producto_id = ?`,
       ).run(productoId, input.proveedoresDe);
     }
+
+    // 7. Proveedores de la variante: solo si la ficha los manda, y solo la diferencia (cada cambio sube la ficha)
+    if (input.proveedores) guardarProveedores(productoId, input.proveedores, input.precioCostoCentavos);
 
     if (!input.id && controla === 1 && input.inventarioInicial && input.inventarioInicial !== 0) {
       if (unidad.permite_decimales !== 1 && !esEntero(input.inventarioInicial)) {

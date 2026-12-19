@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usarDatosSync } from '../utils/datosSync';
-import { PackagePlus, Save, Tag } from 'lucide-react';
-import BarraFiltrosProductos, { EstadoFiltros } from '../components/BarraFiltrosProductos';
+import { PackagePlus, Save, Tag, Undo2 } from 'lucide-react';
+import BarraFiltrosProductos, { BotonFiltros, EstadoFiltros, usarPanelFiltros } from '../components/BarraFiltrosProductos';
 import CampoNumero from '../components/CampoNumero';
 import Icono from '../components/Icono';
 import RapidPriceModal from '../components/RapidPriceModal';
 import RapidStockEntryModal from '../components/RapidStockEntryModal';
+import { usarConfirmacion } from '../components/ConfirmModal';
 import type { Catalogos, FiltrosFamilias, MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
-import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { FILTROS_BAJO_STOCK, FILTROS_INICIALES, contarFiltros, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
+import { usarAtajos } from '../utils/atajos';
+import { PREGUNTA_DESCARTAR, accionEscape, enDesplegable } from '../utils/edicionProducto';
+import { avisar, avisarFalla, limpiarToasts } from '../utils/toasts';
 import { mensajeError } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
+  /** > 0: se llego desde el indicador «Bajo stock» de la barra (se aplica una vez y se avisa) */
+  pedidoBajoStock?: number;
+  onPedidoAtendido?: () => void;
 }
 
 const TIPOS_KARDEX: Record<string, string> = {
@@ -29,11 +36,25 @@ const TIPOS_KARDEX: Record<string, string> = {
 
 type ModalRapido = 'precios' | 'entrada';
 
+/** Error de una de las tres capturas: se queda en su panel hasta corregir el campo o reintentar */
+interface ErrorPanel {
+  panel: 'precios' | 'entrada' | 'ajuste';
+  campo?: 'precioCosto' | 'precioVenta' | 'cantidad' | 'costo' | 'existencia';
+  mensaje: string;
+}
+
+/** Lo que muestran las capturas al abrir un producto; distinto de esto = pendiente sin aplicar */
+function capturaInicial(d: ProductoDetalle) {
+  const costo = d.precioCostoCentavos > 0 ? centavosATexto(d.precioCostoCentavos) : '';
+  // El conteo fisico nunca es negativo: con saldo en deficit se propone 0 (igual que en F3)
+  return { existencia: String(Math.max(d.inventarioActual, 0)), costo, precioCosto: costo, precioVenta: centavosATexto(d.precioVentaCentavos) };
+}
+
 /** F4 Inventario: entradas de compra, ajustes de existencia y kardex por producto. */
-export default function InventarioPage({ sesion }: Props) {
+export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAtendido }: Props) {
   const puedeAjustar = sesion.permisos.includes('inventario.ajustar');
   const puedeEditar = sesion.permisos.includes('productos.editar');
-  const [filtros, setFiltros] = useState<FiltrosFamilias>(FILTROS_INICIALES);
+  const [filtros, setFiltros] = useState<FiltrosFamilias>(() => (pedidoBajoStock > 0 ? FILTROS_BAJO_STOCK : FILTROS_INICIALES));
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [lista, setLista] = useState<ProductoListado[]>([]);
   const [conteo, setConteo] = useState({ coinciden: 0, total: 0 });
@@ -51,9 +72,11 @@ export default function InventarioPage({ sesion }: Props) {
   /** Tarjeta "Actualizar precios": se sincroniza con el producto abierto */
   const [precioCosto, setPrecioCosto] = useState('');
   const [precioVenta, setPrecioVenta] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [errorPanel, setErrorPanel] = useState<ErrorPanel | null>(null);
+  const refFicha = useRef<HTMLElement>(null);
+  const { confirmar, dialogo } = usarConfirmacion();
   const buscador = useRef<HTMLInputElement>(null);
+  const panelFiltros = usarPanelFiltros(buscador);
   const campoCantidad = useRef<HTMLInputElement>(null);
   const consulta = useRef(0);
   const filtrosActuales = useRef(filtros);
@@ -63,7 +86,7 @@ export default function InventarioPage({ sesion }: Props) {
   const detalleId = useRef<number | null>(null);
 
   useEffect(() => {
-    window.posAPI.productos.catalogos().then(setCatalogos).catch((e) => setError(mensajeError(e)));
+    window.posAPI.productos.catalogos().then(setCatalogos).catch((e) => avisarFalla('cargar marcas y departamentos', e));
   }, []);
 
   useEffect(() => {
@@ -77,8 +100,11 @@ export default function InventarioPage({ sesion }: Props) {
           setConteo({ coinciden: r.coinciden, total: r.total });
           setConsultado(filtros.texto);
           setSel(0);
+          const buscado = filtros.texto.trim();
+          if (buscado !== '' && r.productos.length === 0) avisar('info', `No se encontró ningún producto con «${buscado}»`, 'sin-resultados');
+          else limpiarToasts('sin-resultados');
         })
-        .catch((e) => setError(mensajeError(e)));
+        .catch((e) => avisarFalla('cargar la lista de productos', e));
     }, 150);
     return () => window.clearTimeout(t);
   }, [filtros]);
@@ -94,7 +120,7 @@ export default function InventarioPage({ sesion }: Props) {
         return i >= 0 ? i : Math.min(actual, Math.max(r.productos.length - 1, 0));
       });
     } catch (e) {
-      setError(mensajeError(e));
+      avisarFalla('cargar la lista de productos', e);
     }
   }, []);
 
@@ -104,9 +130,34 @@ export default function InventarioPage({ sesion }: Props) {
     window.posAPI.productos.catalogos().then(setCatalogos).catch(() => undefined);
   });
 
+  // Clic en «Bajo stock» (al llegar o estando ya aqui): solo esos, la existencia mas baja primero
+  useEffect(() => {
+    if (pedidoBajoStock <= 0) return;
+    setFiltros(FILTROS_BAJO_STOCK);
+    onPedidoAtendido?.();
+    buscador.current?.focus();
+  }, [pedidoBajoStock, onPedidoAtendido]);
+
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
   const hayFiltros = hayFiltrosActivos(filtros);
+  // El boton que se pulso desaparece: el foco vuelve al buscador para que el lector siga teniendo donde escribir
+  const reponerFiltros = (nuevos: (f: FiltrosFamilias) => FiltrosFamilias) => {
+    setFiltros(nuevos);
+    buscador.current?.focus();
+  };
+
+  const reponerCapturas = useCallback((d: ProductoDetalle) => {
+    const inicial = capturaInicial(d);
+    setExistencia(inicial.existencia);
+    setCosto(inicial.costo);
+    setPrecioCosto(inicial.precioCosto);
+    setPrecioVenta(inicial.precioVenta);
+    setCantidad('');
+    setNotaEntrada('');
+    setNotaAjuste('');
+    setErrorPanel(null);
+  }, []);
 
   const abrir = useCallback(async (id: number) => {
     try {
@@ -114,38 +165,93 @@ export default function InventarioPage({ sesion }: Props) {
       setDetalle(d);
       detalleId.current = d.id;
       setKardex(k);
-      // El conteo fisico nunca es negativo: con saldo en deficit se propone 0 (igual que en F3)
-      setExistencia(String(Math.max(d.inventarioActual, 0)));
-      setCosto(d.precioCostoCentavos > 0 ? centavosATexto(d.precioCostoCentavos) : '');
-      setPrecioCosto(d.precioCostoCentavos > 0 ? centavosATexto(d.precioCostoCentavos) : '');
-      setPrecioVenta(centavosATexto(d.precioVentaCentavos));
-      setCantidad('');
-      setNotaEntrada('');
-      setNotaAjuste('');
-      setError(null);
+      reponerCapturas(d);
     } catch (e) {
-      setError(mensajeError(e));
+      avisarFalla('abrir el producto', e);
     }
   }, []);
 
-  const ejecutar = async (fn: () => Promise<ProductoDetalle>, mensaje: string | ((d: ProductoDetalle) => string)) => {
-    setError(null);
-    setInfo(null);
+  const ejecutar = async (
+    panel: ErrorPanel['panel'],
+    fn: () => Promise<ProductoDetalle>,
+    mensaje: string | ((d: ProductoDetalle) => string),
+  ) => {
+    setErrorPanel(null);
     try {
       const d = await fn();
-      setInfo(typeof mensaje === 'string' ? mensaje : mensaje(d));
+      avisar('exito', typeof mensaje === 'string' ? mensaje : mensaje(d));
       await abrir(d.id);
       void refrescarLista();
     } catch (e) {
-      setError(mensajeError(e));
+      setErrorPanel({ panel, mensaje: mensajeError(e) });
     }
   };
+
+  /** Marca el campo, lo enfoca y lo deja seleccionado */
+  const fallar = (panel: ErrorPanel['panel'], campo: NonNullable<ErrorPanel['campo']>, mensaje: string) => {
+    setErrorPanel({ panel, campo, mensaje });
+    const el = refFicha.current?.querySelector<HTMLInputElement>(`[data-campo="${campo}"]`);
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus({ preventScroll: true });
+    el?.select();
+  };
+  const editar = (campo: ErrorPanel['campo'], fijar: (v: string) => void) => (v: string) => {
+    fijar(v);
+    setErrorPanel((e) => (e && e.campo === campo ? null : e));
+  };
+  const claseError = (campo: ErrorPanel['campo']) => (errorPanel?.campo === campo ? 'con-error' : undefined);
+  const franja = (panel: ErrorPanel['panel']) =>
+    errorPanel?.panel === panel && (
+      <div className="mensaje error" role="alert">
+        {errorPanel.mensaje}
+      </div>
+    );
+
+  const inicial = detalle && capturaInicial(detalle);
+  const pendiente =
+    inicial !== null &&
+    (cantidad !== '' ||
+      notaEntrada !== '' ||
+      notaAjuste !== '' ||
+      existencia !== inicial.existencia ||
+      costo !== inicial.costo ||
+      precioCosto !== inicial.precioCosto ||
+      precioVenta !== inicial.precioVenta);
+
+  const cerrarProducto = () => {
+    setDetalle(null);
+    detalleId.current = null;
+    setKardex([]);
+    setErrorPanel(null);
+    buscador.current?.focus();
+  };
+
+  const alEscape = (evento: KeyboardEvent | null): false | void => {
+    const foco = document.activeElement;
+    const accion = accionEscape({
+      enDesplegable: enDesplegable(foco),
+      panelFiltros: panelFiltros.abierto,
+      busqueda: filtros.texto,
+      hayProducto: detalle !== null,
+      sucio: pendiente,
+    });
+    if (accion === 'nada') return false;
+    if (evento?.repeat) return;
+    if (accion === 'soltar-foco') (foco as HTMLElement).blur();
+    else if (accion === 'cerrar-filtros') panelFiltros.cerrar();
+    else if (accion === 'limpiar-busqueda') fijarFiltro('texto', '');
+    else if (accion === 'cerrar') cerrarProducto();
+    else {
+      const anterior = foco instanceof HTMLElement ? foco : null;
+      void confirmar({ ...PREGUNTA_DESCARTAR, foco: (ok) => (ok ? buscador.current : anterior) }).then((ok) => ok && cerrarProducto());
+    }
+  };
+  // Los modales de captura rapida y los dialogos estan un nivel arriba; al salir de F4 la pagina se desmonta
+  usarAtajos({ Escape: alEscape }, { nivel: 1 });
 
   const cerrarModal = (huboCambios: boolean) => {
     setModal(null);
     if (huboCambios) {
-      setError(null);
-      setInfo(null);
       void refrescarLista();
       if (detalle) void abrir(detalle.id);
     }
@@ -155,10 +261,11 @@ export default function InventarioPage({ sesion }: Props) {
   const registrarEntrada = () => {
     if (!detalle) return;
     const n = textoACantidad(cantidad);
-    if (n === null || n <= 0) return setError('Captura la cantidad que entra');
+    if (n === null || n <= 0) return fallar('entrada', 'cantidad', 'Captura la cantidad que entra');
     const nuevoCosto = costo.trim() === '' ? null : pesosACentavos(costo);
-    if (costo.trim() !== '' && nuevoCosto === null) return setError('Costo inválido');
+    if (costo.trim() !== '' && nuevoCosto === null) return fallar('entrada', 'costo', 'Costo inválido');
     void ejecutar(
+      'entrada',
       () => window.posAPI.productos.entradaCompra(detalle.id, n, nuevoCosto, notaEntrada),
       (d) => {
         const granel = d.tipoVenta === 'granel';
@@ -177,13 +284,14 @@ export default function InventarioPage({ sesion }: Props) {
 
   const actualizarPrecios = () => {
     if (!detalle) return;
-    if (costoNuevo === null) return setError('Costo inválido');
-    if (ventaNueva === null || ventaNueva <= 0) return setError('Captura el precio de venta');
+    if (costoNuevo === null) return fallar('precios', 'precioCosto', 'Costo inválido');
+    if (ventaNueva === null || ventaNueva <= 0) return fallar('precios', 'precioVenta', 'Captura el precio de venta');
     if (costoNuevo === detalle.precioCostoCentavos && ventaNueva === detalle.precioVentaCentavos) {
-      setError(null);
-      return setInfo('Sin cambios en los precios');
+      setErrorPanel(null);
+      return avisar('info', 'Sin cambios en los precios');
     }
     void ejecutar(
+      'precios',
       () => window.posAPI.productos.cambiarPrecios(detalle.id, costoNuevo, ventaNueva),
       `Precios actualizados: ${detalle.nombreCompleto} (${formatoMoneda(ventaNueva)})`,
     );
@@ -192,8 +300,8 @@ export default function InventarioPage({ sesion }: Props) {
   const ajustar = () => {
     if (!detalle) return;
     const n = textoACantidad(existencia);
-    if (n === null) return setError('Existencia inválida');
-    void ejecutar(() => window.posAPI.productos.ajustarInventario(detalle.id, n, notaAjuste), 'Inventario ajustado');
+    if (n === null) return fallar('ajuste', 'existencia', 'Existencia inválida');
+    void ejecutar('ajuste', () => window.posAPI.productos.ajustarInventario(detalle.id, n, notaAjuste), 'Inventario ajustado');
   };
 
   return (
@@ -215,32 +323,59 @@ export default function InventarioPage({ sesion }: Props) {
             )}
           </div>
         )}
-        <input
-          ref={buscador}
-          autoFocus
-          placeholder="Buscar producto por marca, nombre, presentación o código…"
-          value={filtros.texto}
-          onChange={(e) => fijarFiltro('texto', e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              setSel((s) => Math.min(s + 1, lista.length - 1));
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              setSel((s) => Math.max(s - 1, 0));
-            } else if (e.key === 'Enter' && lista[sel] && consultado === texto) {
-              e.preventDefault();
-              void abrir(lista[sel].id).then(() => campoCantidad.current?.focus());
-            }
-          }}
-        />
-        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} />
+        <div className="fila">
+          <input
+            ref={buscador}
+            autoFocus
+            placeholder="Buscar por marca, nombre o código…"
+            title="Buscar por marca, nombre, presentación o código"
+            value={filtros.texto}
+            onChange={(e) => fijarFiltro('texto', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSel((s) => Math.min(s + 1, lista.length - 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSel((s) => Math.max(s - 1, 0));
+              } else if (e.key === 'Enter' && lista[sel] && consultado === texto) {
+                e.preventDefault();
+                void abrir(lista[sel].id).then(() => campoCantidad.current?.focus());
+              } else if (e.key === 'Enter') {
+                // Sin resultado que abrir: lo siguiente que se escanee reemplaza el texto
+                e.currentTarget.select();
+              }
+            }}
+          />
+          <BotonFiltros filtros={filtros} abierto={panelFiltros.abierto} onAlternar={panelFiltros.alternar} />
+        </div>
+        {panelFiltros.abierto && (
+          <BarraFiltrosProductos
+            filtros={filtros}
+            catalogos={catalogos}
+            onFijar={fijarFiltro}
+            onLimpiar={() => reponerFiltros(sinFiltros)}
+            refPanel={panelFiltros.refPanel}
+            conBajoStock
+          />
+        )}
+        {filtros.bajoStock && (
+          <div className="franja-bajo-stock" role="status">
+            <span title="Controla inventario, tiene mínimo capturado y su existencia está en el mínimo o por debajo">
+              Solo bajo stock, la existencia más baja primero.
+            </span>
+            <button type="button" className="btn" onClick={() => reponerFiltros(() => FILTROS_INICIALES)}>
+              Ver todo el inventario
+            </button>
+          </div>
+        )}
         {hayFiltros && (
           <EstadoFiltros
+            conBoton={!panelFiltros.abierto || contarFiltros(filtros) === 0}
             mostrados={lista.length}
             coinciden={conteo.coinciden}
             total={conteo.total}
-            onLimpiar={() => setFiltros(sinFiltros)}
+            onLimpiar={() => reponerFiltros(sinFiltros)}
           />
         )}
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
@@ -267,7 +402,6 @@ export default function InventarioPage({ sesion }: Props) {
                   className={i === sel ? 'sel' : undefined}
                   onMouseDown={() => {
                     setSel(i);
-                    setInfo(null);
                     void abrir(p.id);
                   }}
                 >
@@ -295,13 +429,19 @@ export default function InventarioPage({ sesion }: Props) {
         </div>
       </section>
 
-      <section className="columna scroll">
+      <section className="columna scroll" ref={refFicha}>
         {!detalle ? (
           <div className="panel vacio">Elige un producto para registrar entradas, ajustar su existencia o ver su kardex.</div>
         ) : (
           <>
             <div className="panel seccion">
-              <h2>{detalle.nombreCompleto}</h2>
+              <div className="fila cabecera-ficha">
+                <h2>{detalle.nombreCompleto}</h2>
+                <button type="button" className="btn fijo" disabled={!pendiente} onClick={() => reponerCapturas(detalle)}>
+                  <Icono de={Undo2} />
+                  Cancelar cambios
+                </button>
+              </div>
               <div className="cobro-resumen tres">
                 <div className="caja-dato">
                   <div className="etiqueta">Existencia</div>
@@ -329,9 +469,11 @@ export default function InventarioPage({ sesion }: Props) {
                     <div className="campo-precio">
                       <span className="prefijo">$</span>
                       <CampoNumero
+                        data-campo="precioCosto"
+                        className={claseError('precioCosto')}
                         placeholder="0.00"
                         valor={precioCosto}
-                        onValor={setPrecioCosto}
+                        onValor={editar('precioCosto', setPrecioCosto)}
                         onFocus={(e) => e.currentTarget.select()}
                         onKeyDown={(e) => e.key === 'Enter' && actualizarPrecios()}
                       />
@@ -344,10 +486,11 @@ export default function InventarioPage({ sesion }: Props) {
                     <div className="campo-precio">
                       <span className="prefijo">$</span>
                       <CampoNumero
-                        className="venta"
+                        data-campo="precioVenta"
+                        className={`venta${errorPanel?.campo === 'precioVenta' ? ' con-error' : ''}`}
                         placeholder="0.00"
                         valor={precioVenta}
-                        onValor={setPrecioVenta}
+                        onValor={editar('precioVenta', setPrecioVenta)}
                         onFocus={(e) => e.currentTarget.select()}
                         onKeyDown={(e) => e.key === 'Enter' && actualizarPrecios()}
                       />
@@ -376,6 +519,7 @@ export default function InventarioPage({ sesion }: Props) {
                     Actualizar precios
                   </button>
                 </div>
+                {franja('precios')}
               </div>
             )}
 
@@ -384,8 +528,8 @@ export default function InventarioPage({ sesion }: Props) {
                 <div className="panel seccion">
                   <h3>Entrada de compra</h3>
                   <div className="fila envuelve">
-                    <CampoNumero ref={campoCantidad} placeholder="Cantidad que entra" valor={cantidad} onValor={setCantidad} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
-                    <CampoNumero placeholder="Nuevo costo (opcional)" valor={costo} onValor={setCosto} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
+                    <CampoNumero ref={campoCantidad} data-campo="cantidad" className={claseError('cantidad')} placeholder="Cantidad que entra" valor={cantidad} onValor={editar('cantidad', setCantidad)} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
+                    <CampoNumero data-campo="costo" className={claseError('costo')} placeholder="Nuevo costo (opcional)" valor={costo} onValor={editar('costo', setCosto)} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
                   </div>
                   <div className="fila envuelve">
                     <input placeholder="Nota (proveedor, factura…)" maxLength={200} value={notaEntrada} onChange={(e) => setNotaEntrada(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && registrarEntrada()} />
@@ -393,16 +537,18 @@ export default function InventarioPage({ sesion }: Props) {
                       Registrar entrada
                     </button>
                   </div>
+                  {franja('entrada')}
                 </div>
                 <div className="panel seccion">
                   <h3>Ajuste de existencia</h3>
                   <div className="fila envuelve">
-                    <CampoNumero placeholder="Existencia real" valor={existencia} onValor={setExistencia} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
+                    <CampoNumero data-campo="existencia" className={claseError('existencia')} placeholder="Existencia real" valor={existencia} onValor={editar('existencia', setExistencia)} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
                     <input placeholder="Motivo (conteo físico, merma…)" maxLength={200} value={notaAjuste} onChange={(e) => setNotaAjuste(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ajustar()} />
                     <button className="btn fijo" onClick={ajustar}>
                       Ajustar
                     </button>
                   </div>
+                  {franja('ajuste')}
                 </div>
               </>
             ) : (
@@ -410,9 +556,6 @@ export default function InventarioPage({ sesion }: Props) {
                 {detalle.controlaInventario ? 'No tienes permiso para registrar entradas ni ajustes.' : 'Este producto no controla inventario.'}
               </div>
             )}
-            {error && <div className="mensaje error">{error}</div>}
-            {info && <div className="mensaje info">{info}</div>}
-
             <div className="panel tabla-ancha" style={{ padding: 0 }}>
               <table className="tabla">
                 <thead>
@@ -442,10 +585,10 @@ export default function InventarioPage({ sesion }: Props) {
             </div>
           </>
         )}
-        {!detalle && error && <div className="mensaje error">{error}</div>}
       </section>
       {modal === 'precios' && <RapidPriceModal onCerrar={cerrarModal} />}
       {modal === 'entrada' && <RapidStockEntryModal onCerrar={cerrarModal} />}
+      {dialogo}
     </div>
   );
 }

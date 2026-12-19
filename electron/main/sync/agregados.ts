@@ -128,7 +128,8 @@ export function eventoProducto(db: DB, id: number, alcance: 'ficha' | 'precios')
     alcance: 'ficha',
     datos,
     hijos: {
-      codigos: todas(db, 'SELECT * FROM producto_codigos WHERE producto_id = ? ORDER BY id', id),
+      // Primero las lapidas: el servidor los aplica en este orden y un codigo vigente exige que el retirado ya no lo este
+      codigos: todas(db, 'SELECT * FROM producto_codigos WHERE producto_id = ? ORDER BY eliminado DESC, id', id),
       impuestos: todas(db, 'SELECT * FROM producto_impuestos WHERE producto_id = ? ORDER BY impuesto_id', id),
       proveedores: todas(db, 'SELECT * FROM producto_proveedores WHERE producto_id = ? ORDER BY proveedor_id', id),
       componentes: todas(db, 'SELECT * FROM producto_componentes WHERE paquete_id = ? ORDER BY componente_id', id),

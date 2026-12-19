@@ -81,6 +81,15 @@ const api: PosAPI = {
     crearDepartamento: (nombre) => invocar(CANAL.productoCrearDepartamento, nombre),
     obtener: (id) => invocar(CANAL.productoObtener, id),
     guardar: (input) => invocar(CANAL.productoGuardar, input),
+    duenosDeCodigos: (codigos, productoId) => invocar(CANAL.productoDuenosCodigos, codigos, productoId),
+    contarBajoStock: () => invocar(CANAL.productoContarBajoStock),
+    suscribirCambios: (callback) => {
+      const escucha = () => callback();
+      ipcRenderer.on(CANAL.productoCambios, escucha);
+      return () => {
+        ipcRenderer.removeListener(CANAL.productoCambios, escucha);
+      };
+    },
     ajustarInventario: (id, existencia, nota) => invocar(CANAL.productoAjustar, id, existencia, nota),
     kardex: (id) => invocar(CANAL.productoKardex, id),
     catalogos: () => invocar(CANAL.productoCatalogos),
