@@ -95,16 +95,11 @@ export function registrarTurnos(): void {
     return { ...resumenActual(turno.id), avisoCajon };
   });
 
-  manejar(CANAL.turnoCerrar, async (contado: unknown) => {
+  manejar(CANAL.turnoCerrar, (contado: unknown) => {
     const u = requierePermiso('caja.corte');
     const turno = requiereTurno();
-    const resumen = cerrarTurno(turno.id, u.id, entero(contado, 'Efectivo contado'));
-    try {
-      await imprimirCorte(turno.id);
-    } catch (error) {
-      console.error('[corte] impresion fallida', error);
-    }
-    return resumen;
+    // Solo guarda: la impresion la pide el usuario despues (turnos:imprimir-corte) y nunca revierte el corte
+    return cerrarTurno(turno.id, u.id, entero(contado, 'Efectivo contado'));
   });
 
   manejar(CANAL.turnoUltimoCerrado, () => {

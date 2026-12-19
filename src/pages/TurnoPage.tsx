@@ -10,6 +10,7 @@ import type { MovimientoCaja, OpcionCatalogo, ResumenTurno, Sesion, TipoMovimien
 import { avisoDeMovimiento } from '../utils/avisoMovimiento';
 import { centavosATexto, formatoFechaHora, formatoHora, formatoMoneda, pesosACentavos } from '../utils/format';
 import { mensajeError } from '../utils/ui';
+import { preguntarImprimirCorte } from '../utils/corteImpresion';
 import { usarDatosSync } from '../utils/datosSync';
 
 interface Props {
@@ -202,9 +203,18 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
         confirmar: grupo ? 'Cerrar corte' : 'Cerrar turno',
       });
       if (!ok) return;
-      setCerrado(await window.posAPI.turnos.cerrar(centavos));
+      // Primero se guarda el corte; imprimir es una pregunta aparte que nunca lo revierte
+      const guardado = await window.posAPI.turnos.cerrar(centavos);
+      setCerrado(guardado);
       setContado('');
       await onRefrescar();
+      const r = await preguntarImprimirCorte(
+        confirmar,
+        () => window.posAPI.turnos.imprimirCorte(guardado.turnoId),
+        mensajeError,
+      );
+      if (r.error) setError(r.error);
+      else if (r.impreso) setInfo('Ticket del corte enviado a la impresora.');
     });
 
   const usarCorteAnterior = () => {
@@ -235,6 +245,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                   clase={(cerrado.diferenciaCentavos ?? 0) === 0 ? 'ok-texto' : 'error-texto'}
                 />
               </div>
+              {info && <div className="mensaje info">{info}</div>}
             </div>
           )}
           <div className="panel seccion">
