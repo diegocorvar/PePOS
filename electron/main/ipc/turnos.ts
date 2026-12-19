@@ -6,14 +6,14 @@ import {
   detalleCorteCerrado,
   listarCortesCerrados,
   movimientosTurno,
-  registrarMovimientoCaja,
   resumenTurno,
   turnoAbierto,
   ultimoCorteCerrado,
 } from '../../db/repositories/turnos';
 import { requiereCaja, requierePermiso, requiereTurno, sesionActual } from '../session';
 import { impresoraConfigurada, imprimirCorte } from '../impresion';
-import type { OrdenCortes, Sesion, TipoMovimientoCaja } from '../../../src/types/pos';
+import { registrarMovimientoConCajon } from '../cajonMovimiento';
+import type { OrdenCortes, ResultadoMovimiento, Sesion, TipoMovimientoCaja } from '../../../src/types/pos';
 
 export function registrarTurnos(): void {
   manejar(CANAL.turnoAbrir, (fondo: unknown): Sesion => {
@@ -29,10 +29,10 @@ export function registrarTurnos(): void {
 
   manejar(CANAL.turnoMovimientos, () => movimientosTurno(requiereTurno().id));
 
-  manejar(CANAL.turnoRegistrarMovimiento, (tipo: unknown, monto: unknown, concepto: unknown, proveedorId: unknown) => {
+  manejar(CANAL.turnoRegistrarMovimiento, async (tipo: unknown, monto: unknown, concepto: unknown, proveedorId: unknown): Promise<ResultadoMovimiento> => {
     const u = requierePermiso('caja.movimientos');
     const turno = requiereTurno();
-    registrarMovimientoCaja(
+    const avisoCajon = await registrarMovimientoConCajon(
       turno.id,
       u.id,
       texto(tipo, 'Tipo', 20) as TipoMovimientoCaja,
@@ -40,7 +40,7 @@ export function registrarTurnos(): void {
       texto(concepto, 'Concepto', 200),
       enteroONulo(proveedorId, 'Proveedor'),
     );
-    return resumenTurno(turno.id);
+    return { ...resumenTurno(turno.id), avisoCajon };
   });
 
   manejar(CANAL.turnoCerrar, async (contado: unknown) => {

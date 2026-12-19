@@ -169,6 +169,8 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 - Las secuencias de cada modelo de cajón están en `src/utils/cajonModelos.ts` (las usan renderer y main): no añadir bytes sin fuente.
 - La apertura física es siempre `abrirCajon()` de `main/impresion.ts`, en un trabajo aparte del ticket. El botón y el atajo
   exigen `caja.abrir_cajon`; la apertura automática (F12 o al cobrar) es parte de la venta y solo exige `ventas.cobrar`.
+- Entradas, salidas y pagos a proveedor abren el cajón (`main/cajonMovimiento.ts`) sin importar el modo de apertura al vender
+  y solo exigen `caja.movimientos`. El movimiento se registra antes; si el cajón falla queda registrado y vuelve `avisoCajon`.
   Un fallo de cajón o impresora nunca detiene el cobro. Con modelo `ninguno` la apertura automática se omite en silencio.
 - En el modal Cobrar: `F1` cobra e imprime; `F2`, `Enter` y `F12` cobran sin imprimir. No hay impresión automática.
 - El atajo del cajón se normaliza y valida en `src/utils/atajoCajon.ts` (renderer y main). **Toda tecla nueva de PePOS se anota

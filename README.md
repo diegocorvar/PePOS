@@ -135,7 +135,8 @@ En **Configuración → Impresora y cajón**:
 - **Formato**: columnas (32 o 35 en papel de 58 mm, 48 en 80 mm), totales y negritas, y modo de impresión:
   texto directo ESC/POS (rápido) o gráfico de Windows (para impresoras que no aceptan texto directo).
 - **Cajón**: modelo o protocolo (con sus bytes a la vista), conexión por la impresora, puerto serie o archivo, y cuándo
-  abrirlo solo: nunca, al presionar `F12` o al completar la venta.
+  abrirlo solo al vender: nunca, al presionar `F12` o al completar la venta. Las entradas, salidas y pagos a proveedor
+  lo abren siempre que haya un modelo configurado.
 - **Imprimir ticket de prueba** y **Probar apertura del cajón** comprueban el equipo antes de vender.
 
 Al cobrar, `F1` registra la venta e imprime; `F2` o `Enter` la registran sin imprimir. Si la impresora o el cajón fallan,

@@ -46,6 +46,7 @@ import type {
 import { formatoCantidad, formatoFolio, formatoMoneda, textoACantidad } from '../utils/format';
 import { hayModalAbierto, usarAtajoCajon, usarAtajos, type Manejador } from '../utils/atajos';
 import type { TeclaPePOS } from '../utils/atajoCajon';
+import { avisoDeMovimiento } from '../utils/avisoMovimiento';
 import { abrirCajonManual } from '../utils/cajon';
 import { mensajeError, pitido } from '../utils/ui';
 
@@ -803,9 +804,9 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
         <MovimientoEfectivoModal
           tipo={modal.movimiento}
           onCerrar={() => setModal(null)}
-          onRegistrado={(texto) => {
+          onRegistrado={(texto, avisoCajon) => {
             setModal(null);
-            setMensaje({ tipo: 'info', texto });
+            setMensaje(avisoDeMovimiento(texto, avisoCajon));
           }}
         />
       )}
