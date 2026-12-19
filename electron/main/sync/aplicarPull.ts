@@ -505,7 +505,11 @@ function aplicarProducto(ctx: Ctx, c: CambioPull): Veredicto {
     }
   }
   if (hijos.impuestos) reemplazarHijos(db, 'producto_impuestos', 'producto_id', id, ['impuesto_id'], hijos.impuestos);
-  if (hijos.proveedores) reemplazarHijos(db, 'producto_proveedores', 'producto_id', id, ['proveedor_id'], hijos.proveedores);
+  if (hijos.proveedores) {
+    // Igual que con los codigos: si el principal pasa a otro proveedor, el indice unico no admite dos a la vez
+    sentencia(db, 'UPDATE producto_proveedores SET es_principal = 0 WHERE producto_id = ? AND es_principal = 1').run(id);
+    reemplazarHijos(db, 'producto_proveedores', 'producto_id', id, ['proveedor_id'], hijos.proveedores);
+  }
   if (hijos.componentes) reemplazarHijos(db, 'producto_componentes', 'paquete_id', id, ['componente_id'], hijos.componentes);
   if (hijos.promociones) reemplazarHijos(db, 'promociones_cantidad', 'producto_id', id, ['id'], hijos.promociones);
 
