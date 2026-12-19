@@ -9,7 +9,7 @@ import { bytesDeModelo, MODELOS_CAJON, type ModeloCajon } from '../../utils/cajo
 import { mensajeError } from '../../utils/ui';
 
 const MODOS: { id: AperturaCajon; titulo: string; detalle: string }[] = [
-  { id: 'manual', titulo: 'Solo manual', detalle: 'Solo con el botón o el atajo de teclado' },
+  { id: 'manual', titulo: 'Solo manual', detalle: 'Al vender, solo con el botón o el atajo de teclado' },
   { id: 'f12', titulo: 'Al presionar F12 (al abrir Cobrar)', detalle: 'Se abre en cuanto aparece la ventana de cobro con productos' },
   { id: 'al_cobrar', titulo: 'Al completar la venta', detalle: 'Se abre después de registrar el cobro' },
 ];
@@ -216,6 +216,8 @@ export default function CajonAjustes({ impresora, impresoras }: Props) {
           {prueba.texto}
         </div>
       )}
+
+      <p className="tenue">Las entradas, salidas y pagos a proveedor (F7, F8 y Corte) siempre abren el cajón.</p>
 
       <h3>Abrir automáticamente al vender</h3>
       {MODOS.map((m) => (

@@ -9,7 +9,7 @@ import { mensajeError } from '../utils/ui';
 interface Props {
   /** F7 = entrada, F8 = salida / pago a proveedor */
   tipo: 'entrada' | 'salida';
-  onRegistrado: (mensaje: string) => void;
+  onRegistrado: (mensaje: string, avisoCajon: string | null) => void;
   onCerrar: () => void;
 }
 
@@ -34,8 +34,11 @@ export default function MovimientoEfectivoModal({ tipo, onRegistrado, onCerrar }
     setOcupado(true);
     try {
       const movimiento: TipoMovimientoCaja = entrada ? 'entrada' : esPago ? 'pago_proveedor' : 'salida';
-      await window.posAPI.turnos.registrarMovimiento(movimiento, centavos, concepto, esPago ? proveedor?.id : null);
-      onRegistrado(entrada ? 'Entrada de efectivo registrada' : esPago ? 'Pago a proveedor registrado' : 'Salida de efectivo registrada');
+      const r = await window.posAPI.turnos.registrarMovimiento(movimiento, centavos, concepto, esPago ? proveedor?.id : null);
+      onRegistrado(
+        entrada ? 'Entrada de efectivo registrada' : esPago ? 'Pago a proveedor registrado' : 'Salida de efectivo registrada',
+        r.avisoCajon,
+      );
     } catch (e) {
       setError(mensajeError(e));
       setOcupado(false);
@@ -47,10 +50,11 @@ export default function MovimientoEfectivoModal({ tipo, onRegistrado, onCerrar }
       titulo={entrada ? 'Entrada de efectivo' : esPago ? 'Pago a proveedor' : 'Salida de efectivo'}
       ayuda="Enter siguiente · Esc cancelar"
       angosto
-      onCerrar={onCerrar}
+      // Mientras se registra no se puede cancelar: el movimiento ya va en camino
+      onCerrar={() => !ocupado && onCerrar()}
       pie={
         <>
-          <button className="btn" onClick={onCerrar}>
+          <button className="btn" disabled={ocupado} onClick={onCerrar}>
             Cancelar
           </button>
           <button className={`btn ${entrada ? 'btn-ok' : 'btn-peligro'}`} disabled={ocupado} onClick={() => void registrar()}>

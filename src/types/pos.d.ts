@@ -41,6 +41,11 @@ export interface Sesion {
   turno: Turno | null;
 }
 
+/** Resumen del turno tras un movimiento; `avisoCajon` = por que no abrio el cajon (el movimiento si quedo) */
+export interface ResultadoMovimiento extends ResumenTurno {
+  avisoCajon: string | null;
+}
+
 export interface ResumenTurno {
   turnoId: number;
   estado: 'abierto' | 'cerrado';
@@ -1067,7 +1072,7 @@ export interface PosAPI {
     resumen(): Promise<ResumenTurno | null>;
     movimientos(): Promise<MovimientoCaja[]>;
     /** `proveedorId` es obligatorio en 'pago_proveedor' y se ignora en los demas tipos */
-    registrarMovimiento(tipo: TipoMovimientoCaja, montoCentavos: number, concepto: string, proveedorId?: number | null): Promise<ResumenTurno>;
+    registrarMovimiento(tipo: TipoMovimientoCaja, montoCentavos: number, concepto: string, proveedorId?: number | null): Promise<ResultadoMovimiento>;
     cerrar(efectivoContadoCentavos: number): Promise<ResumenTurno>;
     /** Ultimo turno cerrado de la caja (null si nunca se ha cerrado uno) */
     ultimoCerrado(): Promise<UltimoCorte | null>;

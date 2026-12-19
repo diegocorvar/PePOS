@@ -7,6 +7,7 @@ import HistorialCortes from '../components/corte/HistorialCortes';
 import ProveedoresPagos from '../components/corte/ProveedoresPagos';
 import SelectorProveedor from '../components/SelectorProveedor';
 import type { MovimientoCaja, OpcionCatalogo, ResumenTurno, Sesion, TipoMovimientoCaja, UltimoCorte } from '../types/pos';
+import { avisoDeMovimiento } from '../utils/avisoMovimiento';
 import { centavosATexto, formatoFechaHora, formatoHora, formatoMoneda, pesosACentavos } from '../utils/format';
 import { mensajeError } from '../utils/ui';
 
@@ -58,7 +59,9 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
   const [pestana, setPestana] = useState<Pestana>('turno');
   // Mensajes del formulario de movimientos (columna derecha), separados de los del corte (izquierda)
   const [errorMov, setErrorMov] = useState<string | null>(null);
-  const [infoMov, setInfoMov] = useState<string | null>(null);
+  const [infoMov, setInfoMov] = useState<ReturnType<typeof avisoDeMovimiento> | null>(null);
+  // El cajon puede tardar en responder: un segundo Enter no debe registrar el movimiento dos veces
+  const [registrando, setRegistrando] = useState(false);
   const [contado, setContado] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -116,6 +119,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     });
 
   const registrarMovimiento = async () => {
+    if (registrando) return;
     setErrorMov(null);
     setInfoMov(null);
     try {
@@ -124,14 +128,18 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
       const pago = tipoMov === 'pago_proveedor';
       if (pago && !proveedorMov) throw new Error('Elige el proveedor al que se le paga');
       if (!pago && conceptoMov.trim() === '') throw new Error('Escribe el concepto del movimiento');
-      setResumen(await window.posAPI.turnos.registrarMovimiento(tipoMov, centavos, conceptoMov, pago ? proveedorMov?.id : null));
+      setRegistrando(true);
+      const r = await window.posAPI.turnos.registrarMovimiento(tipoMov, centavos, conceptoMov, pago ? proveedorMov?.id : null);
+      setResumen(r);
       setMovimientos(await window.posAPI.turnos.movimientos());
       setMontoMov('');
       setConceptoMov('');
       setProveedorMov(null);
-      setInfoMov(pago ? 'Pago a proveedor registrado' : 'Movimiento registrado');
+      setInfoMov(avisoDeMovimiento(pago ? 'Pago a proveedor registrado' : 'Movimiento registrado', r.avisoCajon));
     } catch (e) {
       setErrorMov(mensajeError(e));
+    } finally {
+      setRegistrando(false);
     }
   };
 
@@ -326,11 +334,11 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                 onKeyDown={(e) => e.key === 'Enter' && void registrarMovimiento()}
               />
             </label>
-            <button className="btn" onClick={() => void registrarMovimiento()}>
+            <button className="btn" disabled={registrando} onClick={() => void registrarMovimiento()}>
               {tipoMov === 'pago_proveedor' ? 'Registrar pago a proveedor' : tipoMov === 'entrada' ? 'Registrar entrada' : 'Registrar salida'}
             </button>
             {errorMov && <div className="mensaje error">{errorMov}</div>}
-            {infoMov && <div className="mensaje info">{infoMov}</div>}
+            {infoMov && <div className={`mensaje ${infoMov.tipo}`}>{infoMov.texto}</div>}
           </div>
         )}
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
