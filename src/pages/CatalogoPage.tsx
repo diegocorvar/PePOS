@@ -975,6 +975,14 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const precioCelda = (centavos: number, tipo: TipoVenta, unidadClave: string) =>
     `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;
 
+  // Junto al titulo de Identidad: no le suma altura a la ficha
+  const notaIdentidad = [
+    form?.tipoVenta === 'granel' && unidad?.clave === UNIDAD_PIEZA ? 'PZA a granel: F1 pide piezas enteras' : null,
+    variantes.length > 1 ? `Se aplica a las ${variantes.length} variantes` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   const resumenFicha =
     form && catalogos
       ? resumenIdentidad({
@@ -1286,9 +1294,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       {resumenFicha}
                     </span>
                   )}
-                  {identidadAbierta && variantes.length > 1 && (
-                    <span className="bloque-nota">Se aplica a las {variantes.length} variantes</span>
-                  )}
+                  {identidadAbierta && notaIdentidad && <span className="bloque-nota">{notaIdentidad}</span>}
                   <button
                     type="button"
                     className="btn btn-identidad"
@@ -1340,13 +1346,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       </select>
                     </label>
                     <label className={`campo${claseError('unidad')}`}>
-                      <span>Unidad{form.tipoVenta === 'granel' && unidad?.clave === UNIDAD_PIEZA && <small className="tenue"> · F1: enteros</small>}</span>
-                      <select
-                        data-campo="unidad"
-                        value={form.unidadMedidaId}
-                        title={form.tipoVenta === 'granel' && unidad?.clave === UNIDAD_PIEZA ? 'Al vender en F1 se pedirá la cantidad en piezas enteras' : undefined}
-                        onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}
-                      >
+                      <span>Unidad</span>
+                      <select data-campo="unidad" value={form.unidadMedidaId} onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}>
                         {catalogos.unidades.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.clave}
