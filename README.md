@@ -112,7 +112,8 @@ Mapa de teclas idéntico al de Eleventa (Abarrotes PDV), para conservar la memor
 | `F7` / `F8` | Entrada / salida de efectivo (la salida puede marcarse como pago a proveedor y exige elegir el proveedor) |
 | `Supr` | Quita la línea seleccionada |
 | `↑` / `↓` | Selecciona línea |
-| `+` / `-` | Cambia la cantidad de la línea seleccionada (en granel abre la captura de peso) |
+| `+` / `-` | Cambia la cantidad de la línea seleccionada: de uno en uno, o de 0.5 en 0.5 en lo que se vende por KG o LT |
+| Doble clic en `Cant.` | En productos a granel, captura la cantidad exacta y reemplaza la de la línea |
 | `F5` | Cambiar entre tickets en espera |
 | `F6` | Deja el ticket pendiente (alias opcional) y abre uno nuevo |
 | `F12` | Cobrar: efectivo con cambio, tarjeta, transferencia, crédito y pagos mixtos; `Enter` con los campos vacíos cobra el total exacto en efectivo; en la ventana, `F1` cobra e imprime y `F2` cobra sin imprimir |
@@ -124,7 +125,8 @@ DevTools, imprimir). El proceso principal los intercepta con `before-input-event
 por IPC (`ui:atajo`); el renderer los procesa con el mismo bus de atajos que el resto de las teclas
 (`src/utils/atajos.ts`). En desarrollo, DevTools se abre con `Ctrl+Shift+I`.
 
-Los productos a granel piden peso (kg) o importe en pesos. `Tab` cambia entre los dos modos.
+Los productos a granel por KG o LT piden peso o volumen e importe en pesos, lado a lado: al escribir uno se calcula el otro. Cada
+captura es una línea. Los de granel por pieza (PZA) piden piezas enteras y se suman en la misma línea.
 
 ## Impresora de tickets y cajón
 
