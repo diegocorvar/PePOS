@@ -22,6 +22,15 @@ export const CANAL = {
   turnoListarCerrados: 'turnos:listar-cerrados',
   turnoDetalleCerrado: 'turnos:detalle-cerrado',
   turnoReimprimirCorte: 'turnos:reimprimir-corte',
+  turnoImprimirCorte: 'turnos:imprimir-corte',
+  turnoPrepararCorte: 'turnos:preparar-corte',
+  turnoFondoRegistrado: 'turnos:fondo-registrado',
+  turnoBorradorActivo: 'turnos:borrador-activo',
+  turnoLiberarRotacion: 'turnos:liberar-rotacion',
+  /** main -> renderer: rotacion automatica del turno (corte compartido) */
+  turnoRotacion: 'turnos:rotacion',
+  corteEstado: 'corte:estado',
+  corteConfigurar: 'corte:configurar',
 
   proveedorOpciones: 'proveedores:opciones',
   proveedorCrearRapido: 'proveedores:crear-rapido',
@@ -35,6 +44,10 @@ export const CANAL = {
   catalogoGuardar: 'catalogos:guardar',
   catalogoActivar: 'catalogos:activar',
   catalogoEliminar: 'catalogos:eliminar',
+  promocionListar: 'promociones:listar',
+  promocionProducto: 'promociones:producto',
+  promocionGuardar: 'promociones:guardar',
+  promocionEliminar: 'promociones:eliminar',
 
   analiticaProductos: 'analitica:productos',
   analiticaEvolucion: 'analitica:evolucion',

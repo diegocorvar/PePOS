@@ -5,6 +5,7 @@ import { ErrorNegocio } from '../db/repositories/comun';
 import { turnoAbierto } from '../db/repositories/turnos';
 import type { ContextoCaja } from '../db/repositories/tickets';
 import { estadoTerminal } from './terminal';
+import { evaluarRotacion, reiniciarRotacion } from './rotacionTurno';
 import type { Caja, Sesion, Turno, Usuario } from '../../src/types/pos';
 
 let usuario: Usuario | null = null;
@@ -27,10 +28,14 @@ export function iniciarSesion(u: Usuario, listaPermisos: string[]): Sesion {
   usuario = u;
   permisos = new Set(listaPermisos);
   caja = resolverCaja();
+  reiniciarRotacion();
+  // Corte compartido: si otra caja del grupo corto mientras esta estaba cerrada, el turno propio rota antes de vender
+  evaluarRotacion();
   return sesionActual() as Sesion;
 }
 
 export function cerrarSesion(): void {
+  reiniciarRotacion();
   usuario = null;
   permisos = new Set();
   caja = null;

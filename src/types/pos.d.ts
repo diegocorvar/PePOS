@@ -67,6 +67,58 @@ export interface ResumenTurno {
   numeroTickets: number;
   totalVentasCentavos: number;
   ticketsEnEspera: number;
+  /** Solo si la caja comparte corte con otras (Configuración → Sincronización): detalle del periodo del grupo */
+  grupo?: InfoGrupoCorte | null;
+}
+
+/** Periodo de un corte compartido: las cajas que entran, quién puso el fondo y el efectivo de cada una. */
+export interface InfoGrupoCorte {
+  /** Etiqueta de la caja líder (A, B, C...) */
+  lider: string;
+  cajas: string[];
+  /** Inicio del periodo: el corte anterior del grupo (null = sin corte anterior) */
+  desde: string | null;
+  /** Caja que hizo el corte anterior */
+  ultimoCortePor: string | null;
+  porCaja: { caja: string; efectivoCentavos: number; ventasCentavos: number; tickets: number }[];
+  fondoPor: { caja: string; abiertoEn: string; montoCentavos: number } | null;
+  /** Fondos capturados por otra caja en el mismo periodo (dos cajas sin red): no se suman */
+  fondosDuplicados: { caja: string; abiertoEn: string; montoCentavos: number }[];
+  movimientos: MovimientoCaja[];
+}
+
+/** Configuración → Sincronización: a quién sigue esta caja en el corte. */
+export interface EstadoCorteGrupo {
+  terminal: number;
+  etiqueta: string;
+  /** Terminal líder que sigue esta caja (null = corte propio) */
+  sigueA: number | null;
+  sigueAEtiqueta: string | null;
+  desde: string | null;
+  /** false si la líder elegida ahora sigue a otra (el vínculo no cuenta hasta corregirlo) */
+  vinculoVigente: boolean;
+  /** Cajas que siguen el corte de esta */
+  seguidores: string[];
+  /** Etiquetas del grupo al que pertenece (vacío si es independiente) */
+  grupo: string[];
+  opciones: { terminal: number; etiqueta: string; disponible: boolean; motivo: string | null }[];
+}
+
+/** Antes de cerrar un corte compartido: sincroniza y avisa (nunca bloquea). */
+export interface PreparacionCorte {
+  grupo: boolean;
+  avisos: string[];
+}
+
+export interface AperturaTurno extends Sesion {
+  /** «El fondo ya lo registró B a las 08:05»: el fondo de este turno quedó en 0 */
+  avisoFondo: string | null;
+}
+
+/** Evento de main: rotación automática del turno por un corte de otra caja del grupo. */
+export interface EventoRotacionTurno {
+  estado: 'aplazada' | 'rotada';
+  motivo: string | null;
 }
 
 /** Ultimo corte cerrado de la caja: sirve para sugerir el fondo inicial del turno siguiente. */
@@ -78,6 +130,8 @@ export interface UltimoCorte {
   /** null en turnos historicos migrados que no guardaron el conteo */
   efectivoContadoCentavos: number | null;
   diferenciaCentavos: number | null;
+  /** Caja que hizo el corte (solo en cajas que comparten corte) */
+  caja?: string | null;
 }
 
 /** Fila de la lista "Cortes anteriores". */
@@ -93,6 +147,8 @@ export interface CorteListado {
   numeroTickets: number;
   /** Suma de todos los metodos de pago cobrados en el turno */
   totalVentasCentavos: number;
+  /** Caja que hizo el corte (solo en cajas que comparten corte) */
+  caja?: string | null;
 }
 
 export type OrdenCortes = 'reciente' | 'antiguo' | 'ventas' | 'diferencia';
@@ -122,6 +178,8 @@ export interface MovimientoCaja {
   /** Solo en tipo 'pago_proveedor' */
   proveedorId: number | null;
   proveedorNombre: string | null;
+  /** Caja que lo registró (solo en cajas que comparten corte) */
+  caja?: string | null;
 }
 
 export interface Proveedor {
@@ -266,6 +324,51 @@ export interface ReporteFinanzas {
 // ---------------------------------------------------------------------
 // Productos
 // ---------------------------------------------------------------------
+/** Producto elegido en el formulario de promociones (F3 > Promociones) */
+export interface ProductoPromocion {
+  productoId: number;
+  nombreCompleto: string;
+  codigoPrincipal: string | null;
+  unidadClave: string;
+  /** KG/LT a granel: cantidades con 3 decimales; si no, piezas enteras */
+  porPeso: boolean;
+  activo: boolean;
+  precioVentaCentavos: number;
+  precioCostoCentavos: number;
+  precioMayoreoCentavos: number;
+  /** 0 = mayoreo solo manual (F11) */
+  cantidadMayoreo: number;
+  /** Rangos de las demas promociones activas del producto (para avisar traslapes antes de guardar) */
+  promociones: { id: number; nombre: string | null; desde: number; hasta: number | null; precioCentavos: number }[];
+}
+
+export interface Promocion {
+  id: number;
+  nombre: string | null;
+  productoId: number;
+  producto: string;
+  codigoPrincipal: string | null;
+  unidadClave: string;
+  porPeso: boolean;
+  productoActivo: boolean;
+  desde: number;
+  /** null = en adelante */
+  hasta: number | null;
+  precioCentavos: number;
+  precioVentaCentavos: number;
+  precioCostoCentavos: number;
+}
+
+export interface PromocionInput {
+  /** Ausente = alta */
+  id?: number;
+  nombre: string;
+  productoId: number;
+  desde: number;
+  hasta: number | null;
+  precioCentavos: number;
+}
+
 export interface ProductoBusqueda {
   productoId: number;
   nombreCompleto: string;
@@ -1068,7 +1171,8 @@ export interface PosAPI {
     cambiarPassword(actual: string, nueva: string): Promise<void>;
   };
   turnos: {
-    abrir(fondoInicialCentavos: number): Promise<Sesion>;
+    /** En un corte compartido, si otra caja ya registró el fondo del periodo, este queda en 0 y vuelve `avisoFondo` */
+    abrir(fondoInicialCentavos: number): Promise<AperturaTurno>;
     resumen(): Promise<ResumenTurno | null>;
     movimientos(): Promise<MovimientoCaja[]>;
     /** `proveedorId` es obligatorio en 'pago_proveedor' y se ignora en los demas tipos */
@@ -1079,6 +1183,24 @@ export interface PosAPI {
     listarCerrados(filtro?: FiltroCortes): Promise<CorteListado[]>;
     detalleCerrado(turnoId: number): Promise<DetalleCorte>;
     reimprimirCorte(turnoId: number): Promise<void>;
+    /** Imprime el corte recién cerrado (el corte ya quedó guardado; un fallo de impresora no lo revierte) */
+    imprimirCorte(turnoId: number): Promise<void>;
+    /** Antes de cerrar un corte compartido: intenta sincronizar y devuelve avisos (no bloquea) */
+    prepararCorte(): Promise<PreparacionCorte>;
+    /** Fondo del periodo ya registrado por otra caja del grupo (para avisar antes de abrir turno) */
+    fondoRegistrado(): Promise<{ caja: string; abiertoEn: string; montoCentavos: number } | null>;
+    /** Ventas informa qué ticket tiene activo (la rotación automática nunca lo toca) */
+    borradorActivo(ticketId: number | null): Promise<void>;
+    /** Ventas suelta su borrador vacío para que se haga la rotación pendiente */
+    liberarRotacion(ticketId: number | null): Promise<EventoRotacionTurno | null>;
+    /** Avisos de rotación automática. Devuelve la función de baja. */
+    suscribirRotacion(callback: (e: EventoRotacionTurno) => void): () => void;
+  };
+  corte: {
+    /** config.editar */
+    estado(): Promise<EstadoCorteGrupo>;
+    /** config.editar · `lider` null = corte propio */
+    configurar(lider: number | null): Promise<EstadoCorteGrupo>;
   };
   proveedores: {
     /** Proveedores activos, para el buscador modal */
@@ -1097,6 +1219,16 @@ export interface PosAPI {
     activar(tipo: TipoCatalogo, id: number, activo: boolean): Promise<EntradaCatalogo>;
     /** Solo si no tiene productos ni pagos vinculados */
     eliminar(tipo: TipoCatalogo, id: number): Promise<void>;
+  };
+  /** Promociones por cantidad (F3 > Promociones). F1 las aplica solo en calcularPrecio. */
+  promociones: {
+    /** Promociones activas de productos no eliminados, por producto y «desde» */
+    listar(): Promise<Promocion[]>;
+    /** Datos del producto para el formulario (precios y promociones vigentes); null si no existe o esta eliminado */
+    producto(productoId: number): Promise<ProductoPromocion | null>;
+    guardar(input: PromocionInput): Promise<Promocion>;
+    /** Baja logica (activa = 0): los tickets que la usaron la conservan como referencia */
+    eliminar(id: number): Promise<void>;
   };
   analitica: {
     /** KPIs, rankings y rezago de productos de tickets cerrados en el intervalo */

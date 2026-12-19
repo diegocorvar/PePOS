@@ -14,6 +14,9 @@ import { esPorPeso } from '../utils/cantidades';
 import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { usarAtajos } from '../utils/atajos';
+import { claveFila, type FilaNav } from '../utils/navegacionLista';
+import { enfocarBuscador } from '../utils/buscadorPantalla';
+import { usarFlechasLista } from '../utils/usarFlechasLista';
 import { PREGUNTA_DESCARTAR, accionEscape, enDesplegable } from '../utils/edicionProducto';
 import { avisar, avisarFalla, limpiarToasts } from '../utils/toasts';
 import { mensajeError } from '../utils/ui';
@@ -80,6 +83,8 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
   const panelFiltros = usarPanelFiltros(buscador);
   const campoCantidad = useRef<HTMLInputElement>(null);
   const consulta = useRef(0);
+  /** Ultima apertura pedida: una respuesta vieja (↓ repetida) no pisa a la mas reciente */
+  const aperturas = useRef(0);
   const filtrosActuales = useRef(filtros);
   filtrosActuales.current = filtros;
   const texto = filtros.texto;
@@ -161,8 +166,10 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
   }, []);
 
   const abrir = useCallback(async (id: number) => {
+    const turno = ++aperturas.current;
     try {
       const [d, k] = await Promise.all([window.posAPI.productos.obtener(id), window.posAPI.productos.kardex(id)]);
+      if (turno !== aperturas.current) return;
       setDetalle(d);
       detalleId.current = d.id;
       setKardex(k);
@@ -220,6 +227,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
       precioVenta !== inicial.precioVenta);
 
   const cerrarProducto = () => {
+    aperturas.current++; // lo que venga en camino ya no se muestra
     setDetalle(null);
     detalleId.current = null;
     setKardex([]);
@@ -247,8 +255,22 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
       void confirmar({ ...PREGUNTA_DESCARTAR, foco: (ok) => (ok ? buscador.current : anterior) }).then((ok) => ok && cerrarProducto());
     }
   };
+
+  // ↑/↓ en la lista, igual que en F3 (aqui cada variante es su propia fila, no hay grupos que plegar)
+  const filasNav = useMemo<FilaNav[]>(() => lista.map((p) => ({ tipo: 'variante', id: p.id })), [lista]);
+  const alFlecha = usarFlechasLista({
+    filas: filasNav,
+    tabla: '.tabla-inventario',
+    buscador,
+    panelFiltros: panelFiltros.abierto,
+    abiertoId: detalle?.id ?? null,
+    sucio: pendiente,
+    confirmar,
+    abrir: (id) => void abrir(id),
+  });
   // Los modales de captura rapida y los dialogos estan un nivel arriba; al salir de F4 la pagina se desmonta
-  usarAtajos({ Escape: alEscape }, { nivel: 1 });
+  const irAlBuscador = () => void enfocarBuscador(buscador.current);
+  usarAtajos({ Escape: alEscape, ArrowDown: alFlecha(1), ArrowUp: alFlecha(-1), 'Ctrl+E': irAlBuscador }, { nivel: 1 });
 
   const cerrarModal = (huboCambios: boolean) => {
     setModal(null);
@@ -333,13 +355,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             value={filtros.texto}
             onChange={(e) => fijarFiltro('texto', e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setSel((s) => Math.min(s + 1, lista.length - 1));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSel((s) => Math.max(s - 1, 0));
-              } else if (e.key === 'Enter' && lista[sel] && consultado === texto) {
+              if (e.key === 'Enter' && lista[sel] && consultado === texto) {
                 e.preventDefault();
                 void abrir(lista[sel].id).then(() => campoCantidad.current?.focus());
               } else if (e.key === 'Enter') {
@@ -379,8 +395,8 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             onLimpiar={() => reponerFiltros(sinFiltros)}
           />
         )}
-        <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
-          <table className="tabla">
+        <div className="panel scroll lista-nav" style={{ flex: 1, padding: 0 }}>
+          <table className="tabla tabla-inventario">
             <thead>
               <tr>
                 <th>Producto</th>
@@ -401,9 +417,20 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
                 <tr
                   key={p.id}
                   className={i === sel ? 'sel' : undefined}
+                  data-nav={claveFila({ tipo: 'variante', id: p.id })}
+                  tabIndex={-1}
+                  aria-selected={i === sel}
+                  onFocus={() => setSel(i)}
                   onMouseDown={() => {
                     setSel(i);
                     void abrir(p.id);
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter en la fila: a capturar la entrada, sin recargar (ni borrar) lo que ya hay en la ficha
+                    if (e.key !== 'Enter' || e.repeat) return;
+                    e.preventDefault();
+                    if (detalle?.id === p.id) campoCantidad.current?.focus();
+                    else void abrir(p.id).then(() => campoCantidad.current?.focus());
                   }}
                 >
                   <td className={p.activo ? undefined : 'tenue'}>

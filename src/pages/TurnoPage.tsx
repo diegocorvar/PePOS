@@ -10,6 +10,10 @@ import type { MovimientoCaja, OpcionCatalogo, ResumenTurno, Sesion, TipoMovimien
 import { avisoDeMovimiento } from '../utils/avisoMovimiento';
 import { centavosATexto, formatoFechaHora, formatoHora, formatoMoneda, pesosACentavos } from '../utils/format';
 import { mensajeError } from '../utils/ui';
+import { preguntarImprimirCorte } from '../utils/corteImpresion';
+import { usarDatosSync } from '../utils/datosSync';
+import { usarAtajos } from '../utils/atajos';
+import { mapaPestanas, pestanasCorte, tituloPestana, type PestanaCorte } from '../utils/subpestanas';
 
 interface Props {
   sesion: Sesion;
@@ -25,15 +29,6 @@ function Dato({ etiqueta, valor, clase }: { etiqueta: string; valor: number; cla
     </div>
   );
 }
-
-type Pestana = 'turno' | 'historial' | 'proveedores' | 'graficas';
-
-const PESTANAS: { id: Pestana; etiqueta: string; soloCorte: boolean }[] = [
-  { id: 'turno', etiqueta: 'Turno actual', soloCorte: false },
-  { id: 'historial', etiqueta: 'Historial de cortes', soloCorte: true },
-  { id: 'proveedores', etiqueta: 'Proveedores y pagos', soloCorte: true },
-  { id: 'graficas', etiqueta: 'Gráficas', soloCorte: true },
-];
 
 const TIPOS_MOVIMIENTO: { id: TipoMovimientoCaja; etiqueta: string }[] = [
   { id: 'salida', etiqueta: 'Salida' },
@@ -56,7 +51,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
   const [montoMov, setMontoMov] = useState('');
   const [conceptoMov, setConceptoMov] = useState('');
   const [proveedorMov, setProveedorMov] = useState<OpcionCatalogo | null>(null);
-  const [pestana, setPestana] = useState<Pestana>('turno');
+  const [pestana, setPestana] = useState<PestanaCorte>('turno');
   // Mensajes del formulario de movimientos (columna derecha), separados de los del corte (izquierda)
   const [errorMov, setErrorMov] = useState<string | null>(null);
   const [infoMov, setInfoMov] = useState<ReturnType<typeof avisoDeMovimiento> | null>(null);
@@ -81,6 +76,12 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     void cargar();
   }, [cargar]);
 
+  // Corte compartido: ventas, movimientos y cortes de las otras cajas del grupo llegan por la sincronizacion
+  usarDatosSync(['caja', 'tickets', 'clientes', 'ajustes'], () => {
+    void cargar();
+    if (!sesion.turno) void cargarFondoAjeno();
+  });
+
   // Sin turno abierto: trae el ultimo corte para sugerir su efectivo contado como fondo inicial.
   const sinTurno = !sesion.turno;
   const puedeAbrir = sesion.permisos.includes('caja.turno');
@@ -95,6 +96,20 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
       vigente = false;
     };
   }, [sinTurno, puedeAbrir, cerrado]);
+
+  // Fondo unico del corte compartido: si otra caja del grupo ya lo registro, este turno abrira con $0
+  const [fondoAjeno, setFondoAjeno] = useState<{ caja: string; abiertoEn: string; montoCentavos: number } | null>(null);
+  const cargarFondoAjeno = useCallback(async () => {
+    if (!puedeAbrir) return;
+    try {
+      setFondoAjeno(await window.posAPI.turnos.fondoRegistrado());
+    } catch {
+      setFondoAjeno(null);
+    }
+  }, [puedeAbrir]);
+  useEffect(() => {
+    if (sinTurno) void cargarFondoAjeno();
+  }, [sinTurno, cargarFondoAjeno, cerrado]);
 
   const { confirmar, dialogo } = usarConfirmacion();
 
@@ -112,10 +127,12 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     ejecutar(async () => {
       const centavos = fondo.trim() === '' ? 0 : pesosACentavos(fondo);
       if (centavos === null) throw new Error('Fondo inicial inválido');
-      onSesion(await window.posAPI.turnos.abrir(centavos));
+      const r = await window.posAPI.turnos.abrir(centavos);
+      onSesion(r);
       setCerrado(null);
       setFondo('');
       setFondoTocado(false);
+      if (r.avisoFondo) setInfo(r.avisoFondo);
     });
 
   const registrarMovimiento = async () => {
@@ -147,15 +164,50 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     ejecutar(async () => {
       const centavos = pesosACentavos(contado);
       if (centavos === null) throw new Error('Captura el efectivo contado');
+      // Corte compartido: antes de contar se intenta sincronizar; los avisos nunca impiden cerrar (offline-first)
+      const grupo = resumen?.grupo ?? null;
+      let avisos: string[] = [];
+      if (grupo) {
+        setInfo('Sincronizando con las otras cajas antes del corte…');
+        try {
+          avisos = (await window.posAPI.turnos.prepararCorte()).avisos;
+        } catch (e) {
+          avisos = [mensajeError(e)];
+        }
+        setInfo(null);
+        await cargar();
+      }
       const ok = await confirmar({
-        titulo: 'Cerrar turno',
-        mensaje: `¿Cerrar el turno con ${formatoMoneda(centavos)} contados en caja?`,
-        confirmar: 'Cerrar turno',
+        titulo: grupo ? 'Cerrar corte compartido' : 'Cerrar turno',
+        mensaje: grupo ? (
+          <>
+            <p>
+              ¿Cerrar el corte de las cajas <strong>{grupo.cajas.join(', ')}</strong> con {formatoMoneda(centavos)} contados?
+            </p>
+            {avisos.map((a) => (
+              <p key={a} className="aviso-texto">
+                {a}
+              </p>
+            ))}
+          </>
+        ) : (
+          `¿Cerrar el turno con ${formatoMoneda(centavos)} contados en caja?`
+        ),
+        confirmar: grupo ? 'Cerrar corte' : 'Cerrar turno',
       });
       if (!ok) return;
-      setCerrado(await window.posAPI.turnos.cerrar(centavos));
+      // Primero se guarda el corte; imprimir es una pregunta aparte que nunca lo revierte
+      const guardado = await window.posAPI.turnos.cerrar(centavos);
+      setCerrado(guardado);
       setContado('');
       await onRefrescar();
+      const r = await preguntarImprimirCorte(
+        confirmar,
+        () => window.posAPI.turnos.imprimirCorte(guardado.turnoId),
+        mensajeError,
+      );
+      if (r.error) setError(r.error);
+      else if (r.impreso) setInfo('Ticket del corte enviado a la impresora.');
     });
 
   const usarCorteAnterior = () => {
@@ -186,6 +238,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                   clase={(cerrado.diferenciaCentavos ?? 0) === 0 ? 'ok-texto' : 'error-texto'}
                 />
               </div>
+              {info && <div className="mensaje info">{info}</div>}
             </div>
           )}
           <div className="panel seccion">
@@ -204,6 +257,12 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                     <button className="btn btn-ok btn-grande" onClick={usarCorteAnterior}>
                       Usar corte anterior ({formatoMoneda(contadoPrevio)})
                     </button>
+                  </div>
+                )}
+                {fondoAjeno && (
+                  <div className="mensaje aviso">
+                    El fondo de este periodo ya lo registró la caja {fondoAjeno.caja} a las {formatoHora(fondoAjeno.abiertoEn)} (
+                    {formatoMoneda(fondoAjeno.montoCentavos)}): este turno abrirá con $0.
                   </div>
                 )}
                 <label className="campo">
@@ -238,6 +297,8 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     );
   };
 
+  const grupo = resumen?.grupo ?? null;
+
   const contadoCentavos = pesosACentavos(contado);
   const diferencia = resumen && contadoCentavos !== null ? contadoCentavos - resumen.efectivoEsperadoCentavos : null;
 
@@ -248,6 +309,21 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
           <h2>
             Turno {turno.id} · abierto {formatoFechaHora(turno.abiertoEn)}
           </h2>
+          {grupo && (
+            <p className="corte-grupo-linea">
+              Corte compartido · cajas <strong>{grupo.cajas.join(', ')}</strong>
+              {grupo.desde
+                ? ` · desde ${grupo.ultimoCortePor ? `el corte de la caja ${grupo.ultimoCortePor}, ` : ''}${formatoFechaHora(grupo.desde)}`
+                : ''}
+            </p>
+          )}
+          {grupo && grupo.fondosDuplicados.length > 0 && (
+            <div className="mensaje aviso">
+              Fondo duplicado ignorado:{' '}
+              {grupo.fondosDuplicados.map((d) => `caja ${d.caja} capturó ${formatoMoneda(d.montoCentavos)} a las ${formatoHora(d.abiertoEn)}`).join('; ')}
+              . Cuenta solo el primero{grupo.fondoPor ? ` (caja ${grupo.fondoPor.caja})` : ''}.
+            </div>
+          )}
           {resumen && (
             <>
               <div className="resumen-turno compacto holgado">
@@ -265,13 +341,45 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
                 {resumen.numeroTickets} ticket(s) cobrados · Total ventas {formatoMoneda(resumen.totalVentasCentavos)}
                 {resumen.ticketsEnEspera > 0 && ` · ${resumen.ticketsEnEspera} en espera`}
               </p>
+              {grupo && grupo.porCaja.length > 0 && (
+                <details className="efectivo-por-caja">
+                  <summary>
+                    Efectivo por caja: {grupo.porCaja.map((c) => `${c.caja} ${formatoMoneda(c.efectivoCentavos)}`).join(' · ')}
+                  </summary>
+                  <table className="tabla compacta">
+                    <thead>
+                      <tr>
+                        <th>Caja</th>
+                        <th className="num">Tickets</th>
+                        <th className="num">Ventas</th>
+                        <th className="num">Efectivo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {grupo.porCaja.map((c) => (
+                        <tr key={c.caja}>
+                          <td>{c.caja}</td>
+                          <td className="num">{c.tickets}</td>
+                          <td className="num">{formatoMoneda(c.ventasCentavos)}</td>
+                          <td className="num">{formatoMoneda(c.efectivoCentavos)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {grupo.fondoPor && (
+                    <p className="tenue">
+                      Fondo registrado por la caja {grupo.fondoPor.caja} a las {formatoHora(grupo.fondoPor.abiertoEn)}.
+                    </p>
+                  )}
+                </details>
+              )}
             </>
           )}
         </div>
 
         {puede('caja.corte') && (
           <div className="panel seccion">
-            <h2>Corte de caja</h2>
+            <h2>{grupo ? `Corte de caja · ${grupo.cajas.join(', ')}` : 'Corte de caja'}</h2>
             <label className="campo">
               <span>Efectivo contado en caja (MXN)</span>
               <CampoNumero placeholder="$0.00" valor={contado} onValor={setContado} />
@@ -282,7 +390,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
               </div>
             )}
             <button className="btn btn-peligro btn-grande corte-cerrar" onClick={() => void cerrar()}>
-              Cerrar turno
+              {grupo ? 'Cerrar corte' : 'Cerrar turno'}
             </button>
           </div>
         )}
@@ -346,6 +454,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
             <thead>
               <tr>
                 <th>Hora</th>
+                {grupo && <th>Caja</th>}
                 <th>Tipo</th>
                 <th>Concepto</th>
                 <th className="num">Monto</th>
@@ -354,7 +463,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
             <tbody>
               {movimientos.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="tenue">
+                  <td colSpan={grupo ? 5 : 4} className="tenue">
                     Sin movimientos de efectivo
                   </td>
                 </tr>
@@ -362,6 +471,7 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
               {movimientos.map((m) => (
                 <tr key={m.id}>
                   <td>{formatoHora(m.creadoEn)}</td>
+                  {grupo && <td>{m.caja ?? ''}</td>}
                   <td>{ETIQUETA_TIPO[m.tipo]}</td>
                   <td>
                     <ConceptoMovimiento movimiento={m} />
@@ -378,17 +488,21 @@ export default function TurnoPage({ sesion, onSesion, onRefrescar }: Props) {
     </div>
   );
 
-  const pestanasVisibles = PESTANAS.filter((p) => !p.soloCorte || puede('caja.corte'));
+  const pestanasVisibles = pestanasCorte(puede('caja.corte'));
   const activa = pestanasVisibles.some((p) => p.id === pestana) ? pestana : 'turno';
+  // Ctrl+1..N. Lo capturado del turno (fondo, contado, movimiento) vive en esta pantalla: cambiar de pestana no lo pierde.
+  // El dialogo de cerrar o imprimir el corte bloquea estas teclas.
+  usarAtajos(mapaPestanas(pestanasVisibles, setPestana), { nivel: 1 });
 
   return (
     <div className="corte-pagina">
       {pestanasVisibles.length > 1 && (
         <div className="subtabs" role="tablist" aria-label="Secciones del corte">
-          {pestanasVisibles.map((p) => (
+          {pestanasVisibles.map((p, i) => (
             <button
               key={p.id}
               role="tab"
+              title={tituloPestana(p.etiqueta, i)}
               aria-selected={activa === p.id}
               className={`subtab${activa === p.id ? ' activa' : ''}`}
               onClick={() => setPestana(p.id)}

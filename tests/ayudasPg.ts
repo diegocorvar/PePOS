@@ -8,11 +8,12 @@ import { RAIZ } from './ayudas';
 
 type Fila = Record<string, unknown>;
 
-export type Sujeto = 't0' | 't1' | 'sinTerminal' | 'servicio';
+export type Sujeto = 't0' | 't1' | 't2' | 'sinTerminal' | 'servicio';
 
 const CLAIMS: Record<Sujeto, object> = {
   t0: { role: 'authenticated', app_metadata: { terminal_id: 0 } },
   t1: { role: 'authenticated', app_metadata: { terminal_id: 1 } },
+  t2: { role: 'authenticated', app_metadata: { terminal_id: 2 } },
   sinTerminal: { role: 'authenticated', app_metadata: {}, user_metadata: { terminal_id: 0 } },
   servicio: { role: 'service_role' },
 };
@@ -147,7 +148,7 @@ export class ServidorSimulado {
       const auth = new Headers(init?.headers).get('authorization') ?? '';
       const cuerpoJwt = JSON.parse(Buffer.from(auth.replace('Bearer ', '').split('.')[1], 'base64url').toString('utf8')) as { app_metadata?: { terminal_id?: number } };
       const terminal = cuerpoJwt.app_metadata?.terminal_id;
-      const sujeto: Sujeto = terminal === 0 ? 't0' : terminal === 1 ? 't1' : 'sinTerminal';
+      const sujeto: Sujeto = terminal === 0 ? 't0' : terminal === 1 ? 't1' : terminal === 2 ? 't2' : 'sinTerminal';
       const r = await this.pg.rpc(sujeto, rpc[1], cuerpo ?? {});
       if (r.error) return this.respuesta(r.error.code === '42501' ? 403 : 400, { code: r.error.code, message: r.error.message });
       return this.respuesta(200, r.datos);

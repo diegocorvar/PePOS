@@ -1,12 +1,24 @@
 // Turnos de caja, movimientos de efectivo y corte (vista v_turno_resumen).
 import { sql, transaccion } from '../connection';
-import { nuevoId } from '../identidad';
+import { identidadActual, nuevoId } from '../identidad';
 import { ErrorNegocio, textoONulo } from './comun';
+import { movimientosTurno, resumenTurno } from './turnosBase';
+import {
+  contexto,
+  cortesDelHistorial,
+  efectivoDisponible,
+  etiquetaDeTurno,
+  fondoYaRegistrado,
+  resumenCorte,
+  ultimoCorteGrupo,
+  type ContextoCorte,
+} from './corteGrupo';
+import { formatoHora } from '../../../src/utils/format';
+import { terminalDeId } from '../../../src/utils/idsGlobales';
 import type {
   CorteListado,
   DetalleCorte,
   FiltroCortes,
-  MovimientoCaja,
   ResumenTurno,
   TipoMovimientoCaja,
   Turno,
@@ -42,109 +54,42 @@ export function turnoAbierto(cajaId: number): Turno | null {
 }
 
 export function abrirTurno(cajaId: number, usuarioId: number, fondoInicialCentavos: number): Turno {
+  return abrirTurnoConAviso(cajaId, usuarioId, fondoInicialCentavos).turno;
+}
+
+/**
+ * Abre el turno. En un corte compartido el fondo es UNO por periodo: si otra caja del grupo ya lo registro, este
+ * turno abre con fondo 0 y vuelve el aviso «El fondo ya lo registro B a las 08:05».
+ */
+export function abrirTurnoConAviso(cajaId: number, usuarioId: number, fondoInicialCentavos: number): { turno: Turno; avisoFondo: string | null } {
   if (!Number.isSafeInteger(fondoInicialCentavos) || fondoInicialCentavos < 0) {
     throw new ErrorNegocio('Fondo inicial invalido');
   }
   return transaccion(() => {
     if (turnoAbierto(cajaId)) throw new ErrorNegocio('Ya hay un turno abierto en esta caja');
+    let fondo = fondoInicialCentavos;
+    let avisoFondo: string | null = null;
+    const terminal = identidadActual()?.terminalId;
+    if (fondo > 0 && terminal !== undefined) {
+      const previo = fondoYaRegistrado(terminal);
+      if (previo) {
+        fondo = 0;
+        avisoFondo = `El fondo ya lo registró la caja ${previo.caja} a las ${formatoHora(previo.abiertoEn)}; este turno abre con fondo $0.`;
+      }
+    }
     sql('INSERT INTO turnos_caja (id, caja_id, usuario_apertura_id, fondo_inicial_centavos) VALUES (?, ?, ?, ?)').run(
       nuevoId('turnos_caja'),
       cajaId,
       usuarioId,
-      fondoInicialCentavos,
+      fondo,
     );
     const turno = turnoAbierto(cajaId);
     if (!turno) throw new ErrorNegocio('No fue posible abrir el turno');
-    return turno;
+    return { turno, avisoFondo };
   });
 }
 
-export function resumenTurno(turnoId: number): ResumenTurno {
-  const r = sql('SELECT * FROM v_turno_resumen WHERE turno_id = ?').get(turnoId) as
-    | {
-        turno_id: number;
-        estado: 'abierto' | 'cerrado';
-        abierto_en: string;
-        cerrado_en: string | null;
-        fondo_inicial_centavos: number;
-        ventas_efectivo_centavos: number;
-        ventas_tarjeta_centavos: number;
-        ventas_transferencia_centavos: number;
-        ventas_vales_centavos: number;
-        ventas_credito_centavos: number;
-        abonos_efectivo_centavos: number;
-        entradas_centavos: number;
-        salidas_centavos: number;
-        devoluciones_efectivo_centavos: number;
-        efectivo_esperado_centavos: number;
-        efectivo_contado_centavos: number | null;
-        diferencia_centavos: number | null;
-      }
-    | undefined;
-  if (!r) throw new ErrorNegocio('Turno no encontrado');
-
-  const numeroTickets = sql("SELECT COUNT(*) FROM tickets WHERE turno_id = ? AND estado = 'cerrado'").pluck().get(turnoId) as number;
-  const ticketsEnEspera = sql(
-    `SELECT COUNT(*) FROM tickets t WHERE t.turno_id = ? AND t.estado = 'abierto'
-       AND EXISTS (SELECT 1 FROM ticket_detalles d WHERE d.ticket_id = t.id)`,
-  )
-    .pluck()
-    .get(turnoId) as number;
-
-  return {
-    turnoId: r.turno_id,
-    estado: r.estado,
-    abiertoEn: r.abierto_en,
-    cerradoEn: r.cerrado_en,
-    fondoInicialCentavos: r.fondo_inicial_centavos,
-    ventasEfectivoCentavos: r.ventas_efectivo_centavos,
-    ventasTarjetaCentavos: r.ventas_tarjeta_centavos,
-    ventasTransferenciaCentavos: r.ventas_transferencia_centavos,
-    ventasValesCentavos: r.ventas_vales_centavos,
-    ventasCreditoCentavos: r.ventas_credito_centavos,
-    abonosEfectivoCentavos: r.abonos_efectivo_centavos,
-    entradasCentavos: r.entradas_centavos,
-    salidasCentavos: r.salidas_centavos,
-    devolucionesEfectivoCentavos: r.devoluciones_efectivo_centavos,
-    efectivoEsperadoCentavos: r.efectivo_esperado_centavos,
-    efectivoContadoCentavos: r.efectivo_contado_centavos,
-    diferenciaCentavos: r.diferencia_centavos,
-    numeroTickets,
-    totalVentasCentavos:
-      r.ventas_efectivo_centavos +
-      r.ventas_tarjeta_centavos +
-      r.ventas_transferencia_centavos +
-      r.ventas_vales_centavos +
-      r.ventas_credito_centavos,
-    ticketsEnEspera,
-  };
-}
-
-export function movimientosTurno(turnoId: number): MovimientoCaja[] {
-  const filas = sql(
-    `SELECT m.id, m.tipo, m.monto_centavos, m.concepto, m.creado_en, m.proveedor_id, p.nombre AS proveedor_nombre
-     FROM movimientos_caja m
-     LEFT JOIN proveedores p ON p.id = m.proveedor_id
-     WHERE m.turno_id = ? ORDER BY m.creado_en, m.id`,
-  ).all(turnoId) as {
-    id: number;
-    tipo: MovimientoCaja['tipo'];
-    monto_centavos: number;
-    concepto: string;
-    creado_en: string;
-    proveedor_id: number | null;
-    proveedor_nombre: string | null;
-  }[];
-  return filas.map((f) => ({
-    id: f.id,
-    tipo: f.tipo,
-    montoCentavos: f.monto_centavos,
-    concepto: f.concepto,
-    creadoEn: f.creado_en,
-    proveedorId: f.proveedor_id,
-    proveedorNombre: f.proveedor_nombre,
-  }));
-}
+export { movimientosTurno, resumenTurno };
 
 /**
  * Entrada, salida o pago a proveedor del turno. El pago a proveedor exige un proveedor activo
@@ -171,8 +116,8 @@ export function registrarMovimientoCaja(
       if (activo !== 1) throw new ErrorNegocio('El proveedor esta inactivo');
     }
     if (tipo !== 'entrada') {
-      const { efectivoEsperadoCentavos } = resumenTurno(turnoId);
-      if (montoCentavos > efectivoEsperadoCentavos) {
+      // En un corte compartido se valida contra el efectivo del periodo de todo el grupo
+      if (montoCentavos > efectivoDisponible(turnoId)) {
         throw new ErrorNegocio('La salida excede el efectivo disponible en caja');
       }
     }
@@ -204,37 +149,38 @@ export function cerrarTurno(turnoId: number, usuarioId: number, efectivoContadoC
     ).run(usuarioId, efectivoContadoCentavos, turnoId);
     if (r.changes === 0) throw new ErrorNegocio('El turno ya estaba cerrado');
   });
-  return resumenTurno(turnoId);
+  return resumenCorte(turnoId);
 }
 
-/** Ultimo corte cerrado de la caja (null si es el primer turno de su historia). */
+/** Ultimo corte cerrado de la caja (null si es el primer turno de su historia). En un grupo, el ultimo del grupo. */
 export function ultimoCorteCerrado(cajaId: number): UltimoCorte | null {
-  const f = sql(
-    `SELECT r.turno_id, r.cerrado_en, uc.nombre_completo AS usuario_cierre_nombre,
-            r.efectivo_esperado_centavos, r.efectivo_contado_centavos, r.diferencia_centavos
-     FROM turnos_caja t
-     JOIN v_turno_resumen r ON r.turno_id = t.id
-     LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
-     WHERE t.caja_id = ? AND t.estado = 'cerrado'
-     ORDER BY t.cerrado_en DESC, t.id DESC LIMIT 1`,
-  ).get(cajaId) as
-    | {
-        turno_id: number;
-        cerrado_en: string;
-        usuario_cierre_nombre: string | null;
-        efectivo_esperado_centavos: number;
-        efectivo_contado_centavos: number | null;
-        diferencia_centavos: number | null;
-      }
-    | undefined;
+  const ctx = contexto();
+  const terminal = identidadActual()?.terminalId;
+  const deGrupo = ctx && terminal !== undefined ? ultimoCorteGrupo(ctx, terminal) : null;
+  const f = (
+    deGrupo !== null
+      ? sql(
+          `SELECT t.id AS turno_id, t.cerrado_en, uc.nombre_completo AS usuario_cierre_nombre
+           FROM turnos_caja t LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id WHERE t.id = ?`,
+        ).get(deGrupo)
+      : sql(
+          `SELECT t.id AS turno_id, t.cerrado_en, uc.nombre_completo AS usuario_cierre_nombre
+           FROM turnos_caja t
+           LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
+           WHERE t.caja_id = ? AND t.estado = 'cerrado'
+           ORDER BY t.cerrado_en DESC, t.id DESC LIMIT 1`,
+        ).get(cajaId)
+  ) as { turno_id: number; cerrado_en: string; usuario_cierre_nombre: string | null } | undefined;
   if (!f) return null;
+  const r = resumenCorte(f.turno_id, ctx);
   return {
     turnoId: f.turno_id,
     cerradoEn: f.cerrado_en,
     usuarioCierreNombre: f.usuario_cierre_nombre,
-    efectivoEsperadoCentavos: f.efectivo_esperado_centavos,
-    efectivoContadoCentavos: f.efectivo_contado_centavos,
-    diferenciaCentavos: f.diferencia_centavos,
+    efectivoEsperadoCentavos: r.efectivoEsperadoCentavos,
+    efectivoContadoCentavos: r.efectivoContadoCentavos,
+    diferenciaCentavos: r.diferenciaCentavos,
+    caja: deGrupo !== null ? etiquetaDeTurno(ctx, f.turno_id) : null,
   };
 }
 
@@ -269,6 +215,11 @@ export function listarCortesCerrados(cajaId: number, filtro: FiltroCortes = {}):
   const hasta = fechaFiltro(filtro.hasta, 'Hasta');
   const orden = filtro.orden ?? 'reciente';
   if (!(orden in ORDEN_CORTES)) throw new ErrorNegocio('Orden invalido');
+
+  const ctx = contexto();
+  const terminal = identidadActual()?.terminalId;
+  const ids = ctx && terminal !== undefined ? cortesDelHistorial(ctx, terminal) : null;
+  if (ctx && ids) return listarCortesGrupo(ctx, ids, desde, hasta, orden, tope);
 
   const condiciones = ["t.caja_id = ?", "t.estado = 'cerrado'"];
   const args: (string | number)[] = [cajaId];
@@ -321,20 +272,82 @@ export function listarCortesCerrados(cajaId: number, filtro: FiltroCortes = {}):
   }));
 }
 
-/** Detalle de un turno cerrado de la caja: resumen completo y movimientos de efectivo. */
-export function detalleCorteCerrado(cajaId: number, turnoId: number): DetalleCorte {
-  const f = sql(
-    `SELECT ua.nombre_completo AS apertura, uc.nombre_completo AS cierre
+/**
+ * Historial de una caja que comparte (o compartio) corte: los cortes del grupo de cualquier caja y los propios, cada
+ * uno con el resumen de SU periodo. Las rotaciones automaticas (cierres sin conteo) no se listan.
+ */
+function listarCortesGrupo(
+  ctx: ContextoCorte,
+  ids: Set<number>,
+  desde: string | null,
+  hasta: string | null,
+  orden: NonNullable<FiltroCortes['orden']>,
+  tope: number,
+): CorteListado[] {
+  const condiciones = ["t.id IN (SELECT value FROM json_each(?))", "t.estado = 'cerrado'"];
+  const args: (string | number)[] = [JSON.stringify([...ids])];
+  if (desde) {
+    condiciones.push('date(t.cerrado_en) >= ?');
+    args.push(desde);
+  }
+  if (hasta) {
+    condiciones.push('date(t.cerrado_en) <= ?');
+    args.push(hasta);
+  }
+  const filas = sql(
+    `SELECT t.id, t.cerrado_en, ua.nombre_completo AS apertura, uc.nombre_completo AS cierre
      FROM turnos_caja t
      JOIN usuarios ua ON ua.id = t.usuario_apertura_id
      LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
-     WHERE t.id = ? AND t.caja_id = ? AND t.estado = 'cerrado'`,
-  ).get(turnoId, cajaId) as { apertura: string; cierre: string | null } | undefined;
-  if (!f) throw new ErrorNegocio('Corte no encontrado');
+     WHERE ${condiciones.join(' AND ')}
+     ORDER BY t.cerrado_en DESC, t.id DESC`,
+  ).all(...args) as { id: number; cerrado_en: string; apertura: string; cierre: string | null }[];
+  // 'reciente' solo necesita resumir los primeros `tope`; los demas ordenes miran todo el rango filtrado
+  const candidatas = orden === 'reciente' ? filas.slice(0, tope) : filas;
+  let lista: CorteListado[] = candidatas.map((f) => {
+    const r = resumenCorte(f.id, ctx);
+    return {
+      turnoId: f.id,
+      abiertoEn: r.abiertoEn,
+      cerradoEn: f.cerrado_en,
+      usuarioAperturaNombre: f.apertura,
+      usuarioCierreNombre: f.cierre,
+      efectivoEsperadoCentavos: r.efectivoEsperadoCentavos,
+      efectivoContadoCentavos: r.efectivoContadoCentavos,
+      diferenciaCentavos: r.diferenciaCentavos,
+      numeroTickets: r.numeroTickets,
+      totalVentasCentavos: r.totalVentasCentavos,
+      caja: ctx.etiqueta(terminalDeId(f.id)),
+    };
+  });
+  const porCierre = (a: CorteListado, b: CorteListado) => (a.cerradoEn < b.cerradoEn ? -1 : a.cerradoEn > b.cerradoEn ? 1 : a.turnoId - b.turnoId);
+  if (orden === 'antiguo') lista.sort(porCierre);
+  else if (orden === 'ventas') lista.sort((a, b) => b.totalVentasCentavos - a.totalVentasCentavos || b.turnoId - a.turnoId);
+  else if (orden === 'diferencia') {
+    lista = lista.filter((c) => c.diferenciaCentavos !== null && c.diferenciaCentavos !== 0);
+    lista.sort((a, b) => Math.abs(b.diferenciaCentavos!) - Math.abs(a.diferenciaCentavos!) || porCierre(b, a));
+  }
+  return lista.slice(0, tope);
+}
+
+/** Detalle de un corte cerrado de la caja (o de su grupo): resumen completo y movimientos de efectivo. */
+export function detalleCorteCerrado(cajaId: number, turnoId: number): DetalleCorte {
+  const ctx = contexto();
+  const terminal = identidadActual()?.terminalId;
+  const delGrupo = ctx !== null && terminal !== undefined && (cortesDelHistorial(ctx, terminal)?.has(turnoId) ?? false);
+  const f = sql(
+    `SELECT t.caja_id, ua.nombre_completo AS apertura, uc.nombre_completo AS cierre
+     FROM turnos_caja t
+     JOIN usuarios ua ON ua.id = t.usuario_apertura_id
+     LEFT JOIN usuarios uc ON uc.id = t.usuario_cierre_id
+     WHERE t.id = ? AND t.estado = 'cerrado'`,
+  ).get(turnoId) as { caja_id: number; apertura: string; cierre: string | null } | undefined;
+  if (!f || (f.caja_id !== cajaId && !delGrupo)) throw new ErrorNegocio('Corte no encontrado');
+  const resumen = resumenCorte(turnoId, ctx);
   return {
-    resumen: resumenTurno(turnoId),
+    resumen,
     usuarioAperturaNombre: f.apertura,
     usuarioCierreNombre: f.cierre,
-    movimientos: movimientosTurno(turnoId),
+    movimientos: resumen.grupo?.movimientos ?? movimientosTurno(turnoId),
   };
 }

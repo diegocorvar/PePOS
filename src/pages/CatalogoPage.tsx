@@ -66,6 +66,8 @@ import {
 } from '../utils/precioPorcentaje';
 import { hacerPrincipal, quitarProveedor, type ProveedorEnFicha } from '../utils/proveedoresFicha';
 import { usarAtajos } from '../utils/atajos';
+import { claveFila, filasVisibles } from '../utils/navegacionLista';
+import { usarFlechasLista } from '../utils/usarFlechasLista';
 import { detectarCaptura, restoDeNombre } from '../utils/deteccionCaptura';
 import {
   PREGUNTA_DESCARTAR,
@@ -336,6 +338,8 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const refBusqueda = useRef<HTMLInputElement>(null);
   const refFicha = useRef<HTMLDivElement>(null);
   const consulta = useRef(0);
+  /** Ultima apertura pedida: una respuesta vieja (↓ repetida) no pisa a la mas reciente */
+  const aperturas = useRef(0);
   const panelFiltros = usarPanelFiltros(refBusqueda);
   const ultimoCampo = useRef<HTMLElement | null>(null);
   const { confirmar, dialogo } = usarConfirmacion();
@@ -478,9 +482,11 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const abrir = async (id: number, preguntar = true) => {
     if (preguntar && form?.id === id) return;
     if (preguntar && !(await descartar())) return;
+    const turno = ++aperturas.current;
     limpiarErrores();
     try {
       const [d, k] = await Promise.all([window.posAPI.productos.obtener(id), window.posAPI.productos.kardex(id)]);
+      if (turno !== aperturas.current) return;
       setDetalle(d);
       setVariantes(d.variantes);
       cargar(desdeDetalle(d));
@@ -759,7 +765,31 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     if (!permitido) return false;
     void guardar();
   };
-  usarAtajos({ Escape: alEscape, 'Ctrl+Enter': alGuardar }, { nivel: 1, activo: activa });
+
+  // ↑/↓ en la lista: desde el buscador o desde una fila, en el orden en que se ven (las variantes plegadas se saltan).
+  // No actuan en los campos de la ficha ni con el panel de filtros abierto; los modales y dialogos bloquean este nivel.
+  const filasNav = useMemo(() => filasVisibles(familias, expandidas), [familias, expandidas]);
+  const alFlecha = usarFlechasLista({
+    filas: filasNav,
+    tabla: '.tabla-familias',
+    buscador: refBusqueda,
+    panelFiltros: panelFiltros.abierto,
+    abiertoId: form?.id ?? null,
+    sucio,
+    confirmar,
+    abrir: (id) => void abrir(id, false),
+  });
+  /** En una fila de producto base: Enter, Espacio o → la despliegan; ← la pliega */
+  const teclaFamilia = (familiaId: number, abierta: boolean) => (e: React.KeyboardEvent) => {
+    if (e.repeat) return;
+    const desplegar = e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight';
+    if (!(desplegar || e.key === 'ArrowLeft')) return;
+    e.preventDefault();
+    if (e.key === 'ArrowRight' && abierta) return;
+    if (e.key === 'ArrowLeft' && !abierta) return;
+    alternarFamilia(familiaId);
+  };
+  usarAtajos({ Escape: alEscape, 'Ctrl+Enter': alGuardar, ArrowDown: alFlecha(1), ArrowUp: alFlecha(-1) }, { nivel: 1, activo: activa });
 
   /**
    * Elimina la variante o el producto completo. Sin historial se borra; si el backend responde
@@ -1111,6 +1141,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
         <div className="fila">
           <input
             ref={refBusqueda}
+            data-buscador
             autoFocus
             placeholder="Buscar producto"
             title="Buscar por nombre, marca, sabor o código"
@@ -1153,7 +1184,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
             onLimpiar={limpiarFiltros}
           />
         )}
-        <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
+        <div className="panel scroll lista-nav" style={{ flex: 1, padding: 0 }}>
           <table className="tabla tabla-familias">
             <thead>
               <tr>
@@ -1184,6 +1215,9 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     <tr
                       key={`f${f.familiaId}`}
                       className={form?.id === v.id ? 'sel' : undefined}
+                      data-nav={claveFila({ tipo: 'variante', id: v.id })}
+                      tabIndex={-1}
+                      aria-selected={form?.id === v.id}
                       onMouseDown={() => void abrir(v.id)}
                     >
                       <td className={v.activo ? undefined : 'tenue'}>
@@ -1214,7 +1248,10 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                     <tr
                       className={`fila-familia${contieneSel ? ' contiene-sel' : ''}`}
                       aria-expanded={abierta}
+                      data-nav={claveFila({ tipo: 'familia', id: f.familiaId })}
+                      tabIndex={-1}
                       onMouseDown={() => alternarFamilia(f.familiaId)}
+                      onKeyDown={teclaFamilia(f.familiaId, abierta)}
                     >
                       <td>
                         <div className="celda-producto">
@@ -1237,6 +1274,9 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                         <tr
                           key={v.id}
                           className={`fila-variante${form?.id === v.id ? ' sel' : ''}`}
+                          data-nav={claveFila({ tipo: 'variante', id: v.id })}
+                          tabIndex={-1}
+                          aria-selected={form?.id === v.id}
                           onMouseDown={() => void abrir(v.id)}
                         >
                           <td className={v.activo ? undefined : 'tenue'}>

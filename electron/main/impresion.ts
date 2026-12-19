@@ -8,7 +8,7 @@ import { imprimirHtml } from './impresionGrafica';
 import { enviarPuertoSerie } from './rawPrinterWindows';
 import { enviarBytes } from './salidaImpresora';
 import { datosImpresion } from '../db/repositories/tickets';
-import { resumenTurno } from '../db/repositories/turnos';
+import { resumenCorte } from '../db/repositories/corteGrupo';
 import { sql } from '../db/connection';
 import { ErrorNegocio } from '../db/repositories/comun';
 import { documentoCorte, documentoPrueba, documentoTicket, type LineaDocumento } from '../services/documento';
@@ -88,7 +88,7 @@ export async function abrirCajon(): Promise<string> {
 export async function imprimirCorte(turnoId: number): Promise<void> {
   if (!impresoraConfigurada()) return;
   const a = ajustesImpresora();
-  const r = resumenTurno(turnoId);
+  const r = resumenCorte(turnoId);
   const cajero = sql(
     'SELECT u.nombre_completo FROM turnos_caja t JOIN usuarios u ON u.id = t.usuario_apertura_id WHERE t.id = ?',
   )
@@ -117,6 +117,8 @@ export async function imprimirCorte(turnoId: number): Promise<void> {
         esperadoCentavos: r.efectivoEsperadoCentavos,
         contadoCentavos: r.efectivoContadoCentavos,
         diferenciaCentavos: r.diferenciaCentavos,
+        cajas: r.grupo ? r.grupo.cajas.join(', ') : null,
+        porCaja: r.grupo ? r.grupo.porCaja.map((c) => [`Efectivo caja ${c.caja}`, c.efectivoCentavos] as [string, number]) : [],
       },
       a,
       obtenerConfig().negocio,

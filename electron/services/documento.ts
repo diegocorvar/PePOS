@@ -136,6 +136,9 @@ export interface DatosCorte {
   contadoCentavos: number | null;
   diferenciaCentavos: number | null;
   numeroTickets: number;
+  /** Corte compartido: cajas del grupo ("A, B") y efectivo de cada una */
+  cajas?: string | null;
+  porCaja?: [string, number][];
 }
 
 export function documentoCorte(c: DatosCorte, formato: FormatoDocumento, negocio: ConfigNegocio): LineaDocumento[] {
@@ -147,8 +150,13 @@ export function documentoCorte(c: DatosCorte, formato: FormatoDocumento, negocio
   doc.linea(`Apertura: ${formatoFechaHora(c.abiertoEn)}`);
   if (c.cerradoEn) doc.linea(`Cierre:   ${formatoFechaHora(c.cerradoEn)}`);
   doc.linea(`Tickets:  ${c.numeroTickets}`);
+  if (c.cajas) doc.linea(`Cajas:    ${c.cajas} (corte compartido)`);
   doc.separador();
   for (const [concepto, monto] of c.filas) doc.dosColumnas(concepto, formatoMoneda(monto));
+  if (c.porCaja && c.porCaja.length > 0) {
+    doc.separador();
+    for (const [concepto, monto] of c.porCaja) doc.dosColumnas(concepto, formatoMoneda(monto));
+  }
   doc.separador();
   doc.dosColumnas('Efectivo esperado', formatoMoneda(c.esperadoCentavos), true);
   if (c.contadoCentavos !== null) doc.dosColumnas('Efectivo contado', formatoMoneda(c.contadoCentavos));

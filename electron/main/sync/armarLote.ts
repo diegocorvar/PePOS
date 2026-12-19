@@ -120,12 +120,27 @@ export function armarLote(db: DB, opciones: OpcionesArmado = {}): LoteArmado {
   const retenidos = new Set<number>();
   /** Productos que ya van completos en este lote */
   const enLote = new Set<number>();
+  /**
+   * Cajas con un turno en pausa: sus turnos POSTERIORES no suben. Asi el cierre de un turno (UPDATE) siempre llega
+   * antes que la apertura del siguiente (INSERT) de la misma caja, aunque el cierre falle y quede en pausa; la nube y
+   * las demas cajas nunca ven dos turnos abiertos de una caja (uq_turno_abierto_por_caja, `pull_choque_local`).
+   */
+  const cajasEnPausa = new Set<number>();
+  const cajaDeTurno = db.prepare('SELECT caja_id FROM turnos_caja WHERE id = ?').pluck();
   for (const tabla of ORDEN_SUBIDA) {
     if (eventos.length >= limite) break;
     const plan = tabla === 'productos' ? planProductos(db) : null;
     const filas = plan ? plan.orden : (listar.all(tabla, limite + pausadas.size + 1) as EntradaCola[]);
     for (const f of filas) {
       if (eventos.length >= limite) break;
+      if (tabla === 'turnos_caja') {
+        const caja = cajaDeTurno.get(f.fila_id) as number | undefined;
+        if (caja !== undefined && cajasEnPausa.has(caja)) continue;
+        if (caja !== undefined && pausadas.has(claveItem(tabla, f.fila_id))) {
+          cajasEnPausa.add(caja);
+          continue;
+        }
+      }
       const previos = plan ? [...(plan.antes.get(f.fila_id) ?? [])] : [];
       if (pausadas.has(claveItem(tabla, f.fila_id)) || previos.some((id) => pausadas.has(claveItem(tabla, id)) || retenidos.has(id))) {
         if (plan) retenidos.add(f.fila_id);

@@ -13,6 +13,7 @@ import { cifradoElectron } from './cifradoElectron';
 import { CANAL } from '../../canales';
 import { ventanaPrincipal } from '../ventanaPrincipal';
 import { MotorSync, type DatosActualizados, type EstadoSync, type UsoNube } from './motor';
+import { evaluarRotacion, marcarCobro } from '../rotacionTurno';
 
 let config: ConfigSync = { ...CONFIG_SYNC_VACIA };
 let errorConfig: string | null = null;
@@ -40,6 +41,8 @@ function construirSesion(): SesionSync {
 
 /** `sync_pull` cambio datos: la ventana principal recarga en segundo plano lo que le toque (sin interrumpir el cobro). */
 function avisarDatosActualizados(info: DatosActualizados): void {
+  // Corte compartido: un corte de otra caja (turnos) o un cambio de grupo (ajustes) puede rotar el turno propio
+  if (info.categorias.includes('caja') || info.categorias.includes('ajustes')) evaluarRotacion();
   const ventana = ventanaPrincipal();
   if (!ventana || ventana.isDestroyed()) return;
   ventana.webContents.send(CANAL.syncDatosActualizados, info);
@@ -72,6 +75,7 @@ export function notificarCambioSync(): void {
 
 export function pausarSyncPorCobro(abierto: boolean): void {
   motor?.pausarPorCobro(abierto);
+  marcarCobro(abierto);
 }
 
 function requerirMotor(): MotorSync {

@@ -76,6 +76,7 @@ export default function HistorialCortes({ recarga = 0 }: { recarga?: number }) {
     };
   }, [cortes]);
 
+  const conCaja = (cortes ?? []).some((c) => c.caja);
   return (
     <div className="pagina-scroll corte-vista">
       <div className="panel filtros-corte">
@@ -147,11 +148,13 @@ export default function HistorialCortes({ recarga = 0 }: { recarga?: number }) {
 
       {error && <div className="mensaje error">{error}</div>}
 
+      {/* Corte compartido: columna con la caja que cerro cada corte */}
       <div className="panel tabla-historial tabla-ancha">
         <table className="tabla">
           <thead>
             <tr>
               <th>Turno</th>
+              {conCaja && <th title="Caja que cerró el corte">Caja</th>}
               <th>Apertura</th>
               <th>Cierre</th>
               <th>Cajero</th>
@@ -165,7 +168,7 @@ export default function HistorialCortes({ recarga = 0 }: { recarga?: number }) {
           <tbody>
             {cortes && cortes.length === 0 && (
               <tr>
-                <td colSpan={9} className="tenue">
+                <td colSpan={conCaja ? 10 : 9} className="tenue">
                   No hay cortes que coincidan con el filtro
                 </td>
               </tr>
@@ -179,6 +182,7 @@ export default function HistorialCortes({ recarga = 0 }: { recarga?: number }) {
                 onKeyDown={(e) => e.key === 'Enter' && setDetalleId(c.turnoId)}
               >
                 <td>#{c.turnoId}</td>
+                {conCaja && <td>{c.caja ?? ''}</td>}
                 <td>{formatoFechaHora(c.abiertoEn)}</td>
                 <td>{formatoFechaHora(c.cerradoEn)}</td>
                 <td>{c.usuarioCierreNombre ?? c.usuarioAperturaNombre}</td>

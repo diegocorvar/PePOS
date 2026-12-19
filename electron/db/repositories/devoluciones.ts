@@ -8,7 +8,7 @@ import { sql, transaccion } from '../connection';
 import { nuevoId } from '../identidad';
 import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
-import { resumenTurno } from './turnos';
+import { efectivoDisponible } from './corteGrupo';
 import { admiteDecimalesDevolucion, cantidadADevolver } from '../../../src/utils/cantidades';
 import type { ContextoCaja } from './tickets';
 import type { DevolucionInput, DevolucionResultado, LineaDevolvible, MetodoReembolso, TipoVenta } from '../../../src/types/pos';
@@ -59,6 +59,8 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
     const ticket = sql('SELECT estado FROM tickets WHERE id = ?').get(input.ticketId) as { estado: string } | undefined;
     if (!ticket) throw new ErrorNegocio('Ese ticket aún no está en esta caja: todavía no se sincroniza. Inténtalo cuando haya conexión.');
     if (ticket.estado !== 'cerrado') throw new ErrorNegocio('Solo se devuelve sobre tickets cobrados');
+    // Efectivo en caja ANTES de este reembolso (en un corte compartido, el del periodo de todo el grupo)
+    const disponible = input.metodo === 'efectivo' ? efectivoDisponible(ctx.turnoId) : 0;
 
     const devolucionId = nuevoId('devoluciones');
     sql(
@@ -131,7 +133,7 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
       }
     }
 
-    if (input.metodo === 'efectivo' && reembolso > resumenTurno(ctx.turnoId).efectivoEsperadoCentavos) {
+    if (input.metodo === 'efectivo' && reembolso > disponible) {
       throw new ErrorNegocio('El reembolso excede el efectivo disponible en caja');
     }
     return { devolucionId, reembolsoCentavos: reembolso };

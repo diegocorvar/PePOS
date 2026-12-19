@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Cloud, LogIn, LogOut, RefreshCw, Save } from 'lucide-react';
 import Icono from '../Icono';
+import CorteCompartido from './CorteCompartido';
 import type { EstadoSyncCompleto } from '../../types/pos';
 import { formatoCantidad, formatoFechaHora, formatoPorcentaje, formatoTamano } from '../../utils/format';
 import { haceTexto } from '../../utils/sync';
@@ -242,6 +243,8 @@ export default function Sincronizacion() {
             </button>
           </div>
         </div>
+
+        <CorteCompartido />
 
         <div className="panel seccion">
           <h2>Espacio usado en la nube</h2>

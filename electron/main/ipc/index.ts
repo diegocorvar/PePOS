@@ -7,6 +7,7 @@ import { registrarClientes } from './clientes';
 import { registrarCaja } from './caja';
 import { registrarProveedores } from './proveedores';
 import { registrarCatalogos } from './catalogos';
+import { registrarPromociones } from './promociones';
 import { registrarAnalitica } from './analitica';
 import { registrarVentana } from './ventana';
 import { registrarRespaldos } from './respaldos';
@@ -22,6 +23,7 @@ export function registrarIpc(origenPermitido: (url: string) => boolean): void {
   registrarCaja();
   registrarProveedores();
   registrarCatalogos();
+  registrarPromociones();
   registrarAnalitica();
   registrarVentana();
   registrarRespaldos();

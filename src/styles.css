@@ -29,6 +29,7 @@
   --acento-base: #1e3a8a;
   --acento-suave: #e0ecff;
   --acento-borde: #93c5fd;
+  --acento-tenue: #eef4ff;
   --cobro: #047857;
   --cobro-hover: #065f46;
   --cobro-base: #064e3b;
@@ -543,6 +544,26 @@ fieldset.panel { min-width: 0; }
 .tabla-familias tr.fila-familia.contiene-sel strong { color: var(--acento); }
 .tabla-familias tr.fila-variante td { background: var(--pastilla); font-size: 15px; }
 .tabla-familias tr.fila-variante td:first-child { padding-left: 34px; }
+/* Seleccion en la lista de F3: fondo de seleccion y franja de 3 px a la izquierda (fondo en degradado duro: sin sombra
+   y sin cambiar el ancho de la columna). Va despues de .fila-variante, que con la misma especificidad tapaba el fondo. */
+.tabla-familias tbody tr.sel td,
+.tabla-familias tbody tr.sel:hover td { background: var(--acento-suave); }
+.tabla-familias tbody tr.sel td:first-child,
+.tabla-familias tbody tr.sel:hover td:first-child { background: linear-gradient(to right, var(--acento) 3px, var(--acento-suave) 3px); }
+/* Producto base plegado cuya variante esta abierta: tinte sutil y franja clara (al desplegarlo, la marca pasa a la variante) */
+.tabla-familias tbody tr.fila-familia.contiene-sel[aria-expanded='false'] td { background: var(--acento-tenue); }
+.tabla-familias tbody tr.fila-familia.contiene-sel[aria-expanded='false'] td:first-child {
+  background: linear-gradient(to right, var(--acento-borde) 3px, var(--acento-tenue) 3px);
+}
+/* Fila con el foco del teclado (↑/↓) que no es la seleccionada, p. ej. un producto base: gris de hover y franja neutra */
+.tabla tbody tr[data-nav]:focus { outline: none; }
+/* El encabezado es fijo: al subir con ↑, la fila no debe quedar debajo de el. Va en el contenedor: con
+   scroll-margin en la fila, Chromium no mueve la que ya asoma a medias bajo el encabezado. */
+.lista-nav { scroll-padding-top: 36px; }
+.tabla-familias tbody tr[data-nav]:not(.sel):focus-visible td { background: var(--hover); }
+.tabla-familias tbody tr[data-nav]:not(.sel):focus-visible td:first-child {
+  background: linear-gradient(to right, var(--borde-base) 3px, var(--hover) 3px);
+}
 .btn-filtros { padding: 0 10px; white-space: nowrap; }
 .btn-filtros.activos { border-color: var(--acento-borde); border-bottom-color: var(--acento); background: var(--acento-suave); color: var(--acento); font-weight: 600; }
 .panel-filtros { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
@@ -1007,6 +1028,15 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .grupo-tipo .btn-tecla { min-height: 44px; }
 
 .corte-vista { display: flex; flex-direction: column; gap: 12px; }
+/* Corte compartido (varias cajas siguen el corte de una) */
+.corte-grupo-linea { margin: 0 0 8px; font-size: 14px; color: var(--texto-2); }
+.efectivo-por-caja { margin-top: 6px; font-size: 14px; }
+.efectivo-por-caja > summary { cursor: pointer; color: var(--texto-2); padding: 2px 0; }
+.efectivo-por-caja > summary:hover { color: var(--texto); }
+.efectivo-por-caja .tabla { margin-top: 6px; border: 1px solid var(--borde); }
+.efectivo-por-caja .tabla td, .efectivo-por-caja .tabla th { padding: 4px 8px; }
+.corte-grupo-fila { align-items: flex-end; }
+.corte-grupo-fila > .campo { max-width: 360px; }
 .filtros-corte { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .filtros-fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
 .grupo-botones { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1082,6 +1112,31 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .cat-acciones { display: flex; gap: 4px; flex: none; }
 .cat-acciones .btn-icono { gap: 6px; padding: 0 8px; }
 .cat-acciones .btn-icono:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- F3 Productos: promociones por cantidad ---------- */
+.promos { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.promo-form, .promo-lista { padding: 12px 14px; }
+.promo-form h2, .promo-lista h2 { margin: 0; font-size: 18px; }
+.promo-campos { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) repeat(3, minmax(0, 0.9fr)); gap: 10px; align-items: start; }
+.promo-campos input { width: 100%; min-width: 0; }
+.promo-producto-fila { display: flex; gap: 6px; }
+.promo-producto-fila input { flex: 1; }
+.promo-producto-fila .btn { flex: none; }
+.promo-elegido { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; overflow-wrap: anywhere; }
+.promo-referencia { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }
+.promo-pie { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.promo-pie .mensaje { flex: 1 1 260px; margin: 0; }
+.promo-botones { display: flex; gap: 8px; flex: none; }
+.promo-cabecera { display: flex; align-items: center; gap: 10px; }
+.promo-cabecera h2 { white-space: nowrap; }
+.promo-filtro { margin-left: auto; flex: 0 1 340px; width: auto; min-width: 0; }
+.tabla-promos td { vertical-align: top; }
+.tabla-promos td.num { white-space: nowrap; }
+.promo-codigo, .promo-normal { font-size: 13px; }
+.promo-codigo .insignia { margin-left: 6px; }
+.promo-acciones { width: 1%; white-space: nowrap; }
+.promo-acciones .btn-icono + .btn-icono { margin-left: 4px; }
+.modal.buscador-promo { height: min(560px, 92vh); }
 
 /* ---------- F3 Productos: graficas y analisis ---------- */
 .campo-depto { width: 240px; }
@@ -1209,6 +1264,11 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .texto-salir { display: none; }
   .controles-ventana { gap: 3px; }
   .reloj { min-width: 0; }
+  /* Promociones: nombre y producto en una fila; cantidades y precio debajo */
+  .promo-campos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .promo-campos > .promo-nombre { grid-column: span 2; }
+  .promo-campos > .promo-producto { grid-column: span 4; }
+  .promo-campos > label:not(.promo-nombre) { grid-column: span 2; }
 }
 
 /* Ficha de F3 en 1024×768 y 1366×768: menos aire entre bloques para ver precios y codigos sin desplazarse */

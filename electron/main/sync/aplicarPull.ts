@@ -511,7 +511,13 @@ function aplicarProducto(ctx: Ctx, c: CambioPull): Veredicto {
     reemplazarHijos(db, 'producto_proveedores', 'producto_id', id, ['proveedor_id'], hijos.proveedores);
   }
   if (hijos.componentes) reemplazarHijos(db, 'producto_componentes', 'paquete_id', id, ['componente_id'], hijos.componentes);
-  if (hijos.promociones) reemplazarHijos(db, 'promociones_cantidad', 'producto_id', id, ['id'], hijos.promociones);
+  if (hijos.promociones) {
+    // Igual que el servidor (borrar + insertar): si dos promociones intercambiaron su «desde», el upsert fila por fila
+    // chocaria con UNIQUE(producto_id, cantidad_desde). Las FK estan apagadas en la pagina: ticket_detalles.promocion_id
+    // no se toca y vuelve a apuntar a la misma id al reinsertarla.
+    sentencia(db, 'DELETE FROM promociones_cantidad WHERE producto_id = ?').run(id);
+    reemplazarHijos(db, 'promociones_cantidad', 'producto_id', id, ['id'], hijos.promociones);
+  }
 
   const ventaDespues = una(db, 'SELECT precio_venta_centavos FROM productos WHERE id = ?', id);
   if (ventaAntes !== null && ventaDespues && Number(ventaDespues.precio_venta_centavos) !== ventaAntes) ctx.resumen.preciosCambiados.push(id);
@@ -651,7 +657,15 @@ export function aplicarPagina(db: DB, pagina: PaginaPull, opciones: OpcionesApli
     existencias: new Map(),
   };
   const orden = new Map<string, number>(ORDEN_APLICACION.map((t, i) => [t, i]));
-  cambios.sort((a, b) => (orden.get(a.tabla) ?? 99) - (orden.get(b.tabla) ?? 99) || a.servidor_seq - b.servidor_seq);
+  // Dentro de turnos_caja, los cerrados van antes que los abiertos: la nube ya entrega el cierre del turno viejo antes
+  // que la apertura del nuevo (servidor_seq), pero aplicar primero un cierre nunca choca con uq_turno_abierto_por_caja
+  const rangoTurno = (c: CambioPull) => (c.tabla === 'turnos_caja' && c.fila.estado === 'cerrado' ? 0 : 1);
+  cambios.sort(
+    (a, b) =>
+      (orden.get(a.tabla) ?? 99) - (orden.get(b.tabla) ?? 99) ||
+      (a.tabla === 'turnos_caja' ? rangoTurno(a) - rangoTurno(b) : 0) ||
+      a.servidor_seq - b.servidor_seq,
+  );
 
   const ahora = opciones.ahora ?? null;
   const transaccion = db.transaction(() => {

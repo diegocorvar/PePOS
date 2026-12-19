@@ -14,6 +14,11 @@ export interface OpcionesConfirmacion {
    */
   peligro?: boolean;
   /**
+   * Accion opcional pero no destructiva (p. ej. imprimir): el foco inicia en el boton secundario y Enter
+   * solo actua sobre el boton enfocado, pero el boton principal no se pinta de rojo.
+   */
+  focoEnCancelar?: boolean;
+  /**
    * Control que recibe el foco al cerrar, tanto al confirmar (true) como al
    * cancelar (false). Se evalua en ese momento; si devuelve null o el elemento
    * ya no esta en el documento, el foco vuelve al control que lo tenia al abrir.
@@ -38,6 +43,7 @@ export default function ConfirmModal({
   confirmar = 'Aceptar',
   cancelar = 'Cancelar',
   peligro = false,
+  focoEnCancelar = false,
   onConfirmar,
   onCancelar,
 }: Props) {
@@ -45,11 +51,12 @@ export default function ConfirmModal({
   alConfirmar.current = onConfirmar;
   const botonCancelar = useRef<HTMLButtonElement>(null);
   const botonConfirmar = useRef<HTMLButtonElement>(null);
+  const focoSecundario = peligro || focoEnCancelar;
 
   // Enter confirma aunque el foco no este en un boton (p. ej. tras hacer clic en el texto).
   // Con el foco en un boton, Enter actua sobre ese boton: asi Tab + Enter sobre "Cancelar" cancela.
   useEffect(() => {
-    if (peligro) return;
+    if (focoSecundario) return;
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.repeat) return;
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON') return;
@@ -59,7 +66,7 @@ export default function ConfirmModal({
     };
     window.addEventListener('keydown', alTeclear, true);
     return () => window.removeEventListener('keydown', alTeclear, true);
-  }, [peligro]);
+  }, [focoSecundario]);
 
   // El foco no sale del dialogo con Tab: alterna entre sus dos botones
   const atraparTab = (e: ReactKeyboardEvent) => {
@@ -73,7 +80,7 @@ export default function ConfirmModal({
       <div className="confirmacion" onKeyDown={atraparTab}>
         <div className="confirmacion-mensaje">{mensaje}</div>
         <div className="confirmacion-botones">
-          <button ref={botonCancelar} type="button" className="btn" autoFocus={peligro} onClick={onCancelar}>
+          <button ref={botonCancelar} type="button" className="btn" autoFocus={focoSecundario} onClick={onCancelar}>
             <kbd>Esc</kbd>
             {cancelar}
           </button>
@@ -81,10 +88,10 @@ export default function ConfirmModal({
             ref={botonConfirmar}
             type="button"
             className={`btn ${peligro ? 'btn-eliminar' : 'btn-ok'}`}
-            autoFocus={!peligro}
+            autoFocus={!focoSecundario}
             onClick={onConfirmar}
           >
-            {!peligro && <kbd>Enter</kbd>}
+            {!focoSecundario && <kbd>Enter</kbd>}
             {confirmar}
           </button>
         </div>
