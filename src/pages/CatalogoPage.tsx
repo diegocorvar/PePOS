@@ -1183,7 +1183,7 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
             onLimpiar={limpiarFiltros}
           />
         )}
-        <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
+        <div className="panel scroll lista-nav" style={{ flex: 1, padding: 0 }}>
           <table className="tabla tabla-familias">
             <thead>
               <tr>

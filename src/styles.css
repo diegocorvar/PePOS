@@ -557,8 +557,9 @@ fieldset.panel { min-width: 0; }
 }
 /* Fila con el foco del teclado (↑/↓) que no es la seleccionada, p. ej. un producto base: gris de hover y franja neutra */
 .tabla tbody tr[data-nav]:focus { outline: none; }
-/* El encabezado es fijo: al subir con ↑, la fila no debe quedar debajo de el */
-.tabla tbody tr[data-nav] { scroll-margin-top: 36px; }
+/* El encabezado es fijo: al subir con ↑, la fila no debe quedar debajo de el. Va en el contenedor: con
+   scroll-margin en la fila, Chromium no mueve la que ya asoma a medias bajo el encabezado. */
+.lista-nav { scroll-padding-top: 36px; }
 .tabla-familias tbody tr[data-nav]:not(.sel):focus-visible td { background: var(--hover); }
 .tabla-familias tbody tr[data-nav]:not(.sel):focus-visible td:first-child {
   background: linear-gradient(to right, var(--borde-base) 3px, var(--hover) 3px);

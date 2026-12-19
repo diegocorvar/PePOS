@@ -393,7 +393,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             onLimpiar={() => reponerFiltros(sinFiltros)}
           />
         )}
-        <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
+        <div className="panel scroll lista-nav" style={{ flex: 1, padding: 0 }}>
           <table className="tabla tabla-inventario">
             <thead>
               <tr>
