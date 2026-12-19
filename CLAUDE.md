@@ -60,7 +60,8 @@ El idioma de la UI, los commits y los comentarios es español.
   - **Códigos que cambian de producto** (los vigentes son únicos en SQLite y Postgres): la **baja viaja siempre antes que el alta**.
     `armarLote` sube primero al producto que suelta el código (y no manda el alta si la baja está en pausa), `eventoProducto` lista las
     lápidas primero y `aplicarPull` retira el código local que choque antes de escribir. Cambiar el número de un código es baja + alta
-    (fila nueva), salvo la corrección de ceros. Pruebas: `tests/codigos.test.ts`.
+    (fila nueva), también en la corrección de ceros. Lo mismo con el proveedor principal: `aplicarPull` desmarca antes de reescribir.
+    Pruebas: `tests/codigos.test.ts`.
   - **Pruebas**: `npm test` (`scripts/test.mjs`, carpeta `tests/`) corre bajo `ELECTRON_RUN_AS_NODE` porque `better-sqlite3` está compilado
     para Electron. Solo usan bases temporales; `PEPOS_BD_V3_EXTRA=<copia>` agrega otra base v3 a la prueba de migración.
 - La BD de desarrollo carga `electron/db/demo.sql` automáticamente; `POS_DB_PATH=<ruta>` usa otra BD. Usuario inicial: `admin` / `admin123`.
@@ -200,8 +201,8 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
 - **Códigos con otros ceros a la izquierda** (`src/utils/codigoSinCeros.ts`): solo si `codigo_barras = ?` no encuentra nada,
   `agregarPorCodigo` busca las formas del mismo código con otros ceros iniciales (escaneado solo dígitos y ≥ 6; ≥ 5 dígitos
   significativos; `IN` sobre el índice UNIQUE) entre productos activos. Una coincidencia abre `CodigoSimilarModal`; varias solo
-  avisan. `productos:corregir-codigo` (`productos.editar`) corrige en su lugar la forma truncada (conserva el `id`) o, si la
-  registrada es la completa, agrega la escaneada como código adicional. Los UPC-A ya venían sin el 0 en Eleventa: no es el ETL.
+  avisan. `productos:corregir-codigo` (`productos.editar`) reemplaza la forma truncada (lápida + fila nueva con la misma presentación,
+  factor, precio y principal; las ventas conservan el `codigo_id` viejo) o, si la registrada es la completa, agrega la escaneada como código adicional. Los UPC-A ya venían sin el 0 en Eleventa: no es el ETL.
 - `usarConfirmacion()` con `peligro: true` para acciones destructivas: el foco inicia en Cancelar y Enter no confirma solo.
 - **Eliminar productos** (`eliminarVariante` / `eliminarFamilia` / `reactivar` en `repositories/productos.ts`, permiso `productos.editar`):
   sin ventas (`ticket_detalles`, `ticket_detalle_componentes`), kardex ni combos como componente se elimina con lápida (`eliminado = 1`, y la familia si queda vacía);
@@ -213,5 +214,15 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   marque 0). No añadir validaciones, `CHECK` ni confirmaciones por stock: cobrar puede dejar el saldo en negativo y las entradas y
   devoluciones suman sobre él. Solo hay indicadores discretos (`TicketTabla`, F10, `src/utils/existencia.ts`); el conteo físico de
   un ajuste nunca es negativo. En analítica `existencia = null` = combo o sin control de inventario.
+- **Bajo stock** (`contarBajoStock` / `FiltrosFamilias.bajoStock`, misma condición SQL): variante y familia activas, controla inventario,
+  no es paquete, `inventario_minimo > 0` y `inventario_actual <= inventario_minimo` (mínimo 0 = sin alerta). `BajoStockIndicador` en la barra
+  (permiso `productos.ver`) abre F4 con `FILTROS_BAJO_STOCK` (existencia ascendente). Sin sondeo: recuenta con `productos:cambios` (main lo emite
+  ~400 ms después de cobrar, cancelar, devolver, ajustar o guardar; ver `CAMBIAN_EXISTENCIAS` en `ipc/registro.ts`) y con `sync:datos-actualizados`.
+- **% de ganancia en F3** (`utils/precioPorcentaje.ts`): por defecto sobre costo (`costo × (1 + %)`, convención de Eleventa), opcional margen
+  (`costo ÷ (1 − %)`, % < 100). Se calcula sobre el precio neto del impuesto incluido (`tasaIncluidaBp`), igual que `v_detalle_totales`. El % no
+  se guarda: se deriva de costo y venta; escribirlo solo cambia `venta` si el precio redondeado es distinto (no ensucia la ficha).
+- **Proveedores por variante** (`producto_proveedores`, N:M ya sincronizada): `ProductoGuardarInput.proveedores` (ausente = no tocar) y
+  `guardarProveedores` escribe solo la diferencia, con exactamente un principal; un vínculo nuevo toma el costo de la ficha como último costo.
+  UI: fichas en F3 y `ProveedoresModal` (busca por nombre o teléfono; no hay RFC en el esquema).
 - `cantidad_mayoreo = 0` significa mayoreo solo manual (F11). El artículo común usa un producto interno oculto (`__ARTICULO_COMUN__`).
 - Después de tocar la UI, verificar en la app real (`electron . --remote-debugging-port=9333` con `POS_DB_PATH` temporal), no solo con typecheck.
