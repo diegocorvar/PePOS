@@ -619,10 +619,11 @@ export function catalogos(): Catalogos {
     nombre: string;
     permite_decimales: number;
   }[];
-  const impuestos = sql('SELECT id, nombre, tasa_bp FROM impuestos WHERE activo = 1 ORDER BY tasa_bp, id').all() as {
+  const impuestos = sql('SELECT id, nombre, tasa_bp, incluido_en_precio FROM impuestos WHERE activo = 1 ORDER BY tasa_bp, id').all() as {
     id: number;
     nombre: string;
     tasa_bp: number;
+    incluido_en_precio: number;
   }[];
   return {
     unidades: unidades.map((u) => ({
@@ -631,7 +632,7 @@ export function catalogos(): Catalogos {
       nombre: u.nombre,
       permiteDecimales: bool(u.permite_decimales),
     })),
-    impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, tasaBp: i.tasa_bp })),
+    impuestos: impuestos.map((i) => ({ id: i.id, nombre: i.nombre, tasaBp: i.tasa_bp, incluidoEnPrecio: bool(i.incluido_en_precio) })),
     marcas: sql('SELECT id, nombre FROM marcas WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
     departamentos: sql('SELECT id, nombre FROM departamentos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],
     proveedores: sql('SELECT id, nombre FROM proveedores WHERE activo = 1 ORDER BY nombre COLLATE NOCASE').all() as OpcionCatalogo[],

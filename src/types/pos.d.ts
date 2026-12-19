@@ -485,7 +485,8 @@ export interface ListadoProductos {
 
 export interface Catalogos {
   unidades: { id: number; clave: string; nombre: string; permiteDecimales: boolean }[];
-  impuestos: { id: number; nombre: string; tasaBp: number }[];
+  /** `incluidoEnPrecio`: el precio de venta ya trae el impuesto (lo normal); si no, se cobra encima */
+  impuestos: { id: number; nombre: string; tasaBp: number; incluidoEnPrecio: boolean }[];
   marcas: OpcionCatalogo[];
   departamentos: OpcionCatalogo[];
   proveedores: OpcionCatalogo[];

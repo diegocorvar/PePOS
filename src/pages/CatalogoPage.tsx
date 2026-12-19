@@ -45,11 +45,21 @@ import {
   formatoFechaHora,
   formatoMoneda,
   pesosACentavos,
+  porcentajeATexto,
   textoACantidad,
+  textoAPorcentaje,
 } from '../utils/format';
 import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
+import {
+  ETIQUETA_MODO,
+  errorPorcentaje,
+  porcentajeDesdePrecio,
+  precioDesdePorcentaje,
+  tasaIncluidaBp,
+  type ModoPorcentaje,
+} from '../utils/precioPorcentaje';
 import { usarAtajos } from '../utils/atajos';
 import { detectarCaptura, restoDeNombre } from '../utils/deteccionCaptura';
 import { PREGUNTA_DESCARTAR, accionEscape, destinoCancelar, enDesplegable, filtrosParaVer } from '../utils/edicionProducto';
@@ -295,6 +305,10 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const [quitando, setQuitando] = useState(false);
   /** Producto que se esta convirtiendo en variante de otra familia (modal abierto) */
   const [moviendo, setMoviendo] = useState<ProductoDetalle | null>(null);
+  /** Como se lee el % de ganancia (se recuerda mientras la pantalla siga montada) */
+  const [modoPct, setModoPct] = useState<ModoPorcentaje>('costo');
+  /** Lo que se esta escribiendo en el %; null = se muestra el % que dan costo y venta */
+  const [textoPct, setTextoPct] = useState<string | null>(null);
 
   const refBusqueda = useRef<HTMLInputElement>(null);
   const refFicha = useRef<HTMLDivElement>(null);
@@ -854,13 +868,33 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     [variantes],
   );
 
+  // Impuestos marcados que ya vienen dentro del precio: no son ganancia
+  const tasaBp = form && catalogos ? tasaIncluidaBp(form.impuestoIds, catalogos.impuestos) : 0;
+  const costoCent = !form ? null : form.costo.trim() === '' ? 0 : pesosACentavos(form.costo);
+  const ventaCent = !form || form.venta.trim() === '' ? null : pesosACentavos(form.venta);
+
   // Ganancia sobre el costo, en vivo: "+$4.50 · 33.3% ganancia"
-  const ganancia = useMemo(() => {
-    if (!form || form.venta.trim() === '') return null;
-    const costo = form.costo.trim() === '' ? 0 : pesosACentavos(form.costo);
-    const venta = pesosACentavos(form.venta);
-    return costo === null ? null : calcularGanancia(costo, venta);
-  }, [form]);
+  const ganancia = useMemo(
+    () => (ventaCent === null || costoCent === null ? null : calcularGanancia(costoCent, ventaCent, tasaBp)),
+    [costoCent, ventaCent, tasaBp],
+  );
+
+  // % de ganancia: derivado de costo y venta salvo mientras se escribe en el
+  const pctDerivado = porcentajeDesdePrecio(costoCent, ventaCent, modoPct, tasaBp);
+  const sinCostoPct = costoCent === null || costoCent <= 0;
+  const valorPct = textoPct ?? (pctDerivado === null ? '' : porcentajeATexto(pctDerivado));
+  const errorPct =
+    textoPct === null || textoPct.trim() === '' || sinCostoPct ? null : errorPorcentaje(textoAPorcentaje(textoPct), modoPct);
+
+  const escribirPct = (texto: string) => {
+    setTextoPct(texto);
+    const precio = precioDesdePorcentaje(costoCent, textoAPorcentaje(texto), modoPct, tasaBp);
+    // Mismo precio = el formulario no cambia (ni queda «sin guardar»)
+    if (precio !== null && precio !== ventaCent) fijar('venta', centavosATexto(precio));
+  };
+
+  // Otro producto u otra ficha: el % vuelve a leerse de costo y venta
+  useEffect(() => setTextoPct(null), [base]);
 
   const presVista = form ? presentacionVista(form) : null;
   const nombreVista = form
@@ -1259,6 +1293,42 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       </div>
                       {textoError('costo')}
                     </label>
+                    <div className={`campo${errorPct ? ' con-error' : ''}`}>
+                      <span className="etiqueta-pct">
+                        <label htmlFor="pct-ganancia">Ganancia</label>
+                        <select
+                          aria-label="Cómo se calcula el porcentaje"
+                          title="Sobre costo: costo × (1 + %). Margen: el % del precio (sin impuestos) que es ganancia."
+                          value={modoPct}
+                          tabIndex={-1}
+                          onChange={(e) => {
+                            setModoPct(e.target.value as ModoPorcentaje);
+                            setTextoPct(null);
+                          }}
+                        >
+                          {(Object.keys(ETIQUETA_MODO) as ModoPorcentaje[]).map((m) => (
+                            <option key={m} value={m}>
+                              {ETIQUETA_MODO[m]}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                      <div className="campo-precio">
+                        <CampoNumero
+                          id="pct-ganancia"
+                          data-campo="pct"
+                          className="pct"
+                          valor={sinCostoPct ? '' : valorPct}
+                          disabled={sinCostoPct}
+                          placeholder="—"
+                          title={sinCostoPct ? 'Captura el precio de costo para calcular por porcentaje' : undefined}
+                          onValor={escribirPct}
+                          onBlur={() => setTextoPct(null)}
+                        />
+                        <span className="sufijo">%</span>
+                      </div>
+                      {errorPct && <span className="error-campo">{errorPct}</span>}
+                    </div>
                     <label className={`campo${claseError('venta')}`}>
                       <span className="etiqueta-venta">
                         Precio de venta{form.tipoVenta === 'granel' ? ` por ${unidad?.clave ?? ''}` : ''}
@@ -1274,32 +1344,6 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       </div>
                       {textoError('venta')}
                     </label>
-                    <div className="campo">
-                      <span>Ganancia</span>
-                      <div
-                        className={`ganancia${!ganancia ? ' neutra' : ganancia.perdida ? ' perdida' : ''}`}
-                        aria-live="polite"
-                      >
-                        {!ganancia ? (
-                          'Captura el precio de venta'
-                        ) : ganancia.perdida ? (
-                          <>
-                            {ganancia.texto}
-                            <span className="ganancia-pct">· vende al costo o por debajo</span>
-                          </>
-                        ) : ganancia.sinCosto ? (
-                          <>
-                            {ganancia.texto}
-                            <span className="ganancia-pct">· sin costo capturado</span>
-                          </>
-                        ) : (
-                          <>
-                            {ganancia.texto}
-                            <span className="ganancia-pct">· {ganancia.porcentaje} ganancia</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
                   </div>
                   <div className="rejilla-precios">
                     <label className={`campo${claseError('mayoreo')}`}>
@@ -1320,7 +1364,34 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       />
                       {textoError('cantidadMayoreo')}
                     </label>
-                    <span />
+                    <div className="campo" title={tasaBp > 0 ? 'Sin el impuesto incluido en el precio' : undefined}>
+                      <span>Ganancia{tasaBp > 0 ? ' (sin imp.)' : ''}</span>
+                      <div
+                        className={`ganancia${!ganancia ? ' neutra' : ganancia.perdida ? ' perdida' : ''}`}
+                        aria-live="polite"
+                      >
+                        {!ganancia ? (
+                          'Captura el precio de venta'
+                        ) : ganancia.perdida ? (
+                          <>
+                            {ganancia.texto}
+                            <span className="ganancia-pct">· vende al costo o por debajo</span>
+                          </>
+                        ) : ganancia.sinCosto ? (
+                          <>
+                            {ganancia.texto}
+                            <span className="ganancia-pct">· sin costo capturado</span>
+                          </>
+                        ) : (
+                          <>
+                            {ganancia.texto}
+                            <span className="ganancia-pct">
+                              · {modoPct === 'costo' ? `margen ${ganancia.margen}` : `${ganancia.porcentaje} sobre costo`}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </fieldset>
               </section>
