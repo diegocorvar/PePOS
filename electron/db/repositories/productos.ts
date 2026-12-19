@@ -124,6 +124,7 @@ interface FilaCodigoSinCeros {
   descripcion_presentacion: string | null;
   factor_conversion: number;
   precio_venta_centavos: number | null;
+  es_principal: number;
   activo: number;
 }
 
@@ -142,7 +143,7 @@ export function buscarCodigoSinCeros(codigo: string): CoincidenciaSinCeros {
   if (formas.length === 0) return { tipo: 'ninguna' };
   const filas = sql(
     `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
-            c.precio_venta_centavos, p.activo
+            c.precio_venta_centavos, c.es_principal, p.activo
      FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
      WHERE c.codigo_barras IN (SELECT value FROM json_each(?)) AND c.eliminado = 0 AND p.activo = 1`,
   ).all(JSON.stringify(formas)) as FilaCodigoSinCeros[];
@@ -167,8 +168,10 @@ export function buscarCodigoSinCeros(codigo: string): CoincidenciaSinCeros {
 
 /**
  * Guarda el codigo escaneado de un producto cuyo codigo registrado solo difiere en ceros a la izquierda.
- * - Si lo registrado es la forma truncada (menos ceros) se corrige en el mismo registro: conserva su id
- *   (historial de ventas), presentacion, factor y precio. La forma vieja sigue encontrandose por este respaldo.
+ * - Si lo registrado es la forma truncada (menos ceros) se reemplaza: la fila vieja queda como lapida (las ventas
+ *   conservan su codigo_id y el numero con que se vendieron) y una fila nueva recibe la forma completa con la misma
+ *   presentacion, factor, precio y marca de principal. Asi la baja de la forma vieja viaja antes que cualquier alta
+ *   de ese numero en otro producto (ver armarLote). La forma vieja sigue encontrandose por este respaldo.
  * - Si lo registrado ya es la forma completa no se toca: lo escaneado se agrega como codigo adicional
  *   con la misma presentacion, factor y precio, y ambos entran directo.
  */
@@ -182,7 +185,7 @@ export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCor
   return transaccion(() => {
     const fila = sql(
       `SELECT c.id, c.producto_id, c.codigo_barras, c.descripcion_presentacion, c.factor_conversion,
-              c.precio_venta_centavos, p.activo
+              c.precio_venta_centavos, c.es_principal, p.activo
        FROM producto_codigos c JOIN v_productos p ON p.id = c.producto_id
        WHERE c.codigo_barras = ? AND c.eliminado = 0`,
     ).get(anterior) as FilaCodigoSinCeros | undefined;
@@ -197,15 +200,22 @@ export function corregirCodigoSinCeros(input: CorregirCodigoInput): ResultadoCor
     if (dueno === input.productoId) return { correccion: 'sin_cambios' as const, codigo: nuevo };
     if (dueno !== undefined) throw new ErrorNegocio(`El código ${nuevo} ya pertenece a otro producto`);
 
-    if (nuevo.length > anterior.length) {
-      sql('UPDATE producto_codigos SET codigo_barras = ? WHERE id = ?').run(nuevo, fila.id);
-      return { correccion: 'reemplazar' as const, codigo: nuevo };
-    }
+    const reemplazar = nuevo.length > anterior.length;
+    // Primero la baja (libera el principal: el indice unico admite uno solo), despues el alta
+    if (reemplazar) sql('UPDATE producto_codigos SET eliminado = 1, es_principal = 0 WHERE id = ?').run(fila.id);
     sql(
       `INSERT INTO producto_codigos (id, codigo_barras, descripcion_presentacion, factor_conversion,
-         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-    ).run(nuevoId('producto_codigos'), nuevo, fila.descripcion_presentacion, fila.factor_conversion, fila.precio_venta_centavos, input.productoId);
-    return { correccion: 'agregar' as const, codigo: nuevo };
+         precio_venta_centavos, es_principal, producto_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      nuevoId('producto_codigos'),
+      nuevo,
+      fila.descripcion_presentacion,
+      fila.factor_conversion,
+      fila.precio_venta_centavos,
+      reemplazar ? fila.es_principal : 0,
+      input.productoId,
+    );
+    return { correccion: reemplazar ? ('reemplazar' as const) : ('agregar' as const), codigo: nuevo };
   });
 }
 

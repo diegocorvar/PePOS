@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getDb } from '../electron/db/connection';
-import { ajustarInventario, duenosDeCodigos, guardarProducto, obtenerProducto } from '../electron/db/repositories/productos';
+import { ajustarInventario, corregirCodigoSinCeros, duenosDeCodigos, guardarProducto, obtenerProducto } from '../electron/db/repositories/productos';
 import { aplicarResultados, armarLote, contarPendientes, type ResultadoEvento } from '../electron/main/sync/armarLote';
 import { leerEventos } from '../electron/main/sync/agregados';
 import { aplicarPagina, cursorLocal, type CambioPull } from '../electron/main/sync/aplicarPull';
@@ -302,3 +302,67 @@ test('bajada: el principal puede pasar de un codigo a otro del mismo producto', 
     assert.equal(resumen.conflictos, 0);
     assert.equal(getDb().prepare('SELECT codigo_barras FROM producto_codigos WHERE producto_id = ? AND es_principal = 1 AND eliminado = 0').pluck().get(SUELTA), Y);
   }));
+
+// ---------------------------------------------------------------- ceros a la izquierda
+
+const CORTO = '1234567';
+const COMPLETO = '001234567';
+
+test('ceros: corregir la forma truncada deja lapida y fila nueva con la misma presentacion, factor, precio y principal', () =>
+  conBase(() => {
+    const d = obtenerProducto(SUELTA);
+    guardarProducto(
+      entrada(d, {
+        codigos: [{ codigoBarras: CORTO, descripcionPresentacion: 'Caja 12', factorConversion: 12, precioVentaCentavos: 150000, esPrincipal: true }],
+      }),
+      1,
+    );
+    const viejo = obtenerProducto(SUELTA).codigos[0];
+    const r = corregirCodigoSinCeros({ productoId: SUELTA, codigoAnterior: CORTO, codigoNuevo: COMPLETO });
+    assert.deepEqual(r, { correccion: 'reemplazar', codigo: COMPLETO });
+
+    const lapida = getDb().prepare('SELECT codigo_barras, eliminado, es_principal FROM producto_codigos WHERE id = ?').get(viejo.id);
+    assert.deepEqual(lapida, { codigo_barras: CORTO, eliminado: 1, es_principal: 0 });
+    const ahora = obtenerProducto(SUELTA).codigos;
+    assert.equal(ahora.length, 1);
+    assert.notEqual(ahora[0].id, viejo.id);
+    assert.deepEqual(
+      { ...ahora[0], id: 0 },
+      { ...viejo, id: 0, codigoBarras: COMPLETO },
+    );
+    // La forma corta queda libre para otro producto
+    assert.deepEqual(duenoLocal(CORTO), []);
+    conCodigo(TOMA, CORTO);
+    assert.deepEqual(duenoLocal(CORTO), [TOMA]);
+  }));
+
+test('ceros: si lo registrado es la forma completa, se agrega la escaneada sin tocar la existente', () =>
+  conBase(() => {
+    guardarProducto(entrada(obtenerProducto(SUELTA), { codigos: [codigo(COMPLETO, true)] }), 1);
+    const r = corregirCodigoSinCeros({ productoId: SUELTA, codigoAnterior: COMPLETO, codigoNuevo: CORTO });
+    assert.equal(r.correccion, 'agregar');
+    const ahora = obtenerProducto(SUELTA).codigos.map((c) => [c.codigoBarras, c.esPrincipal]);
+    assert.deepEqual(ahora, [
+      [COMPLETO, true],
+      [CORTO, false],
+    ]);
+  }));
+
+test('subida: corregir ceros y dar la forma corta a otro producto converge sin duplicado en la nube', async () => {
+  const { pg, carpeta } = await conNube([TOMA, SUELTA]);
+  try {
+    conCodigo(SUELTA, CORTO);
+    await subirTodo(pg);
+    corregirCodigoSinCeros({ productoId: SUELTA, codigoAnterior: CORTO, codigoNuevo: COMPLETO });
+    conCodigo(TOMA, CORTO);
+    const r = await subirTodo(pg);
+    assert.ok(r.every((x) => x.resultado === 'ok'), JSON.stringify(r));
+    assert.equal(contarPendientes(getDb()), 0);
+    assert.deepEqual((await duenoEnNube(pg, CORTO)).map((f) => Number(f.producto_id)), [TOMA]);
+    assert.deepEqual((await duenoEnNube(pg, COMPLETO)).map((f) => Number(f.producto_id)), [SUELTA]);
+    assert.equal(await pg.uno<number>("select count(*)::int from sync_conflictos where tipo = 'codigo_barras_duplicado'"), 0);
+  } finally {
+    await pg.cerrar();
+    cerrarYBorrar(carpeta);
+  }
+});
