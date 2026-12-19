@@ -343,15 +343,21 @@ export function efectivoDisponible(turnoId: number): number {
 // ---------------------------------------------------------------------
 // Historial y ultimo corte
 // ---------------------------------------------------------------------
+/**
+ * ¿El corte `c` es de la caja `terminal`? Los propios siempre; los de otra caja solo si en ese momento las dos estaban
+ * en el mismo grupo (mismo lider). Asi una caja que se une no hereda los cortes viejos del lider y una que se sale
+ * conserva los de cuando era miembro, pero no los posteriores.
+ */
+function esCorteDe(ctx: ContextoCorte, terminal: number, c: { terminal: number; cerradoEn: string | null }): boolean {
+  if (c.terminal === terminal) return true;
+  return ctx.calc.liderEn(c.terminal, c.cerradoEn) === ctx.calc.liderEn(terminal, c.cerradoEn);
+}
+
 /** Turnos cerrados que forman el historial de la caja de `terminal` (ids). null = historial de siempre (por caja). */
 export function cortesDelHistorial(ctx: ContextoCorte, terminal: number): Set<number> | null {
   if (!ctx.calc.participa(terminal)) return null;
-  const lider = ctx.calc.liderEn(terminal, null);
   const ids = new Set<number>();
-  for (const c of ctx.calc.cortes) {
-    // Cortes del grupo actual (de cualquier caja) y los cortes propios (de antes, durante o despues de un grupo)
-    if (c.terminal === terminal || ctx.calc.liderEn(c.terminal, c.cerradoEn) === lider) ids.add(c.id);
-  }
+  for (const c of ctx.calc.cortes) if (esCorteDe(ctx, terminal, c)) ids.add(c.id);
   // Cierres propios sin conteo de antes de participar en un grupo (turnos historicos); las rotaciones no se listan
   const inicio = ctx.calc.inicioParticipacion(terminal);
   for (const t of ctx.calc.turnosDe(terminal)) {
@@ -363,10 +369,9 @@ export function cortesDelHistorial(ctx: ContextoCorte, terminal: number): Set<nu
 /** Ultimo corte con conteo del grupo de la terminal (para sugerir el fondo). null = el calculo de siempre. */
 export function ultimoCorteGrupo(ctx: ContextoCorte, terminal: number): number | null {
   if (!ctx.calc.participa(terminal)) return null;
-  const lider = ctx.calc.liderEn(terminal, null);
   for (let i = ctx.calc.cortes.length - 1; i >= 0; i--) {
     const c = ctx.calc.cortes[i];
-    if (c.terminal === terminal || ctx.calc.liderEn(c.terminal, c.cerradoEn) === lider) return c.id;
+    if (esCorteDe(ctx, terminal, c)) return c.id;
   }
   return null;
 }
