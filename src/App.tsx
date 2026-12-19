@@ -84,6 +84,18 @@ function Aplicacion() {
       .finally(() => setCargando(false));
   }, [entrar]);
 
+  // Corte compartido: otra caja del grupo cerro el corte y main reinicio el turno de esta (cierre sin conteo +
+  // turno nuevo con fondo 0). Ventas se vuelve a montar con el turno nuevo (key = turno.id).
+  const hayUsuario = sesion !== null;
+  useEffect(() => {
+    if (!hayUsuario) return;
+    return window.posAPI.turnos.suscribirRotacion((e) => {
+      if (e.estado !== 'rotada') return;
+      void refrescar();
+      avisar('info', `Turno reiniciado automáticamente: ${e.motivo ?? 'corte compartido'}.`, 'rotacion-turno');
+    });
+  }, [hayUsuario, refrescar]);
+
   const visibles = MODULOS.filter((m) => !m.permiso || sesion?.permisos.includes(m.permiso));
   const ir = (atajo: string) => {
     const destino = visibles.find((m) => m.atajo === atajo);

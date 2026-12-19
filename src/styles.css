@@ -1007,6 +1007,15 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 .grupo-tipo .btn-tecla { min-height: 44px; }
 
 .corte-vista { display: flex; flex-direction: column; gap: 12px; }
+/* Corte compartido (varias cajas siguen el corte de una) */
+.corte-grupo-linea { margin: 0 0 8px; font-size: 14px; color: var(--texto-2); }
+.efectivo-por-caja { margin-top: 6px; font-size: 14px; }
+.efectivo-por-caja > summary { cursor: pointer; color: var(--texto-2); padding: 2px 0; }
+.efectivo-por-caja > summary:hover { color: var(--texto); }
+.efectivo-por-caja .tabla { margin-top: 6px; border: 1px solid var(--borde); }
+.efectivo-por-caja .tabla td, .efectivo-por-caja .tabla th { padding: 4px 8px; }
+.corte-grupo-fila { align-items: flex-end; }
+.corte-grupo-fila > .campo { max-width: 360px; }
 .filtros-corte { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .filtros-fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
 .grupo-botones { display: flex; flex-wrap: wrap; gap: 6px; }

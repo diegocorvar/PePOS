@@ -67,6 +67,58 @@ export interface ResumenTurno {
   numeroTickets: number;
   totalVentasCentavos: number;
   ticketsEnEspera: number;
+  /** Solo si la caja comparte corte con otras (Configuración → Sincronización): detalle del periodo del grupo */
+  grupo?: InfoGrupoCorte | null;
+}
+
+/** Periodo de un corte compartido: las cajas que entran, quién puso el fondo y el efectivo de cada una. */
+export interface InfoGrupoCorte {
+  /** Etiqueta de la caja líder (A, B, C...) */
+  lider: string;
+  cajas: string[];
+  /** Inicio del periodo: el corte anterior del grupo (null = sin corte anterior) */
+  desde: string | null;
+  /** Caja que hizo el corte anterior */
+  ultimoCortePor: string | null;
+  porCaja: { caja: string; efectivoCentavos: number; ventasCentavos: number; tickets: number }[];
+  fondoPor: { caja: string; abiertoEn: string; montoCentavos: number } | null;
+  /** Fondos capturados por otra caja en el mismo periodo (dos cajas sin red): no se suman */
+  fondosDuplicados: { caja: string; abiertoEn: string; montoCentavos: number }[];
+  movimientos: MovimientoCaja[];
+}
+
+/** Configuración → Sincronización: a quién sigue esta caja en el corte. */
+export interface EstadoCorteGrupo {
+  terminal: number;
+  etiqueta: string;
+  /** Terminal líder que sigue esta caja (null = corte propio) */
+  sigueA: number | null;
+  sigueAEtiqueta: string | null;
+  desde: string | null;
+  /** false si la líder elegida ahora sigue a otra (el vínculo no cuenta hasta corregirlo) */
+  vinculoVigente: boolean;
+  /** Cajas que siguen el corte de esta */
+  seguidores: string[];
+  /** Etiquetas del grupo al que pertenece (vacío si es independiente) */
+  grupo: string[];
+  opciones: { terminal: number; etiqueta: string; disponible: boolean; motivo: string | null }[];
+}
+
+/** Antes de cerrar un corte compartido: sincroniza y avisa (nunca bloquea). */
+export interface PreparacionCorte {
+  grupo: boolean;
+  avisos: string[];
+}
+
+export interface AperturaTurno extends Sesion {
+  /** «El fondo ya lo registró B a las 08:05»: el fondo de este turno quedó en 0 */
+  avisoFondo: string | null;
+}
+
+/** Evento de main: rotación automática del turno por un corte de otra caja del grupo. */
+export interface EventoRotacionTurno {
+  estado: 'aplazada' | 'rotada';
+  motivo: string | null;
 }
 
 /** Ultimo corte cerrado de la caja: sirve para sugerir el fondo inicial del turno siguiente. */
@@ -78,6 +130,8 @@ export interface UltimoCorte {
   /** null en turnos historicos migrados que no guardaron el conteo */
   efectivoContadoCentavos: number | null;
   diferenciaCentavos: number | null;
+  /** Caja que hizo el corte (solo en cajas que comparten corte) */
+  caja?: string | null;
 }
 
 /** Fila de la lista "Cortes anteriores". */
@@ -93,6 +147,8 @@ export interface CorteListado {
   numeroTickets: number;
   /** Suma de todos los metodos de pago cobrados en el turno */
   totalVentasCentavos: number;
+  /** Caja que hizo el corte (solo en cajas que comparten corte) */
+  caja?: string | null;
 }
 
 export type OrdenCortes = 'reciente' | 'antiguo' | 'ventas' | 'diferencia';
@@ -122,6 +178,8 @@ export interface MovimientoCaja {
   /** Solo en tipo 'pago_proveedor' */
   proveedorId: number | null;
   proveedorNombre: string | null;
+  /** Caja que lo registró (solo en cajas que comparten corte) */
+  caja?: string | null;
 }
 
 export interface Proveedor {
@@ -1068,7 +1126,8 @@ export interface PosAPI {
     cambiarPassword(actual: string, nueva: string): Promise<void>;
   };
   turnos: {
-    abrir(fondoInicialCentavos: number): Promise<Sesion>;
+    /** En un corte compartido, si otra caja ya registró el fondo del periodo, este queda en 0 y vuelve `avisoFondo` */
+    abrir(fondoInicialCentavos: number): Promise<AperturaTurno>;
     resumen(): Promise<ResumenTurno | null>;
     movimientos(): Promise<MovimientoCaja[]>;
     /** `proveedorId` es obligatorio en 'pago_proveedor' y se ignora en los demas tipos */
@@ -1079,6 +1138,24 @@ export interface PosAPI {
     listarCerrados(filtro?: FiltroCortes): Promise<CorteListado[]>;
     detalleCerrado(turnoId: number): Promise<DetalleCorte>;
     reimprimirCorte(turnoId: number): Promise<void>;
+    /** Imprime el corte recién cerrado (el corte ya quedó guardado; un fallo de impresora no lo revierte) */
+    imprimirCorte(turnoId: number): Promise<void>;
+    /** Antes de cerrar un corte compartido: intenta sincronizar y devuelve avisos (no bloquea) */
+    prepararCorte(): Promise<PreparacionCorte>;
+    /** Fondo del periodo ya registrado por otra caja del grupo (para avisar antes de abrir turno) */
+    fondoRegistrado(): Promise<{ caja: string; abiertoEn: string; montoCentavos: number } | null>;
+    /** Ventas informa qué ticket tiene activo (la rotación automática nunca lo toca) */
+    borradorActivo(ticketId: number | null): Promise<void>;
+    /** Ventas suelta su borrador vacío para que se haga la rotación pendiente */
+    liberarRotacion(ticketId: number | null): Promise<EventoRotacionTurno | null>;
+    /** Avisos de rotación automática. Devuelve la función de baja. */
+    suscribirRotacion(callback: (e: EventoRotacionTurno) => void): () => void;
+  };
+  corte: {
+    /** config.editar */
+    estado(): Promise<EstadoCorteGrupo>;
+    /** config.editar · `lider` null = corte propio */
+    configurar(lider: number | null): Promise<EstadoCorteGrupo>;
   };
   proveedores: {
     /** Proveedores activos, para el buscador modal */

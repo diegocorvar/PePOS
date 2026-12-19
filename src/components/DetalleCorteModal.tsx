@@ -55,6 +55,7 @@ export default function DetalleCorteModal({ turnoId, onCerrar }: Props) {
 
   const r = detalle?.resumen;
   const dif = r?.diferenciaCentavos ?? null;
+  const grupo = r?.grupo ?? null;
 
   return (
     <Modal
@@ -94,6 +95,14 @@ export default function DetalleCorteModal({ turnoId, onCerrar }: Props) {
               <div>{r.numeroTickets}</div>
             </div>
           </div>
+          {grupo && (
+            <p className="corte-grupo-linea">
+              Corte compartido · cajas <strong>{grupo.cajas.join(', ')}</strong> · efectivo por caja:{' '}
+              {grupo.porCaja.map((c) => `${c.caja} ${formatoMoneda(c.efectivoCentavos)}`).join(' · ')}
+              {grupo.fondosDuplicados.length > 0 &&
+                ` · fondo duplicado ignorado (${grupo.fondosDuplicados.map((d) => `caja ${d.caja} ${formatoMoneda(d.montoCentavos)}`).join(', ')})`}
+            </p>
+          )}
 
           <div className="corte-totales">
             <Total etiqueta="Fondo inicial" valor={r.fondoInicialCentavos} />
@@ -116,6 +125,7 @@ export default function DetalleCorteModal({ turnoId, onCerrar }: Props) {
               <thead>
                 <tr>
                   <th>Hora</th>
+                  {grupo && <th>Caja</th>}
                   <th>Tipo</th>
                   <th>Concepto</th>
                   <th className="num">Monto</th>
@@ -124,14 +134,15 @@ export default function DetalleCorteModal({ turnoId, onCerrar }: Props) {
               <tbody>
                 {detalle.movimientos.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="tenue">
-                      Sin movimientos de efectivo en este turno
+                    <td colSpan={grupo ? 5 : 4} className="tenue">
+                      Sin movimientos de efectivo en este {grupo ? 'corte' : 'turno'}
                     </td>
                   </tr>
                 )}
                 {detalle.movimientos.map((m) => (
                   <tr key={m.id}>
                     <td>{formatoHora(m.creadoEn)}</td>
+                    {grupo && <td>{m.caja ?? ''}</td>}
                     <td>{ETIQUETA_MOV[m.tipo]}</td>
                     <td>
                       <ConceptoMovimiento movimiento={m} />

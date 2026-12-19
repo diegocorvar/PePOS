@@ -186,6 +186,34 @@ export default function CajaPage({ sesion, activa, onIrTurno }: Props) {
     setSel((prev) => (idx >= 0 ? idx : Math.min(Math.max(prev, 0), t.lineas.length - 1)));
   }, []);
 
+  // Corte compartido: main necesita saber que ticket esta en pantalla para no rotar el turno por debajo de el
+  const ticketActivoId = ticket?.id ?? null;
+  useEffect(() => {
+    void window.posAPI.turnos.borradorActivo(ticketActivoId).catch(() => undefined);
+  }, [ticketActivoId]);
+  useEffect(() => () => void window.posAPI.turnos.borradorActivo(null).catch(() => undefined), []);
+
+  // Otra caja del grupo cerro el corte y la rotacion del turno quedo aplazada por esta pantalla: en cuanto Ventas
+  // esta libre (ticket vacio, sin ventana abierta ni captura a medias) suelta su borrador y main rota el turno.
+  const [rotacionPendiente, setRotacionPendiente] = useState(false);
+  useEffect(
+    () =>
+      window.posAPI.turnos.suscribirRotacion((e) => {
+        if (e.estado === 'aplazada') setRotacionPendiente(true);
+      }),
+    [],
+  );
+  const lineasActivas = ticket?.lineas.length ?? 0;
+  useEffect(() => {
+    if (!rotacionPendiente || modal || lineasActivas > 0 || entrada !== '') return;
+    void encolar(async () => {
+      if ((ticketRef.current?.lineas.length ?? 0) > 0) return;
+      const r = await window.posAPI.turnos.liberarRotacion(ticketRef.current?.id ?? null);
+      // 'rotada': App recarga la sesion y esta pantalla se vuelve a montar con el turno nuevo
+      if (r === null) setRotacionPendiente(false);
+    });
+  }, [rotacionPendiente, modal, lineasActivas, entrada, espera.length, ticketActivoId, encolar]);
+
   const contarEspera = useCallback(async () => {
     const lista = await window.posAPI.tickets.enEspera();
     setEspera(lista);

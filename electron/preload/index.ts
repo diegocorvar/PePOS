@@ -51,6 +51,26 @@ const api: PosAPI = {
     listarCerrados: (filtro) => invocar(CANAL.turnoListarCerrados, filtro ?? {}),
     detalleCerrado: (turnoId) => invocar(CANAL.turnoDetalleCerrado, turnoId),
     reimprimirCorte: (turnoId) => invocar(CANAL.turnoReimprimirCorte, turnoId),
+    imprimirCorte: (turnoId) => invocar(CANAL.turnoImprimirCorte, turnoId),
+    prepararCorte: () => invocar(CANAL.turnoPrepararCorte),
+    fondoRegistrado: () => invocar(CANAL.turnoFondoRegistrado),
+    borradorActivo: (ticketId) => invocar(CANAL.turnoBorradorActivo, ticketId),
+    liberarRotacion: (ticketId) => invocar(CANAL.turnoLiberarRotacion, ticketId),
+    suscribirRotacion: (callback) => {
+      const escucha = (_evento: IpcRendererEvent, datos: unknown) => {
+        const d = datos as { estado?: unknown; motivo?: unknown } | null;
+        if (!d || (d.estado !== 'aplazada' && d.estado !== 'rotada')) return;
+        callback({ estado: d.estado, motivo: typeof d.motivo === 'string' ? d.motivo : null });
+      };
+      ipcRenderer.on(CANAL.turnoRotacion, escucha);
+      return () => {
+        ipcRenderer.removeListener(CANAL.turnoRotacion, escucha);
+      };
+    },
+  },
+  corte: {
+    estado: () => invocar(CANAL.corteEstado),
+    configurar: (lider) => invocar(CANAL.corteConfigurar, lider),
   },
   proveedores: {
     opciones: () => invocar(CANAL.proveedorOpciones),
