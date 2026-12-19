@@ -15,6 +15,7 @@ import {
 import { motivoIncompatible } from '../../../src/utils/familias';
 import { claveSinCeros, variantesConCeros } from '../../../src/utils/codigoSinCeros';
 import { formatoCantidad } from '../../../src/utils/format';
+import { unidadValidaGranel } from '../../../src/utils/cantidades';
 import type {
   Catalogos,
   CodigoProducto,
@@ -850,12 +851,12 @@ export function guardarProducto(input: ProductoGuardarInput, usuarioId: number):
   validarEntero(input.precioMayoreoCentavos, 'Precio de mayoreo');
   if (!(input.cantidadMayoreo >= 0)) throw new ErrorNegocio('Cantidad de mayoreo invalida');
   if (!(input.inventarioMinimo >= 0)) throw new ErrorNegocio('Inventario minimo invalido');
-  const unidad = sql('SELECT permite_decimales FROM unidades_medida WHERE id = ?').get(input.unidadMedidaId) as
-    | { permite_decimales: number }
+  const unidad = sql('SELECT clave, permite_decimales FROM unidades_medida WHERE id = ?').get(input.unidadMedidaId) as
+    | { clave: string; permite_decimales: number }
     | undefined;
   if (!unidad) throw new ErrorNegocio('Unidad de medida invalida');
-  if (input.tipoVenta === 'granel' && unidad.permite_decimales !== 1) {
-    throw new ErrorNegocio('Un producto a granel requiere una unidad con decimales (KG o LT)');
+  if (input.tipoVenta === 'granel' && !unidadValidaGranel({ clave: unidad.clave, permiteDecimales: bool(unidad.permite_decimales) })) {
+    throw new ErrorNegocio('Un producto a granel se vende en KG, LT o PZA');
   }
   const codigos = validarCodigos(input.codigos);
   const pres = resolverPresentacion(input);

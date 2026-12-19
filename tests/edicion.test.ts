@@ -118,7 +118,7 @@ const ficha = (cambios: Partial<FichaValidable> = {}): FichaValidable => ({
   codigos: [{ codigo: '750', factor: '1', precio: '' }],
   ...cambios,
 });
-const contexto: ContextoValidacion = { unidadDecimales: false, presentacion: '1 L', presentacionInvalida: false, variantes: [] };
+const contexto: ContextoValidacion = { unidadDecimales: false, unidadGranel: false, presentacion: '1 L', presentacionInvalida: false, variantes: [] };
 
 test('validacion de la ficha: señala el primer campo con problema', () => {
   const campo = (f: Partial<FichaValidable>, ctx: Partial<ContextoValidacion> = {}) => validarFicha(ficha(f), { ...contexto, ...ctx })?.campo;

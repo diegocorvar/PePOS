@@ -54,6 +54,7 @@ import {
 } from '../utils/format';
 import { FILTROS_INICIALES, contarFiltros, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia } from '../utils/existencia';
+import { UNIDAD_PIEZA, unidadValidaGranel } from '../utils/cantidades';
 import { calcularGanancia } from '../utils/ganancia';
 import {
   ETIQUETA_MODO,
@@ -614,8 +615,10 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
     } catch {
       presentacionInvalida = true;
     }
+    const unidadElegida = catalogos.unidades.find((u) => u.id === form.unidadMedidaId);
     const problema = validarFicha(form, {
-      unidadDecimales: catalogos.unidades.find((u) => u.id === form.unidadMedidaId)?.permiteDecimales === true,
+      unidadDecimales: unidadElegida?.permiteDecimales === true,
+      unidadGranel: unidadElegida !== undefined && unidadValidaGranel(unidadElegida),
       presentacion: presentacionVista(form),
       presentacionInvalida,
       variantes,
@@ -1337,8 +1340,13 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
                       </select>
                     </label>
                     <label className={`campo${claseError('unidad')}`}>
-                      <span>Unidad</span>
-                      <select data-campo="unidad" value={form.unidadMedidaId} onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}>
+                      <span>Unidad{form.tipoVenta === 'granel' && unidad?.clave === UNIDAD_PIEZA && <small className="tenue"> · F1: enteros</small>}</span>
+                      <select
+                        data-campo="unidad"
+                        value={form.unidadMedidaId}
+                        title={form.tipoVenta === 'granel' && unidad?.clave === UNIDAD_PIEZA ? 'Al vender en F1 se pedirá la cantidad en piezas enteras' : undefined}
+                        onChange={(e) => fijar('unidadMedidaId', Number(e.target.value))}
+                      >
                         {catalogos.unidades.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.clave}
