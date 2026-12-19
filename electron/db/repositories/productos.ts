@@ -425,6 +425,24 @@ const CLAVES_ORDEN_VARIANTE: Record<OrdenFamilias, { clave: string; texto: boole
 };
 
 /**
+ * Bajo stock (sobre `p` = productos y `f` = su familia): controla inventario, no es paquete, tiene un minimo
+ * capturado (> 0) y su existencia esta en el minimo o por debajo. Un minimo en 0 significa «sin alerta»: asi los
+ * cientos de existencias negativas heredadas de Eleventa sin minimo no inflan el numero.
+ */
+const CONDICION_BAJO_STOCK = `(f.controla_inventario = 1 AND f.tipo_venta <> 'paquete' AND p.inventario_minimo > 0
+  AND p.inventario_actual <= p.inventario_minimo)`;
+
+/** Cuantas variantes activas estan en bajo stock (indicador de la barra superior). Recorre una sola vez `productos`. */
+export function contarBajoStock(): number {
+  return sql(
+    `SELECT COUNT(*) FROM productos p JOIN productos_familia f ON f.id = p.familia_id
+     WHERE p.activo = 1 AND p.eliminado = 0 AND f.activo = 1 AND f.eliminado = 0 AND ${CONDICION_BAJO_STOCK}`,
+  )
+    .pluck()
+    .get() as number;
+}
+
+/**
  * F4: lista plana de variantes con la misma busqueda, filtros y orden de F3. Cuando hay texto, las variantes
  * cuyo codigo de barras coincide exactamente van primero (lector de codigos), sin importar el orden elegido.
  */
@@ -452,6 +470,7 @@ export function listarInventario(filtros: FiltrosFamilias, limite = 300): Listad
     condiciones.push('EXISTS (SELECT 1 FROM producto_proveedores pp WHERE pp.producto_id = p.id AND pp.proveedor_id = ?)');
     args.push(filtros.proveedorId);
   }
+  if (filtros.bajoStock) condiciones.push(CONDICION_BAJO_STOCK);
 
   const { clave, texto } = CLAVES_ORDEN_VARIANTE[filtros.orden] ?? CLAVES_ORDEN_VARIANTE.nombre;
   const dir = filtros.descendente ? 'DESC' : 'ASC';

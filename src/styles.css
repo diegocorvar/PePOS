@@ -266,6 +266,17 @@ fieldset.panel { min-width: 0; }
 .btn-sync.sync-aviso .ico { color: var(--aviso); }
 .btn-sync.sync-error { border-color: var(--peligro-borde); background: var(--peligro-suave); }
 .btn-sync.sync-error .ico { color: var(--peligro); }
+/* Bajo stock: discreto en 0; ambar (sin fondo llamativo) cuando hay productos */
+.btn-bajo-stock { gap: 5px; color: var(--texto-3); }
+.btn-bajo-stock .ico { color: var(--texto-3); }
+.btn-bajo-stock strong { color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.btn-bajo-stock.hay { border-color: var(--aviso-borde); color: var(--aviso); }
+.btn-bajo-stock.hay .ico, .btn-bajo-stock.hay strong { color: var(--aviso); }
+/* F4 con el filtro de bajo stock: que se vea por que la lista es corta y como volver */
+.franja-bajo-stock { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--aviso-suave); border: 1px solid var(--aviso-borde); border-radius: var(--radio); color: var(--aviso); font-size: 14px; }
+.franja-bajo-stock > span { flex: 1; min-width: 0; }
+.franja-bajo-stock .btn { flex: none; min-height: 32px; }
+.filtro-bajo-stock.activo { color: var(--aviso); font-weight: 600; }
 .sync-insignia { font-size: 12px; font-weight: 700; color: var(--texto); font-variant-numeric: tabular-nums; }
 /* Medidor plano del espacio en la nube */
 .medidor { height: 14px; border: 1px solid var(--borde-base); background: var(--control); border-radius: var(--radio); overflow: hidden; }
@@ -1100,6 +1111,7 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
 }
 @media (max-width: 1300px) {
   .nombre-caja { display: none; }
+  .texto-bajo-stock { display: none; }
 }
 
 @media (max-width: 1180px) {
@@ -1163,6 +1175,7 @@ input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-o
   .nav kbd { font-size: 11px; padding: 1px 4px; }
   .barra-der { gap: 6px; padding: 0 6px; font-size: 13px; }
   .barra-der .btn-barra { padding: 0; width: 32px; gap: 0; }
+  .barra-der .btn-bajo-stock { width: auto; padding: 0 6px; gap: 3px; }
   .texto-salir { display: none; }
   .controles-ventana { gap: 3px; }
   .reloj { min-width: 0; }

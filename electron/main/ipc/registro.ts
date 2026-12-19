@@ -5,6 +5,8 @@
 //  - validadores de argumentos (el renderer se trata como no confiable).
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { notificarCambioSync } from '../sync/servicio';
+import { CANAL } from '../../canales';
+import { ventanaPrincipal } from '../ventanaPrincipal';
 
 export type Respuesta<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -12,6 +14,31 @@ let origenPermitido: (url: string) => boolean = () => false;
 
 export function configurarOrigen(fn: (url: string) => boolean): void {
   origenPermitido = fn;
+}
+
+/** Operaciones que pueden mover existencias o minimos: el indicador de bajo stock se recalcula tras ellas */
+const CAMBIAN_EXISTENCIAS: ReadonlySet<string> = new Set([
+  CANAL.ticketCobrar,
+  CANAL.ticketCancelar,
+  CANAL.ticketDevolver,
+  CANAL.productoGuardar,
+  CANAL.productoAjustar,
+  CANAL.productoEntradaCompra,
+  CANAL.productoEliminarVariante,
+  CANAL.productoEliminarFamilia,
+  CANAL.productoReactivar,
+  CANAL.productoMoverAFamilia,
+]);
+let avisoPendiente: ReturnType<typeof setTimeout> | null = null;
+
+/** Un solo aviso por rafaga (cobrar varias veces seguidas no recalcula en cada una) */
+function avisarCambioExistencias(): void {
+  if (avisoPendiente) return;
+  avisoPendiente = setTimeout(() => {
+    avisoPendiente = null;
+    const v = ventanaPrincipal();
+    if (v && !v.isDestroyed()) v.webContents.send(CANAL.productoCambios);
+  }, 400);
 }
 
 export function manejar<A extends unknown[], R>(canal: string, fn: (...args: A) => R | Promise<R>): void {
@@ -25,6 +52,7 @@ export function manejar<A extends unknown[], R>(canal: string, fn: (...args: A) 
       // Cualquier operacion exitosa puede haber dejado algo en la cola: el motor empuja unos segundos despues
       // (una sola vez por rafaga; con la cola vacia no hace nada ni toca la red)
       if (!canal.startsWith('sync:')) notificarCambioSync();
+      if (CAMBIAN_EXISTENCIAS.has(canal)) avisarCambioExistencias();
       return { ok: true, data };
     } catch (error) {
       const mensaje = error instanceof Error ? error.message : String(error);

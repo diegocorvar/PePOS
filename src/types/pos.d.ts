@@ -332,6 +332,8 @@ export interface FiltrosFamilias {
   descendente: boolean;
   /** false (por defecto) oculta las variantes desactivadas */
   mostrarInactivos: boolean;
+  /** F4: solo variantes que controlan inventario con existencia en su minimo (> 0) o por debajo */
+  bajoStock?: boolean;
 }
 
 /** Resultado de eliminar una variante o un producto base (sin historial se borra; con historial solo se desactiva) */
@@ -1094,6 +1096,10 @@ export interface PosAPI {
     crearDepartamento(nombre: string): Promise<OpcionCatalogo>;
     obtener(id: number): Promise<ProductoDetalle>;
     guardar(input: ProductoGuardarInput): Promise<ProductoDetalle>;
+    /** Variantes activas en bajo stock (ver listar con `bajoStock`) */
+    contarBajoStock(): Promise<number>;
+    /** Algo pudo cambiar existencias o minimos (venta, devolucion, ajuste, ficha): avisa con un pequeno retraso */
+    suscribirCambios(callback: () => void): () => void;
     /** Quien usa ya cada codigo, sin contar a `productoId` (permiso productos.editar) */
     duenosDeCodigos(codigos: string[], productoId?: number): Promise<DuenoCodigo[]>;
     ajustarInventario(productoId: number, nuevaExistencia: number, nota: string): Promise<ProductoDetalle>;

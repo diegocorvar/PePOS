@@ -7,6 +7,7 @@ import {
   catalogos,
   corregirCodigoSinCeros,
   crearDepartamento,
+  contarBajoStock,
   crearMarca,
   duenosDeCodigos,
   eliminarFamilia,
@@ -117,6 +118,7 @@ function validarFiltros(v: unknown): FiltrosFamilias {
     orden,
     descendente: f.descendente === true,
     mostrarInactivos: f.mostrarInactivos === true,
+    bajoStock: f.bajoStock === true,
   };
 }
 
@@ -161,6 +163,11 @@ export function registrarProductos(): void {
     const datos = validarProducto(input);
     if (datos.inventarioInicial) requierePermiso('inventario.ajustar');
     return guardarProducto(datos, u.id);
+  });
+
+  manejar(CANAL.productoContarBajoStock, () => {
+    requierePermiso('productos.ver');
+    return contarBajoStock();
   });
 
   manejar(CANAL.productoDuenosCodigos, (codigos: unknown, productoId: unknown) => {

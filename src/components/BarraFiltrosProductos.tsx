@@ -8,6 +8,8 @@ interface Props {
   filtros: FiltrosFamilias;
   catalogos: Catalogos | null;
   onFijar: <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) => void;
+  /** F4: casilla «Solo bajo stock» */
+  conBajoStock?: boolean;
 }
 
 /** <select> de filtro: el valor vacio es "todos" (null) */
@@ -17,7 +19,7 @@ const idONulo = (v: string): number | null => (v === '' ? null : Number(v));
  * Filtros combinables y orden de las listas de producto (F3 y F4): Marca, Departamento y Proveedor con buscador
  * modal de solo consulta, Unidad, Tipo de venta y Ordenar por con boton de direccion.
  */
-export default function BarraFiltrosProductos({ filtros, catalogos, onFijar }: Props) {
+export default function BarraFiltrosProductos({ filtros, catalogos, onFijar, conBajoStock }: Props) {
   return (
     <div className="filtros-lista">
       <FiltroCatalogo
@@ -102,6 +104,15 @@ export default function BarraFiltrosProductos({ filtros, catalogos, onFijar }: P
         />
         Mostrar inactivos
       </label>
+      {conBajoStock && (
+        <label
+          className={`check filtro-inactivos filtro-bajo-stock${filtros.bajoStock ? ' activo' : ''}`}
+          title="Controla inventario, tiene mínimo capturado y su existencia está en el mínimo o por debajo"
+        >
+          <input type="checkbox" checked={filtros.bajoStock === true} onChange={(e) => onFijar('bajoStock', e.target.checked)} />
+          Solo bajo stock
+        </label>
+      )}
     </div>
   );
 }

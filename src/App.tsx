@@ -12,6 +12,7 @@ import Reloj from './components/Reloj';
 import ControlesVentana from './components/ControlesVentana';
 import SalirModal from './components/SalirModal';
 import SyncIndicador from './components/SyncIndicador';
+import BajoStockIndicador from './components/BajoStockIndicador';
 import Toasts from './components/Toasts';
 import { avisar, limpiarToasts } from './utils/toasts';
 import RespaldoCierreOverlay from './components/RespaldoCierreOverlay';
@@ -60,6 +61,8 @@ function Aplicacion() {
   const [borradorCatalogo, setBorradorCatalogo] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [pestanaAjustes, setPestanaAjustes] = useState<PestanaAjustes>('general');
+  /** Clic en «Bajo stock»: F4 abre filtrado (un numero nuevo por clic; 0 = nada pendiente) */
+  const [pedidoBajoStock, setPedidoBajoStock] = useState(0);
 
   const entrar = useCallback((s: Sesion) => {
     setSesion(s);
@@ -156,6 +159,14 @@ function Aplicacion() {
           ))}
         </nav>
         <div className="barra-der">
+          {sesion.permisos.includes('productos.ver') && (
+            <BajoStockIndicador
+              onAbrir={() => {
+                setPedidoBajoStock((n) => n + 1);
+                setPagina('inventario');
+              }}
+            />
+          )}
           <SyncIndicador
             puedeConfigurar={sesion.permisos.includes('config.editar')}
             onAbrir={() => {
@@ -223,7 +234,9 @@ function Aplicacion() {
           <ProductosPage sesion={sesion} activa={pagina === 'catalogo'} onBorrador={setBorradorCatalogo} />
         )}
         {pagina === 'clientes' && <ClientesPage sesion={sesion} />}
-        {pagina === 'inventario' && <InventarioPage sesion={sesion} />}
+        {pagina === 'inventario' && (
+          <InventarioPage sesion={sesion} pedidoBajoStock={pedidoBajoStock} onPedidoAtendido={() => setPedidoBajoStock(0)} />
+        )}
         {pagina === 'ajustes' && <AjustesPage key={pestanaAjustes} sesion={sesion} pestanaInicial={pestanaAjustes} />}
       </main>
       <Toasts />

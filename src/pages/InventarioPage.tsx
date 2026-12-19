@@ -9,7 +9,7 @@ import RapidStockEntryModal from '../components/RapidStockEntryModal';
 import { usarConfirmacion } from '../components/ConfirmModal';
 import type { Catalogos, FiltrosFamilias, MovimientoKardex, ProductoDetalle, ProductoListado, Sesion } from '../types/pos';
 import { centavosATexto, formatoCantidad, formatoFechaHora, formatoMoneda, pesosACentavos, textoACantidad } from '../utils/format';
-import { FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
+import { FILTROS_BAJO_STOCK, FILTROS_INICIALES, hayFiltrosActivos, sinFiltros } from '../utils/filtrosProductos';
 import { claseExistencia, existenciaPrevia } from '../utils/existencia';
 import { calcularGanancia } from '../utils/ganancia';
 import { usarAtajos } from '../utils/atajos';
@@ -19,6 +19,9 @@ import { mensajeError } from '../utils/ui';
 
 interface Props {
   sesion: Sesion;
+  /** > 0: se llego desde el indicador «Bajo stock» de la barra (se aplica una vez y se avisa) */
+  pedidoBajoStock?: number;
+  onPedidoAtendido?: () => void;
 }
 
 const TIPOS_KARDEX: Record<string, string> = {
@@ -48,10 +51,10 @@ function capturaInicial(d: ProductoDetalle) {
 }
 
 /** F4 Inventario: entradas de compra, ajustes de existencia y kardex por producto. */
-export default function InventarioPage({ sesion }: Props) {
+export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAtendido }: Props) {
   const puedeAjustar = sesion.permisos.includes('inventario.ajustar');
   const puedeEditar = sesion.permisos.includes('productos.editar');
-  const [filtros, setFiltros] = useState<FiltrosFamilias>(FILTROS_INICIALES);
+  const [filtros, setFiltros] = useState<FiltrosFamilias>(() => (pedidoBajoStock > 0 ? FILTROS_BAJO_STOCK : FILTROS_INICIALES));
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [lista, setLista] = useState<ProductoListado[]>([]);
   const [conteo, setConteo] = useState({ coinciden: 0, total: 0 });
@@ -125,6 +128,14 @@ export default function InventarioPage({ sesion }: Props) {
     void refrescarLista();
     window.posAPI.productos.catalogos().then(setCatalogos).catch(() => undefined);
   });
+
+  // Clic en «Bajo stock» (al llegar o estando ya aqui): solo esos, la existencia mas baja primero
+  useEffect(() => {
+    if (pedidoBajoStock <= 0) return;
+    setFiltros(FILTROS_BAJO_STOCK);
+    onPedidoAtendido?.();
+    buscador.current?.focus();
+  }, [pedidoBajoStock, onPedidoAtendido]);
 
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
@@ -326,7 +337,17 @@ export default function InventarioPage({ sesion }: Props) {
             }
           }}
         />
-        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} />
+        <BarraFiltrosProductos filtros={filtros} catalogos={catalogos} onFijar={fijarFiltro} conBajoStock />
+        {filtros.bajoStock && (
+          <div className="franja-bajo-stock" role="status">
+            <span title="Controla inventario, tiene mínimo capturado y su existencia está en el mínimo o por debajo">
+              Solo bajo stock, la existencia más baja primero.
+            </span>
+            <button type="button" className="btn" onClick={() => setFiltros(FILTROS_INICIALES)}>
+              Ver todo el inventario
+            </button>
+          </div>
+        )}
         {hayFiltros && (
           <EstadoFiltros
             mostrados={lista.length}
