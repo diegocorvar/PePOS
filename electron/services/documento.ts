@@ -103,7 +103,7 @@ export function documentoTicket(t: TicketImpresion, formato: FormatoDocumento, n
 
   for (const l of t.lineas) {
     doc.linea(l.descripcion);
-    const cantidad = `${formatoCantidad(l.cantidad, l.granel)} ${l.granel ? l.unidad : 'x'} ${formatoImporte(l.precioCentavos)}`;
+    const cantidad = `${formatoCantidad(l.cantidad, l.porPeso)} ${l.porPeso ? l.unidad : 'x'} ${formatoImporte(l.precioCentavos)}`;
     doc.dosColumnas(`  ${cantidad}`, formatoImporte(l.importeCentavos));
   }
   doc.separador();
@@ -120,7 +120,7 @@ export function documentoTicket(t: TicketImpresion, formato: FormatoDocumento, n
   }
   if (t.cambioCentavos > 0) doc.dosColumnas('Cambio', formatoMoneda(t.cambioCentavos), true);
   doc.separador();
-  const articulos = t.lineas.reduce((s, l) => s + (l.granel ? 1 : l.cantidad), 0);
+  const articulos = t.lineas.reduce((s, l) => s + l.articulos, 0);
   doc.linea(`Articulos: ${formatoCantidad(articulos)}`);
   if (negocio.mensajePie) doc.parrafo(negocio.mensajePie, true);
   return doc.lineas;

@@ -3,6 +3,7 @@ import Modal from '../Modal';
 import CampoNumero from '../CampoNumero';
 import type { DevolucionResultado, LineaDevolvible, MetodoReembolso } from '../../types/pos';
 import { formatoCantidad, formatoMoneda, textoACantidad } from '../../utils/format';
+import { esPorPeso } from '../../utils/cantidades';
 import { mensajeError } from '../../utils/ui';
 
 export const ETIQUETA_METODO: Record<string, string> = {
@@ -33,8 +34,13 @@ export default function DevolucionModal({ ticketId, folio, cliente, lineas, onRe
   const [ocupado, setOcupado] = useState(false);
   const primera = lineas.find((l) => l.cantidadDisponible > 0)?.lineaId;
 
+  // Lo que se vende por pieza se devuelve entero: se avisa al teclear (el repositorio lo vuelve a validar)
+  const fraccionada = lineas.find((l) => !l.permiteDecimales && !Number.isInteger(textoACantidad(cantidades[l.lineaId] ?? '') ?? 0));
+  const errorPiezas = fraccionada ? `${fraccionada.descripcion}: solo se devuelven piezas enteras` : null;
+
   const devolver = async () => {
     if (ocupado) return;
+    if (errorPiezas) return;
     const pedidas = lineas
       .map((l) => ({ lineaId: l.lineaId, cantidad: textoACantidad(cantidades[l.lineaId] ?? '') ?? 0 }))
       .filter((l) => l.cantidad > 0);
@@ -64,7 +70,7 @@ export default function DevolucionModal({ ticketId, folio, cliente, lineas, onRe
           <button className="btn" onClick={onCerrar}>
             Regresar
           </button>
-          <button className="btn btn-peligro" disabled={ocupado || reembolsoEstimado <= 0} onClick={() => void devolver()}>
+          <button className="btn btn-peligro" disabled={ocupado || reembolsoEstimado <= 0 || errorPiezas !== null} onClick={() => void devolver()}>
             Devolver {formatoMoneda(reembolsoEstimado)}
           </button>
         </>
@@ -86,8 +92,8 @@ export default function DevolucionModal({ ticketId, folio, cliente, lineas, onRe
             {lineas.map((l) => (
               <tr key={l.lineaId}>
                 <td>{l.descripcion}</td>
-                <td className="num">{formatoCantidad(l.cantidadVendida, l.tipoVenta === 'granel')}</td>
-                <td className="num">{formatoCantidad(l.cantidadDisponible, l.tipoVenta === 'granel')}</td>
+                <td className="num">{formatoCantidad(l.cantidadVendida, esPorPeso(l.tipoVenta, l.unidadClave))}</td>
+                <td className="num">{formatoCantidad(l.cantidadDisponible, esPorPeso(l.tipoVenta, l.unidadClave))}</td>
                 <td>
                   <CampoNumero
                     autoFocus={l.lineaId === primera}
@@ -131,7 +137,7 @@ export default function DevolucionModal({ ticketId, folio, cliente, lineas, onRe
         </select>
       </div>
       <input maxLength={200} placeholder="Motivo (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-      {error && <div className="mensaje error">{error}</div>}
+      {(errorPiezas ?? error) && <div className="mensaje error">{errorPiezas ?? error}</div>}
     </Modal>
   );
 }

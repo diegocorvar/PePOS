@@ -13,7 +13,7 @@ export interface PuntoLinea {
 interface Props {
   puntos: PuntoLinea[];
   descripcion: string;
-  granel: boolean;
+  porPeso: boolean;
 }
 
 const W = 1280;
@@ -34,7 +34,7 @@ function escala(maximo: number): { tope: number; marcas: number[] } {
  * Evolucion de unidades vendidas de un producto en SVG nativo, sin animaciones. Cada punto es interactivo:
  * al pasar el cursor se resalta y el tooltip muestra el rotulo, las unidades y la ganancia de ese punto.
  */
-export default function GraficaLinea({ puntos, descripcion, granel }: Props) {
+export default function GraficaLinea({ puntos, descripcion, porPeso }: Props) {
   const [activo, setActivo] = useState<number | null>(null);
   const n = puntos.length;
   const anchoPlot = W - MARGEN.izq - MARGEN.der;
@@ -83,7 +83,7 @@ export default function GraficaLinea({ puntos, descripcion, granel }: Props) {
           <div className="tooltip-fila">
             <span className="muestra" style={{ background: 'var(--acento)' }} />
             <span>Unidades vendidas</span>
-            <span className="num">{formatoCantidad(puntos[activo].unidades, granel && puntos[activo].unidades % 1 !== 0)}</span>
+            <span className="num">{formatoCantidad(puntos[activo].unidades, porPeso && puntos[activo].unidades % 1 !== 0)}</span>
           </div>
           <div className="tooltip-fila">
             <span className="muestra" style={{ background: 'var(--cobro)' }} />

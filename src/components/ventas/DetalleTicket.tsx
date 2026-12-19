@@ -13,7 +13,7 @@ export function insigniaVenta(v: Pick<VentaDia, 'estado' | 'devolucion'>): { cla
 /** Lo devuelto y lo que queda, en unidades base (una caja de 24 se devuelve por pieza). */
 function textoDevuelto(l: LineaVenta): string {
   const unidad = l.factor !== 1 ? ` ${l.unidadClave.toLowerCase()}` : '';
-  return `Devuelto: ${formatoCantidad(l.cantidadDevuelta, l.granel)}${unidad} · Restante: ${formatoCantidad(l.cantidadDisponible, l.granel)}${unidad}`;
+  return `Devuelto: ${formatoCantidad(l.cantidadDevuelta, l.porPeso)}${unidad} · Restante: ${formatoCantidad(l.cantidadDisponible, l.porPeso)}${unidad}`;
 }
 
 /** Vista previa completa de una venta: lo que llevó, cómo pagó y lo que ya devolvió. */
@@ -75,8 +75,8 @@ export default function DetalleTicket({ detalle: d }: { detalle: DetalleVenta })
                 {l.cantidadDevuelta > 0 && <span className="linea-devuelta">{textoDevuelto(l)}</span>}
               </td>
               <td className="num">
-                {formatoCantidad(l.cantidad, l.granel)}
-                {l.granel && ` ${l.unidadClave.toLowerCase()}`}
+                {formatoCantidad(l.cantidad, l.porPeso)}
+                {l.porPeso && ` ${l.unidadClave.toLowerCase()}`}
               </td>
               <td className="num">{formatoMoneda(l.precioCentavos)}</td>
               <td className="num">{formatoMoneda(l.importeCentavos)}</td>
@@ -153,7 +153,7 @@ export default function DetalleTicket({ detalle: d }: { detalle: DetalleVenta })
                 {dv.lineas.map((l, i) => (
                   <li key={i}>
                     <span>
-                      {formatoCantidad(l.cantidad, l.granel)} × {l.descripcion}
+                      {formatoCantidad(l.cantidad, l.porPeso)} × {l.descripcion}
                     </span>
                     <span>{formatoMoneda(l.montoCentavos)}</span>
                   </li>

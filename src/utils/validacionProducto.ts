@@ -26,6 +26,8 @@ export interface FichaValidable {
 export interface ContextoValidacion {
   /** La unidad elegida admite decimales (KG, LT) */
   unidadDecimales: boolean;
+  /** La unidad elegida sirve para vender a granel (KG, LT o PZA) */
+  unidadGranel: boolean;
   /** Presentacion canonica que se guardara, o null */
   presentacion: string | null;
   /** La cantidad de la presentacion capturada no sirve */
@@ -45,7 +47,7 @@ const clave = (s: string | null) => normalizarBusqueda(s ?? '');
 export function validarFicha(f: FichaValidable, ctx: ContextoValidacion): ErrorCampo | null {
   const error = (campo: string, mensaje: string): ErrorCampo => ({ campo, mensaje });
   if (f.nombre.trim() === '') return error('nombre', 'El nombre del producto es obligatorio');
-  if (f.tipoVenta === 'granel' && !ctx.unidadDecimales) return error('unidad', 'A granel requiere una unidad con decimales (KG o LT)');
+  if (f.tipoVenta === 'granel' && !ctx.unidadGranel) return error('unidad', 'A granel se vende en KG, LT o PZA');
   if (ctx.presentacionInvalida) return error('presentacion', 'La cantidad de la presentación debe ser un número mayor que 0');
   if (f.familiaId !== undefined) {
     const repetida = ctx.variantes.some(

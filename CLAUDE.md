@@ -222,6 +222,10 @@ escribe en los respaldos reales y comparte candado de instancia única con PePOS
   (`sincronizarActivoFamilia`, también al guardar). Las listas F3/F4 y `RapidoComun` ocultan inactivos salvo `FiltrosFamilias.mostrarInactivos`.
   Con `sql()`, no repetir `?1` con un solo valor: better-sqlite3 exige un valor por cada marcador.
 - Permisos por rol (`ventas.cobrar`, `ventas.cancelar`, `inventario.ajustar`, `caja.movimientos`, …); devoluciones reutilizan `ventas.cancelar`.
+- **Granel ≠ por peso** (`utils/cantidades.ts`): un producto a granel admite KG, LT o `PZA`. Con `PZA` abre la ventana de piezas
+  (solo enteros) y se muestra como cualquier pieza. Para decidir decimales y unidad usar `esPorPeso(tipoVenta, unidadClave)`, nunca
+  `tipoVenta === 'granel'` (eso solo decide la ventana y que cada captura sea una línea). La línea del ticket no guarda la unidad:
+  las ventas por peso de un producto que pasó a `PZA` conservan su decimal y admiten devolución fraccionaria.
 - **La existencia nunca bloquea una venta** (a diferencia de Eleventa: en la tienda suele haber producto físico aunque el sistema
   marque 0). No añadir validaciones, `CHECK` ni confirmaciones por stock: cobrar puede dejar el saldo en negativo y las entradas y
   devoluciones suman sobre él. Solo hay indicadores discretos (`TicketTabla`, F10, `src/utils/existencia.ts`); el conteo físico de

@@ -1037,3 +1037,66 @@ test('A toma el codigo de un producto deshabilitado y B converge, aunque el desh
     await m.cerrar();
   }
 });
+
+// ---------------------------------------------------------------------
+// Granel por pieza
+// ---------------------------------------------------------------------
+test('un producto a granel en PZA y su venta de 3 piezas suben y bajan intactos entre las dos cajas', async () => {
+  const m = await montarMulti();
+  const CODIGO = '7501999000024';
+  const unidadDe = (id: number) =>
+    getDb()
+      .prepare('SELECT p.tipo_venta, u.clave FROM v_productos p JOIN unidades_medida u ON u.id = p.unidad_medida_id WHERE p.id = ?')
+      .get(id) as { tipo_venta: string; clave: string };
+  try {
+    const ctxA = m.ctx(m.A);
+    const d = guardarProducto(
+      {
+        nombre: 'Cigarro suelto',
+        marcaId: null,
+        departamentoId: null,
+        tipoVenta: 'granel',
+        unidadMedidaId: 1,
+        controlaInventario: true,
+        presentacionCantidad: null,
+        presentacionUnidad: null,
+        presentacion: null,
+        sabor: null,
+        precioCostoCentavos: 200,
+        precioVentaCentavos: 350,
+        precioMayoreoCentavos: 0,
+        cantidadMayoreo: 0,
+        inventarioMinimo: 5,
+        esAccesoRapido: false,
+        activo: true,
+        impuestoIds: [],
+        codigos: [{ codigoBarras: CODIGO, descripcionPresentacion: 'Pieza', factorConversion: 1, precioVentaCentavos: null, esPrincipal: true }],
+        inventarioInicial: 20,
+      },
+      ctxA.usuarioId,
+    );
+    vender(CODIGO, ctxA, 3);
+    await m.ciclo(m.A);
+    assert.equal(pendientes(), 0);
+    assert.equal(await nube(m, d.id), 17);
+    assert.equal(await m.pg.uno<number>('select cantidad::float from ticket_detalles where producto_id = $1', [d.id]), 3);
+
+    m.ctx(m.B);
+    await m.ciclo(m.B);
+    assert.deepEqual(unidadDe(d.id), { tipo_venta: 'granel', clave: 'PZA' });
+    assert.equal(existencia(d.id), 17);
+    assert.equal(getDb().prepare('SELECT cantidad FROM ticket_detalles WHERE producto_id = ?').pluck().get(d.id), 3);
+    assert.equal(getDb().prepare('SELECT COUNT(*) FROM sync_conflictos').pluck().get(), 0);
+
+    // B vende el mismo producto y A lo recibe
+    vender(CODIGO, m.ctx(m.B), 2);
+    await m.ciclo(m.B);
+    await m.ciclo(m.A);
+    assert.equal(existencia(d.id), 15);
+    assert.equal(pendientes(), 0);
+    assert.equal(getDb().prepare('SELECT COUNT(*) FROM sync_conflictos').pluck().get(), 0);
+    assert.equal(await m.pg.uno<number>('select count(*)::int from sync_conflictos'), 0);
+  } finally {
+    await m.cerrar();
+  }
+});

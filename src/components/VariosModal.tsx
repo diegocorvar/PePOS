@@ -3,6 +3,7 @@ import Modal from './Modal';
 import CampoNumero from './CampoNumero';
 import type { LineaTicket } from '../types/pos';
 import { formatoCantidad, textoACantidad } from '../utils/format';
+import { esPorPeso } from '../utils/cantidades';
 
 interface Props {
   /** Linea seleccionada del ticket (null si no hay) */
@@ -25,7 +26,7 @@ export default function VariosModal({ linea, onSiguiente, onLinea, onCerrar }: P
   const [valor, setValor] = useState('');
   const cantidad = textoACantidad(valor);
   const valido = cantidad !== null && cantidad > 0 && cantidad <= 10000;
-  const granel = destino === 'linea' && linea?.tipoVenta === 'granel';
+  const porPeso = destino === 'linea' && linea !== null && esPorPeso(linea.tipoVenta, linea.unidadClave);
 
   const aceptar = () => {
     if (!valido || cantidad === null) return;
@@ -69,7 +70,7 @@ export default function VariosModal({ linea, onSiguiente, onLinea, onCerrar }: P
       </div>
       <p className="tenue" style={{ margin: 0 }}>
         {destino === 'linea' && linea
-          ? `Nueva ${granel ? `cantidad (${linea.unidadClave})` : 'cantidad'} de: ${linea.descripcion} (ahora ${formatoCantidad(linea.cantidad / linea.factor, granel)})`
+          ? `Nueva ${porPeso ? `cantidad (${linea.unidadClave})` : 'cantidad'} de: ${linea.descripcion} (ahora ${formatoCantidad(linea.cantidad / linea.factor, porPeso)})`
           : 'Captura la cantidad o el peso y escanea después el producto.'}
       </p>
       <CampoNumero

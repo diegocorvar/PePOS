@@ -6,6 +6,7 @@ import { sql } from '../connection';
 import { CODIGO_ARTICULO_COMUN, ErrorNegocio, redondear6 } from './comun';
 import { CLAVE } from './reportes';
 import { fechaFiltro } from './turnos';
+import { esPorPeso } from '../../../src/utils/cantidades';
 import type {
   AnaliticaProductos,
   EvolucionProducto,
@@ -21,6 +22,7 @@ interface FilaSql {
   producto_id: number;
   nombre: string;
   tipo_venta: string;
+  unidad_clave: string;
   existencia: number | null;
   unidades: number;
   ingresos: number;
@@ -40,7 +42,8 @@ const CTE_VENTAS = `
 
 /** NULL para combos y productos sin control de inventario: su saldo no significa nada. */
 const EXISTENCIA = `CASE WHEN f.controla_inventario = 1 AND f.tipo_venta <> 'paquete' THEN p.inventario_actual END AS existencia`;
-const COLUMNAS = `v.producto_id, v.nombre_completo AS nombre, f.tipo_venta, ${EXISTENCIA}`;
+const UNIDAD = `(SELECT u.clave FROM unidades_medida u WHERE u.id = f.unidad_medida_id) AS unidad_clave`;
+const COLUMNAS = `v.producto_id, v.nombre_completo AS nombre, f.tipo_venta, ${UNIDAD}, ${EXISTENCIA}`;
 
 function aFila(f: FilaSql): FilaAnalitica {
   return {
@@ -50,7 +53,7 @@ function aFila(f: FilaSql): FilaAnalitica {
     ingresosCentavos: f.ingresos,
     gananciaCentavos: f.ganancia,
     existencia: f.existencia,
-    granel: f.tipo_venta === 'granel',
+    porPeso: esPorPeso(f.tipo_venta, f.unidad_clave),
   };
 }
 
@@ -119,10 +122,10 @@ export function evolucionProducto(productoId: number, desde: string, hasta: stri
   if (!clave) throw new ErrorNegocio('Granularidad invalida');
 
   const info = sql(
-    `SELECT v.nombre_completo AS nombre, f.tipo_venta, ${EXISTENCIA}
+    `SELECT v.nombre_completo AS nombre, f.tipo_venta, ${UNIDAD}, ${EXISTENCIA}
      FROM productos p JOIN productos_familia f ON f.id = p.familia_id JOIN v_productos_busqueda v ON v.producto_id = p.id
      WHERE p.id = ?`,
-  ).get(productoId) as { nombre: string; tipo_venta: string; existencia: number | null } | undefined;
+  ).get(productoId) as { nombre: string; tipo_venta: string; unidad_clave: string; existencia: number | null } | undefined;
   if (!info) throw new ErrorNegocio('Producto no encontrado');
 
   const filas = sql(
@@ -140,5 +143,5 @@ export function evolucionProducto(productoId: number, desde: string, hasta: stri
     ingresosCentavos: f.ingresos,
     gananciaCentavos: f.ganancia,
   }));
-  return { productoId, nombre: info.nombre, existencia: info.existencia, granel: info.tipo_venta === 'granel', granularidad, puntos };
+  return { productoId, nombre: info.nombre, existencia: info.existencia, porPeso: esPorPeso(info.tipo_venta, info.unidad_clave), granularidad, puntos };
 }
