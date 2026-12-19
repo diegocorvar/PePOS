@@ -318,12 +318,12 @@ function actualizarPrecioLinea(lineaId: number, p: FilaProducto, codigo: FilaCod
   ).run(cantidadBase, precio.precioUnitario, precio.descuento, precio.tipo, precio.promocionId, lineaId);
 }
 
-/** Agrega (o acumula, si no es granel) una linea. Debe ir dentro de una transaccion. */
+/** Agrega (o acumula, salvo lo pesado: cada pesada es su linea) una linea. Debe ir dentro de una transaccion. */
 function agregarLinea(ticketId: number, p: FilaProducto, codigo: FilaCodigo | null, cantidadBase: number): number {
   const cantidad = redondear6(cantidadBase);
   validarCantidad(p, cantidad);
 
-  if (p.tipo_venta !== 'granel') {
+  if (!esPorPeso(p.tipo_venta, p.unidad_clave)) {
     const existente = sql(
       `SELECT id, cantidad FROM ticket_detalles
        WHERE ticket_id = ? AND producto_id = ? AND codigo_id IS ? AND tipo_precio_aplicado <> 'manual'
