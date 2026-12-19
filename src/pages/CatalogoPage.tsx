@@ -963,7 +963,11 @@ export default function CatalogoPage({ sesion, activa, onBorrador }: Props) {
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
   const hayFiltros = hayFiltrosActivos(filtros);
-  const limpiarFiltros = () => setFiltros(sinFiltros);
+  // El boton que se pulso desaparece: el foco vuelve al buscador para que el lector siga teniendo donde escribir
+  const limpiarFiltros = () => {
+    setFiltros(sinFiltros);
+    refBusqueda.current?.focus();
+  };
 
   const precioCelda = (centavos: number, tipo: TipoVenta, unidadClave: string) =>
     `${formatoMoneda(centavos)}${tipo === 'granel' ? `/${unidadClave}` : ''}`;

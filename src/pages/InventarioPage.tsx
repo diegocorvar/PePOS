@@ -141,6 +141,11 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
   const fijarFiltro = <K extends keyof FiltrosFamilias>(campo: K, valor: FiltrosFamilias[K]) =>
     setFiltros((f) => ({ ...f, [campo]: valor }));
   const hayFiltros = hayFiltrosActivos(filtros);
+  // El boton que se pulso desaparece: el foco vuelve al buscador para que el lector siga teniendo donde escribir
+  const reponerFiltros = (nuevos: (f: FiltrosFamilias) => FiltrosFamilias) => {
+    setFiltros(nuevos);
+    buscador.current?.focus();
+  };
 
   const reponerCapturas = useCallback((d: ProductoDetalle) => {
     const inicial = capturaInicial(d);
@@ -348,7 +353,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             filtros={filtros}
             catalogos={catalogos}
             onFijar={fijarFiltro}
-            onLimpiar={() => setFiltros(sinFiltros)}
+            onLimpiar={() => reponerFiltros(sinFiltros)}
             refPanel={panelFiltros.refPanel}
             conBajoStock
           />
@@ -358,7 +363,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             <span title="Controla inventario, tiene mínimo capturado y su existencia está en el mínimo o por debajo">
               Solo bajo stock, la existencia más baja primero.
             </span>
-            <button type="button" className="btn" onClick={() => setFiltros(FILTROS_INICIALES)}>
+            <button type="button" className="btn" onClick={() => reponerFiltros(() => FILTROS_INICIALES)}>
               Ver todo el inventario
             </button>
           </div>
@@ -369,7 +374,7 @@ export default function InventarioPage({ sesion, pedidoBajoStock = 0, onPedidoAt
             mostrados={lista.length}
             coinciden={conteo.coinciden}
             total={conteo.total}
-            onLimpiar={() => setFiltros(sinFiltros)}
+            onLimpiar={() => reponerFiltros(sinFiltros)}
           />
         )}
         <div className="panel scroll" style={{ flex: 1, padding: 0 }}>
