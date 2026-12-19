@@ -9,7 +9,7 @@ import { nuevoId } from '../identidad';
 import { ErrorNegocio, bool, esEntero, redondear6, textoONulo } from './comun';
 import { registrarMovimiento } from './inventario';
 import { resumenTurno } from './turnos';
-import { admiteDecimalesDevolucion } from '../../../src/utils/cantidades';
+import { admiteDecimalesDevolucion, cantidadADevolver } from '../../../src/utils/cantidades';
 import type { ContextoCaja } from './tickets';
 import type { DevolucionInput, DevolucionResultado, LineaDevolvible, MetodoReembolso, TipoVenta } from '../../../src/types/pos';
 
@@ -70,7 +70,7 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
     for (const pedida of pedidas) {
       const linea = disponibles.get(pedida.lineaId);
       if (!linea) throw new ErrorNegocio('La linea no pertenece al ticket');
-      const cantidad = redondear6(pedida.cantidad);
+      const cantidad = cantidadADevolver(redondear6(pedida.cantidad), linea.cantidadDisponible);
       if (cantidad > linea.cantidadDisponible) throw new ErrorNegocio(`${linea.descripcion}: excede lo vendido`);
       if (!linea.permiteDecimales && !esEntero(cantidad)) {
         throw new ErrorNegocio(`${linea.descripcion}: la cantidad debe ser entera`);
@@ -81,13 +81,18 @@ export function registrarDevolucion(input: DevolucionInput, ctx: ContextoCaja): 
       )
         .pluck()
         .get(linea.lineaId, devolucionId) as number;
-      const monto =
-        cantidad === linea.cantidadDisponible
-          ? linea.importeCentavos - previo
-          : Math.round((linea.importeCentavos * cantidad) / linea.cantidadVendida);
+      const esElResto = cantidad === linea.cantidadDisponible;
+      const monto = esElResto
+        ? linea.importeCentavos - previo
+        : Math.round((linea.importeCentavos * cantidad) / linea.cantidadVendida);
+      // El trigger compara contra la resta sin redondear (0.3 - 0.1 = 0.19999999999999998): el resto no puede pasarla.
+      // Nunca se guarda mas que la cantidad redondeada, o la nube anotaria una devolucion excedida.
+      const guardada = esElResto
+        ? Math.min(cantidad, sql('SELECT cantidad_disponible FROM v_detalle_devuelto WHERE ticket_detalle_id = ?').pluck().get(linea.lineaId) as number)
+        : cantidad;
       sql(
         'INSERT INTO devolucion_detalles (id, devolucion_id, ticket_detalle_id, cantidad, monto_reembolso_centavos) VALUES (?, ?, ?, ?, ?)',
-      ).run(nuevoId('devolucion_detalles'), devolucionId, linea.lineaId, cantidad, monto);
+      ).run(nuevoId('devolucion_detalles'), devolucionId, linea.lineaId, guardada, monto);
       reembolso += monto;
 
       // Mercancia de regreso al inventario (los paquetes regresan sus componentes)

@@ -51,6 +51,19 @@ export function admiteDecimalesDevolucion(unidadFraccionable: boolean, vendida: 
   return unidadFraccionable || fraccionaria(vendida) || fraccionaria(disponible);
 }
 
+/**
+ * Cantidad que de verdad se devuelve. La pantalla muestra y acepta 3 decimales, pero una venta por importe guarda 6
+ * ($20 a $30/KG = 0.666667): si lo pedido se ve igual que lo disponible, es todo lo disponible.
+ */
+export function cantidadADevolver(pedida: number, disponible: number): number {
+  return !Number.isInteger(disponible) && Math.round(pedida * 1000) === Math.round(disponible * 1000) ? disponible : pedida;
+}
+
+/** Lo que "Devolver todo" escribe en el campo: lo disponible como se ve, con 3 decimales a lo mas. */
+export function textoDevolverTodo(disponible: number): string {
+  return String(Math.round(disponible * 1000) / 1000);
+}
+
 /** Cantidad de piezas capturada: entero de 1 en adelante, sin signos ni separadores. */
 export function textoAPiezas(texto: string): number | null {
   if (!/^\d+$/.test(texto)) return null;
