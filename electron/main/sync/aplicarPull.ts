@@ -651,7 +651,15 @@ export function aplicarPagina(db: DB, pagina: PaginaPull, opciones: OpcionesApli
     existencias: new Map(),
   };
   const orden = new Map<string, number>(ORDEN_APLICACION.map((t, i) => [t, i]));
-  cambios.sort((a, b) => (orden.get(a.tabla) ?? 99) - (orden.get(b.tabla) ?? 99) || a.servidor_seq - b.servidor_seq);
+  // Dentro de turnos_caja, los cerrados van antes que los abiertos: la nube ya entrega el cierre del turno viejo antes
+  // que la apertura del nuevo (servidor_seq), pero aplicar primero un cierre nunca choca con uq_turno_abierto_por_caja
+  const rangoTurno = (c: CambioPull) => (c.tabla === 'turnos_caja' && c.fila.estado === 'cerrado' ? 0 : 1);
+  cambios.sort(
+    (a, b) =>
+      (orden.get(a.tabla) ?? 99) - (orden.get(b.tabla) ?? 99) ||
+      (a.tabla === 'turnos_caja' ? rangoTurno(a) - rangoTurno(b) : 0) ||
+      a.servidor_seq - b.servidor_seq,
+  );
 
   const ahora = opciones.ahora ?? null;
   const transaccion = db.transaction(() => {
